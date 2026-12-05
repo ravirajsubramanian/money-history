@@ -1,0 +1,104 @@
+import { useState } from 'react'
+import { Modal } from './Modal'
+import { StoreApi } from '../useStore'
+
+interface Props {
+  store: StoreApi
+}
+
+export const AccountForm = ({ store }: Props) => {
+  const [open, setOpen] = useState(false)
+  const [name, setName] = useState('')
+  const [bank, setBank] = useState('')
+  const [currency, setCurrency] = useState('INR')
+  const [balance, setBalance] = useState('0')
+  const [error, setError] = useState<string | null>(null)
+  const [editingId, setEditingId] = useState<string | null>(null)
+
+  const resetForm = () => {
+    setEditingId(null)
+    setName('')
+    setBank('')
+    setCurrency('INR')
+    setBalance('0')
+    setError(null)
+  }
+
+  const openAdd = () => {
+    resetForm()
+    setOpen(true)
+  }
+
+  const canSave = name.trim().length > 0
+
+  const save = () => {
+    if (!canSave) {
+      setError('Account name is required.')
+      return
+    }
+    store.addAccount({
+      name: name.trim(),
+      bank: bank.trim(),
+      currency,
+      openingBalance: parseFloat(balance) || 0,
+    })
+    setOpen(false)
+  }
+
+  return (
+    <>
+      <button className="btn" onClick={openAdd}>
+        + Add Bank Account
+      </button>
+      <Modal open={open} title={editingId ? 'Edit Account' : 'Add Bank Account'} onClose={() => setOpen(false)}>
+        <div className="field">
+          <label htmlFor="acct-name">Account name *</label>
+          <input
+            id="acct-name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="e.g. HDFC Savings"
+          />
+        </div>
+        <div className="field">
+          <label htmlFor="acct-bank">Bank</label>
+          <input
+            id="acct-bank"
+            value={bank}
+            onChange={(e) => setBank(e.target.value)}
+            placeholder="e.g. HDFC Bank"
+          />
+        </div>
+        <div className="field">
+          <label htmlFor="acct-currency">Currency</label>
+          <input
+            id="acct-currency"
+            value={currency}
+            onChange={(e) => setCurrency(e.target.value)}
+            placeholder="INR"
+          />
+        </div>
+        <div className="field">
+          <label htmlFor="acct-balance">Opening balance</label>
+          <input
+            id="acct-balance"
+            type="number"
+            min="0"
+            step="0.01"
+            value={balance}
+            onChange={(e) => setBalance(e.target.value)}
+          />
+        </div>
+        {error && <div className="error-banner">{error}</div>}
+        <div className="modal-actions">
+          <button className="btn ghost" onClick={() => setOpen(false)}>
+            Cancel
+          </button>
+          <button className="btn primary" onClick={save} disabled={!canSave}>
+            {editingId ? 'Save changes' : 'Add account'}
+          </button>
+        </div>
+      </Modal>
+    </>
+  )
+}

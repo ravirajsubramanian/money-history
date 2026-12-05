@@ -1,0 +1,127 @@
+# Money History
+
+A personal finance tracker for tracking how your money moves through a set of
+accounts. It's built for a single user, runs entirely in your browser, and stores
+everything in `localStorage` — no backend, no database, no network.
+
+This is Step 1 of a larger cash-flow model. It currently supports a single asset
+class (**savings bank accounts**) plus **salary** income and **inter-account
+transfers**. More asset classes (FDs, stocks, PPF, mutual funds) and more action
+types (CC bills, rent, donations, sending money to wife/parents) are planned
+down the road — see [`AGENTS.md`](./AGENTS.md).
+
+## Features
+
+- **Home (`/`)** — shows your total net worth and lists every account with its current balance.
+- **Cash Flow (`/cash-flow`)** — records money movements (salary income, transfers), newest first, grouped by date.
+- **Accounts (`/accounts`)** — add, edit, and delete bank accounts. Deleting an account that's referenced by an action is blocked.
+- **Balances are never stored.** They're recomputed from your actions on every render, so they can never drift out of sync.
+- **Persists across reloads** via a versioned `localStorage` key (`money-history.v1`).
+
+## Tech Stack
+
+- **React 19** + **Vite**
+- **React Router v7** for page navigation
+- **TypeScript**
+- Currency/date formatting via `Intl.NumberFormat` (INR, `en-IN`)
+- Testing: **Vitest** + **React Testing Library**
+
+## Getting Started
+
+### Prerequisites
+
+- Node.js 18 or newer (developed against Node 24).
+
+### Install
+
+```bash
+npm install
+```
+
+### Run the dev server
+
+```bash
+npm run dev
+```
+
+This starts the Vite dev server and prints a local URL (usually <http://localhost:5173>).
+Open that URL in your browser.
+
+### Build for production
+
+```bash
+npm run build     # typecheck + build the optimized bundle to dist/
+npm run preview   # serve the built bundle locally to preview it
+```
+
+### Run the tests
+
+```bash
+npm test              # run all tests once
+npm run test:watch    # run tests in watch mode
+npm run typecheck     # type-check without emitting
+```
+
+> Note: `npm run test:e2e` is declared in `package.json` but Playwright isn't
+> installed yet, so the unit/integration tests via `vitest` are what run today.
+
+## How to Use It
+
+1. **Add your first account.** Go to **Accounts** (or click **Add Bank Account**
+   on Home). Enter a name (e.g. "HDFC Savings"), the bank, the currency, and an
+   opening balance (the money the account starts with — this makes your net worth
+   meaningful from the start).
+
+2. **Record a salary.** Go to **Cash Flow** → **Add Action**. Choose **Salary
+   (income)**, set the amount, date, and the destination account, and add any
+   notes. This money increases that account's balance.
+
+3. **Move money between accounts.** On the same form, choose **Transfer**, then
+   pick two **different** accounts as "From" and "To". This neither creates nor
+   destroys money — it just moves it.
+
+4. **Watch your net worth** update instantly on the Home page. Net worth is the sum
+   of every account's current balance.
+
+5. **Delete / manage** anything from the Accounts page. Actions can be deleted from
+   the Cash Flow page.
+
+### Validation rules
+
+- Amount must be greater than zero.
+- A transfer requires two **different** accounts.
+- At least one account must exist before you can record an action (the page will
+  prompt you to add one first).
+- Deleting an account that's linked to a recorded action is blocked.
+
+## Data & Storage
+
+- All data lives in `localStorage` under the key `money-history.v1`. It's a plain
+  JSON object with two arrays: `accounts` and `actions`.
+- There's no login or account. This is your single, personal tool on this browser.
+- To start fresh, clear the `money-history.v1` key (or clear site data for this
+  origin in browser DevTools).
+
+## Project Layout
+
+```
+src/
+  main.tsx          # React entrypoint (sets up Router + styles)
+  App.tsx           # Route definitions (Home / Cash Flow / Accounts)
+  types.ts          # Account, Action, Store data types + StoreApi
+  storeLogic.ts     # Pure logic: balances, net worth, add/remove, validation
+  useStore.ts       # React hook: wires storeLogic to localStorage + reactivity
+  format.ts         # Currency + date formatting helpers
+  components/       # Layout, NetWorth, Modal, AccountForm, CashFlowForm
+  pages/            # HomePage, CashFlowPage, AccountsPage
+```
+
+## Design Notes
+
+- **Balances are derived, not stored.** Each account's balance is
+  `openingBalance + Σ(incoming) − Σ(outgoing)` computed from the actions array on
+  every render.
+- Amounts are stored as numbers and formatted for display. Later steps may move to
+  integer paise/cents to avoid floating-point drift.
+- Future steps will add recurring/automated actions (salary schedule, SIPs,
+  donations) and additional asset classes.
