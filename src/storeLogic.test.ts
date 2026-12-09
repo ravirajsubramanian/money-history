@@ -13,7 +13,7 @@ import {
 describe('createEmptyStore', () => {
   it('returns empty accounts and actions', () => {
     const store = createEmptyStore()
-    expect(store).toEqual({ accounts: [], actions: [] })
+    expect(store).toEqual({ accounts: [], actions: [], templates: [] })
   })
 })
 
@@ -43,6 +43,7 @@ describe('accountBalance', () => {
       accountIdTo: 'acc-1',
       sourceLabel: 'Acme',
       notes: '',
+      status: 'manual' as const,
     }
     expect(accountBalance(a, [salary])).toBe(6000)
   })
@@ -58,6 +59,7 @@ describe('accountBalance', () => {
       accountIdTo: 'acc-2',
       sourceLabel: 'From acc-1 to acc-2',
       notes: '',
+      status: 'manual' as const,
     }
     expect(accountBalance(a, [toB])).toBe(1000 - 2000)
     expect(accountBalance(b, [toB])).toBe(1000 + 2000)
@@ -74,6 +76,7 @@ describe('accountBalance', () => {
       accountIdTo: 'acc-2',
       sourceLabel: 'x',
       notes: '',
+      status: 'manual' as const,
     }
     expect(accountBalance(a, [other])).toBe(1000)
   })
@@ -100,6 +103,7 @@ describe('balances + netWorth', () => {
       accountIdTo: 'acc-1',
       sourceLabel: 'Acme',
       notes: '',
+      status: 'manual' as const,
     }
     const [accA, accB] = [a, b]
     const bal = balances([accA, accB], [salary])
@@ -130,6 +134,7 @@ describe('validateAddAction', () => {
       },
     ],
     actions: [],
+    templates: [],
   }
 
   const base = (over: Partial<AddActionPayload> = {}): AddActionPayload => ({

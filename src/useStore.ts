@@ -4,18 +4,31 @@ import {
   STORAGE_KEY,
   AddActionPayload,
   AddAccountPayload,
+  parseYearMonth,
+  validateAddAction,
   addAction,
   addAccount,
   createEmptyStore,
+  generatePendingRepeats,
   netWorth,
   removeAccount,
   removeAction,
-  validateAddAction,
+  removeTemplate,
+  setTemplateStatus,
+  createTemplate,
+  markAsPaid,
+  deletePendingRepeat,
 } from './storeLogic'
+import type {
+  AddTemplatePayload,
+  CashFlowTemplateStatus,
+  PendingRepeat,
+} from './types'
 
 type StorageState = {
   store: Store
   error: string | null
+  viewedYearMonth: string // ISO YYYY-MM or '' (empty = "now")
 }
 
 const loadStore = (): Store => {
@@ -26,20 +39,28 @@ const loadStore = (): Store => {
     return {
       accounts: Array.isArray(parsed.accounts) ? parsed.accounts : [],
       actions: Array.isArray(parsed.actions) ? parsed.actions : [],
+      templates: Array.isArray(parsed.templates) ? parsed.templates : [],
     }
   } catch {
     return createEmptyStore()
   }
 }
 
-export const useStore = (): StoreApi => {
+export const useStore = (_mountKey: number = 0): StoreApi => {
   const [, setTick] = useState(0)
-  const stateRef = useRef<StorageState>({ store: loadStore(), error: null })
+  const stateRef = useRef<StorageState>({
+    store: loadStore(),
+    error: null,
+    viewedYearMonth: '',
+  })
 
   // Persist to localStorage whenever the store changes.
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(stateRef.current.store))
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify(stateRef.current.store),
+      )
     } catch {
       // localStorage unavailable (private mode, quota). Keep in-memory only.
     }
@@ -49,12 +70,27 @@ export const useStore = (): StoreApi => {
     setTick((t) => t + 1)
   }, [])
 
+  const advanceMonth = useCallback(
+    (yearMonth: string) => {
+      stateRef.current = {
+        ...stateRef.current,
+        viewedYearMonth: yearMonth,
+      }
+      flush()
+    },
+    [flush],
+  )
+
   const addAccountAction = useCallback(
     (payload: AddAccountPayload) => {
       const account = addAccount(stateRef.current.store, payload)
       stateRef.current = {
-        store: { ...stateRef.current.store, accounts: [...stateRef.current.store.accounts, account] },
+        store: {
+          ...stateRef.current.store,
+          accounts: [...stateRef.current.store.accounts, account],
+        },
         error: null,
+        viewedYearMonth: stateRef.current.viewedYearMonth,
       }
       flush()
       return account
@@ -70,6 +106,7 @@ export const useStore = (): StoreApi => {
           accounts: removeAccount(stateRef.current.store, id),
         },
         error: null,
+        viewedYearMonth: stateRef.current.viewedYearMonth,
       }
       flush()
     },
@@ -81,8 +118,12 @@ export const useStore = (): StoreApi => {
       validateAddAction(stateRef.current.store, payload)
       const action = addAction(stateRef.current.store, payload)
       stateRef.current = {
-        store: { ...stateRef.current.store, actions: [...stateRef.current.store.actions, action] },
+        store: {
+          ...stateRef.current.store,
+          actions: [...stateRef.current.store.actions, action],
+        },
         error: null,
+        viewedYearMonth: stateRef.current.viewedYearMonth,
       }
       flush()
       return action
@@ -98,6 +139,90 @@ export const useStore = (): StoreApi => {
           actions: removeAction(stateRef.current.store, id),
         },
         error: null,
+        viewedYearMonth: stateRef.current.viewedYearMonth,
+      }
+      flush()
+    },
+    [flush],
+  )
+
+  const createTemplateAction = useCallback(
+    (payload: AddTemplatePayload) => {
+      const template = createTemplate(stateRef.current.store, payload)
+      stateRef.current = {
+        store: {
+          ...stateRef.current.store,
+          templates: [...stateRef.current.store.templates, template],
+        },
+        error: null,
+        viewedYearMonth: stateRef.current.viewedYearMonth,
+      }
+      flush()
+      return template
+    },
+    [flush],
+  )
+
+  const markAsPaidAction = useCallback(
+    (repeat: PendingRepeat) => {
+      const { action, templates } = markAsPaid(stateRef.current.store, repeat)
+      if (action) {
+        stateRef.current = {
+          store: {
+            ...stateRef.current.store,
+            actions: [...stateRef.current.store.actions, action],
+            templates,
+          },
+          error: null,
+          viewedYearMonth: stateRef.current.viewedYearMonth,
+        }
+      }
+      flush()
+      return action
+    },
+    [flush],
+  )
+
+  const deletePendingRepeatAction = useCallback(
+    (repeat: PendingRepeat) => {
+      const templates = deletePendingRepeat(
+        stateRef.current.store,
+        repeat,
+      )
+      stateRef.current = {
+        store: { ...stateRef.current.store, templates },
+        error: null,
+        viewedYearMonth: stateRef.current.viewedYearMonth,
+      }
+      flush()
+    },
+    [flush],
+  )
+
+  const setTemplateStatusAction = useCallback(
+    (id: string, status: CashFlowTemplateStatus) => {
+      const templates = setTemplateStatus(
+        stateRef.current.store,
+        id,
+        status,
+      )
+      stateRef.current = {
+        store: { ...stateRef.current.store, templates },
+        error: null,
+        viewedYearMonth: stateRef.current.viewedYearMonth,
+      }
+      flush()
+    },
+    [flush],
+  )
+
+  const removeTemplateAction = useCallback(
+    (id: string) => {
+      const templates = removeTemplate(stateRef.current.store, id)
+      stateRef.current = {
+        store: { ...stateRef.current.store, templates },
+        error: null,
+        viewedYearMonth: stateRef.current.viewedYearMonth,
       }
       flush()
     },
@@ -105,15 +230,31 @@ export const useStore = (): StoreApi => {
   )
 
   const resetStore = useCallback(() => {
-    stateRef.current = { store: createEmptyStore(), error: null }
+    stateRef.current = {
+      store: createEmptyStore(),
+      error: null,
+      viewedYearMonth: '',
+    }
     flush()
   }, [flush])
 
-  // NOTE: useMemo on the memoized accounts/actions would be stale across renders
-  // because stateRef identity never changes. Recompute each render; flush()
-  // forces a re-render when the store mutates.
-  const accounts = stateRef.current.store.accounts
-  const actions = stateRef.current.store.actions
+  const store = stateRef.current.store
+  const accounts = store.accounts
+  const actions = store.actions
+  const templates = store.templates
+
+  const { year: parsedYear, month: parsedMonth } = parseYearMonth(
+    stateRef.current.viewedYearMonth || '0000-00',
+  )
+  const { year, month } =
+    parsedYear === 0 || parsedMonth === 0
+      ? (() => {
+          const d = new Date()
+          return { year: d.getFullYear(), month: d.getMonth() + 1 }
+        })()
+      : { year: parsedYear, month: parsedMonth }
+  const viewedYearMonth = `${year}-${String(month).padStart(2, '0')}`
+  const pendingRepeats = generatePendingRepeats(store, viewedYearMonth)
   const nw = netWorth(accounts, actions)
 
   const objRef = useRef<StoreApi>(null!)
@@ -121,6 +262,9 @@ export const useStore = (): StoreApi => {
     objRef.current = {
       accounts,
       actions,
+      templates,
+      pendingRepeats,
+      viewedYearMonth,
       netWorth: nw,
       error: stateRef.current.error,
       refresh: flush,
@@ -128,12 +272,21 @@ export const useStore = (): StoreApi => {
       removeAccount: removeAccountAction,
       addAction: addActionAction,
       removeAction: removeActionAction,
+      createTemplate: createTemplateAction,
+      markAsPaid: markAsPaidAction,
+      deletePendingRepeat: deletePendingRepeatAction,
+      setTemplateStatus: setTemplateStatusAction,
+      removeTemplate: removeTemplateAction,
+      advanceMonth: advanceMonth,
       reset: resetStore,
     }
   } else {
     const o = objRef.current
     o.accounts = accounts
     o.actions = actions
+    o.templates = templates
+    o.pendingRepeats = pendingRepeats
+    o.viewedYearMonth = viewedYearMonth
     o.netWorth = nw
     o.error = stateRef.current.error
   }
