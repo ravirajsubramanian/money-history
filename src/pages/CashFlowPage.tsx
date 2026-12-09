@@ -141,8 +141,8 @@ export const CashFlowPage = ({ store }: Props) => {
           repeat={payingRepeat}
           onClose={() => setPayingRepeat(null)}
           onConfirm={(amount) => {
-            store.markAsPaid({ ...payingRepeat, amount })
-            setPayingRepeat(null)
+            const action = store.markAsPaid({ ...payingRepeat, amount })
+            if (action) setPayingRepeat(null)
           }}
         />
       )}

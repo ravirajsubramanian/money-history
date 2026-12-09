@@ -28,6 +28,7 @@ export interface Action {
   sourceLabel: string // e.g. "Acme Corp" for salary, or "From X to Y" for transfer
   notes: string
   status: ActionStatus
+  templateId?: string | null // originating template, for repeated actions
 }
 
 // A reusable, parameterised description of one recurring action. Templates are
@@ -46,6 +47,7 @@ export interface CashFlowTemplate {
   dayOfMonth: number // 1..31 recurring anchor
   status: CashFlowTemplateStatus // per-month include/exclude
   lastRepeatDate: string | null // ISO YYYY-MM-DD, for duplicate guard
+  dismissedMonths: string[] // 'YYYY-MM' months whose repeat the user dismissed
 }
 
 // A computed (not persisted) instance of a template for one month, awaiting the
@@ -97,7 +99,7 @@ export interface StoreApi {
   removeAction: (id: string) => void
   createTemplate: (payload: AddTemplatePayload) => CashFlowTemplate
   updateTemplate: (id: string, payload: AddTemplatePayload) => void
-  markAsPaid: (repeat: PendingRepeat) => Action
+  markAsPaid: (repeat: PendingRepeat) => Action | null
   deletePendingRepeat: (repeat: PendingRepeat) => void
   setTemplateStatus: (id: string, status: CashFlowTemplateStatus) => void
   removeTemplate: (id: string) => void

@@ -6,6 +6,7 @@ import {
   AddAccountPayload,
   parseYearMonth,
   validateAddAction,
+  validateAddTemplate,
   addAction,
   addAccount,
   createEmptyStore,
@@ -149,6 +150,7 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
 
   const createTemplateAction = useCallback(
     (payload: AddTemplatePayload) => {
+      validateAddTemplate(stateRef.current.store, payload)
       const template = createTemplate(stateRef.current.store, payload)
       stateRef.current = {
         store: {
@@ -179,17 +181,35 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
 
   const markAsPaidAction = useCallback(
     (repeat: PendingRepeat) => {
-      const { action, templates } = markAsPaid(stateRef.current.store, repeat)
-      if (action) {
+      try {
+        validateAddAction(stateRef.current.store, {
+          type: repeat.type,
+          date: repeat.date,
+          amount: repeat.amount,
+          currency: repeat.currency,
+          accountIdFrom: repeat.accountIdFrom,
+          accountIdTo: repeat.accountIdTo,
+          sourceLabel: repeat.sourceLabel,
+          notes: repeat.notes,
+          status: 'auto',
+        })
+      } catch (e) {
         stateRef.current = {
-          store: {
-            ...stateRef.current.store,
-            actions: [...stateRef.current.store.actions, action],
-            templates,
-          },
-          error: null,
-          viewedYearMonth: stateRef.current.viewedYearMonth,
+          ...stateRef.current,
+          error: e instanceof Error ? e.message : 'Could not record payment.',
         }
+        flush()
+        return null
+      }
+      const { action, templates } = markAsPaid(stateRef.current.store, repeat)
+      stateRef.current = {
+        store: {
+          ...stateRef.current.store,
+          actions: [...stateRef.current.store.actions, action],
+          templates,
+        },
+        error: null,
+        viewedYearMonth: stateRef.current.viewedYearMonth,
       }
       flush()
       return action

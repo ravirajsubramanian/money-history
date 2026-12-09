@@ -149,6 +149,9 @@ export const validateAddAction = (
     ) {
       throw new ValidationError('Transfer requires two different accounts.')
     }
+    if (!store.accounts.some((a) => a.id === payload.accountIdFrom)) {
+      throw new ValidationError('Source account does not exist.')
+    }
   }
 }
 
@@ -194,6 +197,7 @@ export const createTemplate = (
   dayOfMonth: payload.dayOfMonth,
   status: 'active',
   lastRepeatDate: null,
+  dismissedMonths: [],
 })
 
 // Update an existing template in place. Identity (id), recurrence status and
@@ -230,7 +234,10 @@ export const setTemplateStatus = (
 ): CashFlowTemplate[] =>
   store.templates.map((t) => (t.id === id ? { ...t, status } : t))
 
-// Records whether a given template already produced an action in this year-month.
+// Records whether a given template already produced (or dismissed) an action
+// in this year-month. Paid matches use the persisted templateId, so paying one
+// template never suppresses another template's occurrence — even when their
+// sourceLabel values are identical or both empty.
 const templateHasActionInMonth = (
   store: Store,
   template: CashFlowTemplate,
@@ -239,8 +246,11 @@ const templateHasActionInMonth = (
   if (template.lastRepeatDate && yearMonthOf(template.lastRepeatDate) === yearMonth) {
     return true
   }
+  if (template.dismissedMonths?.includes(yearMonth)) {
+    return true
+  }
   return store.actions.some(
-    (a) => a.sourceLabel === template.sourceLabel && yearMonthOf(a.date) === yearMonth,
+    (a) => a.templateId === template.id && yearMonthOf(a.date) === yearMonth,
   )
 }
 
@@ -290,6 +300,7 @@ export const markAsPaid = (
     sourceLabel: repeat.sourceLabel,
     notes: repeat.notes,
     status: 'repeated',
+    templateId: repeat.templateId,
   }
   const templates = store.templates.map((t) =>
     t.id === repeat.templateId
@@ -299,15 +310,22 @@ export const markAsPaid = (
   return { action, templates }
 }
 
-// Delete a pending repeat for one month without creating an action.
-// Updates the template's lastRepeatDate so this occurrence is not regenerated
-// next month, but the template itself keeps recurring.
+// Delete a pending repeat for one month without creating an action. Records
+// the month in the template's dismissedMonths so this occurrence is not
+// regenerated, without disturbing other months the template may have
+// dismissed or paid.
 export const deletePendingRepeat = (
   store: Store,
   repeat: PendingRepeat,
 ): CashFlowTemplate[] =>
-  store.templates.map((t) =>
-    t.id === repeat.templateId
-      ? { ...t, lastRepeatDate: repeat.date }
-      : t,
-  )
+  store.templates.map((t) => {
+    if (t.id !== repeat.templateId) return t
+    const yearMonth = yearMonthOf(repeat.date)
+    const dismissed = t.dismissedMonths ?? []
+    return {
+      ...t,
+      dismissedMonths: dismissed.includes(yearMonth)
+        ? dismissed
+        : [...dismissed, yearMonth],
+    }
+  })

@@ -413,6 +413,59 @@ describe('CashFlowPage recurring template flow', () => {
     })
   })
 
+  it('dismisses repeats per month independently across December 2026 and January 2027', async () => {
+    const store = await mount((s) => <CashFlowPage store={s} />)
+    await createTemplate(store, '2000')
+
+    // Dismiss the repeat for December 2026.
+    act(() => {
+      store.advanceMonth('2026-12')
+    })
+    await waitFor(() => {
+      expect(document.querySelector('.pending-item')).not.toBeNull()
+    })
+    await act(async () => {
+      fireEvent.click(
+        document.querySelector('.pending-item .text-link.danger')!,
+      )
+    })
+    await waitFor(() => {
+      expect(document.querySelector('.pending-item')).toBeNull()
+    })
+
+    // Dismiss the repeat for January 2027.
+    act(() => {
+      store.advanceMonth('2027-01')
+    })
+    await waitFor(() => {
+      expect(document.querySelector('.pending-item')).not.toBeNull()
+    })
+    await act(async () => {
+      fireEvent.click(
+        document.querySelector('.pending-item .text-link.danger')!,
+      )
+    })
+    await waitFor(() => {
+      expect(document.querySelector('.pending-item')).toBeNull()
+    })
+
+    // Returning to December must not restore its dismissed repeat.
+    act(() => {
+      store.advanceMonth('2026-12')
+    })
+    await waitFor(() => {
+      expect(document.querySelector('.pending-item')).toBeNull()
+    })
+
+    // An untouched month (February 2027) still generates its repeat.
+    act(() => {
+      store.advanceMonth('2027-02')
+    })
+    await waitFor(() => {
+      expect(document.querySelector('.pending-item')).not.toBeNull()
+    })
+  })
+
   it('marks pending repeats as visually distinct', async () => {
     const store = await mount((s) => <CashFlowPage store={s} />)
     await createTemplate(store, '2000')

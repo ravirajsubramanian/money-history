@@ -40,6 +40,7 @@ const tpl = (overrides: Partial<CashFlowTemplate> = {}): CashFlowTemplate => ({
   dayOfMonth: 5,
   status: 'active',
   lastRepeatDate: null,
+  dismissedMonths: [],
   ...overrides,
 })
 
@@ -60,6 +61,7 @@ const templateWithStore = (
     dayOfMonth: 5,
     status: 'active',
     lastRepeatDate: null,
+    dismissedMonths: [],
     ...overrides,
   }
   return { template, store: { accounts: [acc], actions: [], templates: [template] }, acc }
@@ -120,6 +122,7 @@ describe('generatePendingRepeats', () => {
         sourceLabel: 'Acme Corp',
         notes: '',
         status: 'repeated',
+        templateId: 't',
       },
     ])
     expect(generatePendingRepeats(store, '2024-01')).toHaveLength(0)
