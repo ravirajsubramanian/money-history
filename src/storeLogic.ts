@@ -196,6 +196,33 @@ export const createTemplate = (
   lastRepeatDate: null,
 })
 
+// Update an existing template in place. Identity (id), recurrence status and
+// the paid-month bookkeeping (lastRepeatDate) are preserved; every other
+// field (amount, day, source/destination, notes) is replaced by the payload,
+// so all future pending repeats reflect the new values.
+export const updateTemplate = (
+  store: Store,
+  id: string,
+  payload: AddTemplatePayload,
+): CashFlowTemplate[] => {
+  validateAddTemplate(store, payload)
+  return store.templates.map((t) =>
+    t.id === id
+      ? {
+          ...t,
+          type: payload.type,
+          amount: payload.amount,
+          currency: payload.currency,
+          accountIdFrom: payload.accountIdFrom,
+          accountIdTo: payload.accountIdTo,
+          sourceLabel: payload.sourceLabel,
+          notes: payload.notes,
+          dayOfMonth: payload.dayOfMonth,
+        }
+      : t,
+  )
+}
+
 export const setTemplateStatus = (
   store: Store,
   id: string,

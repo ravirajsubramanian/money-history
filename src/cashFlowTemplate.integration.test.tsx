@@ -424,4 +424,78 @@ describe('CashFlowPage recurring template flow', () => {
     expect(document.querySelector('.pending-section')).not.toBeNull()
     expect(screen.getByText(/Pending for/)).toBeInTheDocument()
   })
+
+  it('edits a template so all future recurring payments use the new values', async () => {
+    const store = await mount((s) => <CashFlowPage store={s} />)
+    await createTemplate(store, '2000')
+
+    // Open the edit modal from the template item.
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Edit template Acme Corp' }))
+    })
+    // Fields are pre-filled with the current template values.
+    const amountInput = screen.getByLabelText(/Amount \*/) as HTMLInputElement
+    expect(amountInput.value).toBe('2000')
+    await act(async () => {
+      fireEvent.change(amountInput, { target: { value: '3000' } })
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Save changes/ }))
+    })
+
+    // The template list reflects the new amount.
+    await waitFor(() => {
+      expect(screen.getAllByText(/3,000.00/).length).toBeGreaterThanOrEqual(2)
+    })
+    // The store keeps a single template with the updated amount and the
+    // same identity.
+    expect(store.templates).toHaveLength(1)
+    expect(store.templates[0].amount).toBe(3000)
+    // The pending repeat for the viewed month is regenerated with the new
+    // amount, not the old one.
+    await waitFor(() => {
+      expect(document.querySelector('.pending-item .amount')?.textContent).toContain('3,000.00')
+    })
+    expect(screen.queryByText(/2,000.00/)).toBeNull()
+  })
+
+  it('keeps months already paid at the old amount after a template edit', async () => {
+    const store = await mount((s) => <CashFlowPage store={s} />)
+    await createTemplate(store, '2000')
+
+    // Pay the current month with an adjusted amount via the mark-paid modal.
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Mark Acme Corp as paid/ }))
+    })
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText(/Amount for this month/), {
+        target: { value: '2500' },
+      })
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /^Mark as paid$/ }))
+    })
+    await waitFor(() => {
+      expect(document.querySelector('.pending-item')).toBeNull()
+    })
+
+    // Edit the template amount for all future payments.
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Edit template Acme Corp' }))
+    })
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText(/Amount \*/), { target: { value: '3000' } })
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Save changes/ }))
+    })
+
+    // The recorded action for the paid month keeps the old amount; the
+    // template (and therefore future months) uses the new one.
+    expect(store.actions.some((a) => a.amount === 2500 && a.status === 'repeated')).toBe(true)
+    expect(store.templates[0].amount).toBe(3000)
+    await waitFor(() => {
+      expect(screen.getByText('Monthly on the 15 · ₹3,000.00')).toBeInTheDocument()
+    })
+  })
 })

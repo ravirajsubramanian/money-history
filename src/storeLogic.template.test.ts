@@ -4,6 +4,7 @@ import {
   addAccount,
   generatePendingRepeats,
   markAsPaid,
+  updateTemplate,
   validateAddTemplate,
   ValidationError,
   clampDayOfMonth,
@@ -202,5 +203,61 @@ describe('validateAddTemplate', () => {
         notes: template.notes,
       }),
     ).not.toThrow()
+  })
+})
+
+describe('updateTemplate', () => {
+  it('replaces the template fields while preserving id, status and lastRepeatDate', () => {
+    const { template, store, acc } = templateWithStore({ lastRepeatDate: '2024-02-05' })
+    const templates = updateTemplate(store, template.id, {
+      type: 'salary',
+      dayOfMonth: 10,
+      amount: 2500,
+      currency: 'INR',
+      accountIdFrom: null,
+      accountIdTo: acc.id,
+      sourceLabel: 'Acme Corp',
+      notes: 'updated',
+    })
+    expect(templates).toHaveLength(1)
+    const updated = templates[0]
+    expect(updated.id).toBe(template.id)
+    expect(updated.amount).toBe(2500)
+    expect(updated.dayOfMonth).toBe(10)
+    expect(updated.notes).toBe('updated')
+    expect(updated.status).toBe('active')
+    expect(updated.lastRepeatDate).toBe('2024-02-05')
+  })
+
+  it('future pending repeats reflect the updated amount', () => {
+    const { template, store, acc } = templateWithStore()
+    const updated = updateTemplate(store, template.id, {
+      type: 'salary',
+      dayOfMonth: 5,
+      amount: 3000,
+      currency: 'INR',
+      accountIdFrom: null,
+      accountIdTo: acc.id,
+      sourceLabel: 'Acme Corp',
+      notes: '',
+    })
+    const pending = generatePendingRepeats({ ...store, templates: updated }, '2024-03')
+    expect(pending[0].amount).toBe(3000)
+  })
+
+  it('rejects an invalid payload without mutating the templates', () => {
+    const { template, store, acc } = templateWithStore()
+    expect(() =>
+      updateTemplate(store, template.id, {
+        type: 'salary',
+        dayOfMonth: 0,
+        amount: 2500,
+        currency: 'INR',
+        accountIdFrom: null,
+        accountIdTo: acc.id,
+        sourceLabel: 'Acme Corp',
+        notes: '',
+      }),
+    ).toThrow(ValidationError)
   })
 })

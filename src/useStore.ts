@@ -16,6 +16,7 @@ import {
   removeTemplate,
   setTemplateStatus,
   createTemplate,
+  updateTemplate,
   markAsPaid,
   deletePendingRepeat,
 } from './storeLogic'
@@ -163,6 +164,19 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
     [flush],
   )
 
+  const updateTemplateAction = useCallback(
+    (id: string, payload: AddTemplatePayload) => {
+      const templates = updateTemplate(stateRef.current.store, id, payload)
+      stateRef.current = {
+        ...stateRef.current,
+        store: { ...stateRef.current.store, templates },
+        error: null,
+      }
+      flush()
+    },
+    [flush],
+  )
+
   const markAsPaidAction = useCallback(
     (repeat: PendingRepeat) => {
       const { action, templates } = markAsPaid(stateRef.current.store, repeat)
@@ -273,6 +287,7 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       addAction: addActionAction,
       removeAction: removeActionAction,
       createTemplate: createTemplateAction,
+      updateTemplate: updateTemplateAction,
       markAsPaid: markAsPaidAction,
       deletePendingRepeat: deletePendingRepeatAction,
       setTemplateStatus: setTemplateStatusAction,

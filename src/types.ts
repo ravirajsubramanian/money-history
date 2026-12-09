@@ -96,6 +96,7 @@ export interface StoreApi {
   }) => Action
   removeAction: (id: string) => void
   createTemplate: (payload: AddTemplatePayload) => CashFlowTemplate
+  updateTemplate: (id: string, payload: AddTemplatePayload) => void
   markAsPaid: (repeat: PendingRepeat) => Action
   deletePendingRepeat: (repeat: PendingRepeat) => void
   setTemplateStatus: (id: string, status: CashFlowTemplateStatus) => void
