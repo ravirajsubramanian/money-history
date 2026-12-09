@@ -1,15 +1,46 @@
-import { Account, Action, Store } from './types'
+import {
+  Account,
+  Action,
+  ActionStatus,
+  AddTemplatePayload,
+  CashFlowTemplate,
+  CashFlowTemplateStatus,
+  PendingRepeat,
+  Store,
+} from './types'
 
 export const STORAGE_KEY = 'money-history.v1'
 
 export const createEmptyStore = (): Store => ({
   accounts: [],
   actions: [],
+  templates: [],
 })
 
 export const newId = (): string =>
   (globalThis.crypto as Crypto | undefined)?.randomUUID?.() ??
   Math.random().toString(36).slice(2) + Date.now().toString(36)
+
+// ---- Date helpers (pure; no auto-applying timers anywhere in the app) ----
+
+// Number of days in a month, using 1-based month (1..12).
+export const daysInMonth = (year: number, month: number): number =>
+  new Date(Date.UTC(year, month, 0)).getUTCDate()
+
+// Clamp a day-of-month to the valid range of the target month.
+export const clampDayOfMonth = (year: number, month: number, dom: number): number =>
+  Math.min(Math.max(dom, 1), daysInMonth(year, month))
+
+// Parse an ISO YYYY-MM-DD into { year, month } (1-based month).
+export const parseYearMonth = (iso: string): { year: number; month: number } => {
+  const [y, m] = iso.split('-').map(Number)
+  return { year: y ?? 0, month: m ?? 1 }
+}
+
+// 'YYYY-MM' substring of an ISO date.
+export const yearMonthOf = (iso: string): string => iso.slice(0, 7)
+
+// ---- Balance computations (unchanged behaviour) ----
 
 // Compute the current balance of an account from its opening balance and actions.
 export const accountBalance = (
@@ -46,7 +77,7 @@ export const netWorthFor = (
   return accountBalance(account, [])
 }
 
-// Validation helpers (pure, used by both UI and tests).
+// ---- Validation helpers (pure, used by both UI and tests). ----
 
 export interface AddAccountPayload {
   name: string
@@ -64,6 +95,7 @@ export interface AddActionPayload {
   accountIdTo: string
   sourceLabel: string
   notes: string
+  status?: ActionStatus
 }
 
 export const addAccount = (_store: Store, payload: AddAccountPayload): Account => ({
@@ -85,6 +117,7 @@ export const addAction = (_store: Store, payload: AddActionPayload): Action => (
   accountIdTo: payload.accountIdTo,
   sourceLabel: payload.sourceLabel,
   notes: payload.notes,
+  status: payload.status ?? 'manual',
 })
 
 export const removeAction = (store: Store, id: string): Action[] =>
@@ -92,6 +125,9 @@ export const removeAction = (store: Store, id: string): Action[] =>
 
 export const removeAccount = (store: Store, id: string): Account[] =>
   store.accounts.filter((a) => a.id !== id)
+
+export const removeTemplate = (store: Store, id: string): CashFlowTemplate[] =>
+  store.templates.filter((t) => t.id !== id)
 
 // Error types for validation failures.
 export class ValidationError extends Error {}
@@ -111,9 +147,185 @@ export const validateAddAction = (
       !payload.accountIdFrom ||
       payload.accountIdFrom === payload.accountIdTo
     ) {
-      throw new ValidationError(
-        'Transfer requires two different accounts.',
-      )
+      throw new ValidationError('Transfer requires two different accounts.')
+    }
+    if (!store.accounts.some((a) => a.id === payload.accountIdFrom)) {
+      throw new ValidationError('Source account does not exist.')
     }
   }
 }
+
+export const validateAddTemplate = (
+  store: Store,
+  payload: AddTemplatePayload,
+): void => {
+  validateAddAction(
+    store,
+    {
+      type: payload.type,
+      date: '1970-01-01', // date irrelevant for template validation
+      amount: payload.amount,
+      currency: payload.currency,
+      accountIdFrom: payload.accountIdFrom,
+      accountIdTo: payload.accountIdTo,
+      sourceLabel: payload.sourceLabel,
+      notes: payload.notes,
+      status: 'auto',
+    },
+  )
+  if (
+    !Number.isInteger(payload.dayOfMonth) ||
+    payload.dayOfMonth < 1 ||
+    payload.dayOfMonth > 31
+  ) {
+    throw new ValidationError('Recurring day must be between 1 and 31.')
+  }
+}
+
+export const createTemplate = (
+  _store: Store,
+  payload: AddTemplatePayload,
+): CashFlowTemplate => ({
+  id: newId(),
+  type: payload.type,
+  amount: payload.amount,
+  currency: payload.currency,
+  accountIdFrom: payload.accountIdFrom,
+  accountIdTo: payload.accountIdTo,
+  sourceLabel: payload.sourceLabel,
+  notes: payload.notes,
+  dayOfMonth: payload.dayOfMonth,
+  status: 'active',
+  lastRepeatDate: null,
+  dismissedMonths: [],
+})
+
+// Update an existing template in place. Identity (id), recurrence status and
+// the paid-month bookkeeping (lastRepeatDate) are preserved; every other
+// field (amount, day, source/destination, notes) is replaced by the payload,
+// so all future pending repeats reflect the new values.
+export const updateTemplate = (
+  store: Store,
+  id: string,
+  payload: AddTemplatePayload,
+): CashFlowTemplate[] => {
+  validateAddTemplate(store, payload)
+  return store.templates.map((t) =>
+    t.id === id
+      ? {
+          ...t,
+          type: payload.type,
+          amount: payload.amount,
+          currency: payload.currency,
+          accountIdFrom: payload.accountIdFrom,
+          accountIdTo: payload.accountIdTo,
+          sourceLabel: payload.sourceLabel,
+          notes: payload.notes,
+          dayOfMonth: payload.dayOfMonth,
+        }
+      : t,
+  )
+}
+
+export const setTemplateStatus = (
+  store: Store,
+  id: string,
+  status: CashFlowTemplateStatus,
+): CashFlowTemplate[] =>
+  store.templates.map((t) => (t.id === id ? { ...t, status } : t))
+
+// Records whether a given template already produced (or dismissed) an action
+// in this year-month. Paid matches use the persisted templateId, so paying one
+// template never suppresses another template's occurrence — even when their
+// sourceLabel values are identical or both empty.
+const templateHasActionInMonth = (
+  store: Store,
+  template: CashFlowTemplate,
+  yearMonth: string,
+): boolean => {
+  if (template.lastRepeatDate && yearMonthOf(template.lastRepeatDate) === yearMonth) {
+    return true
+  }
+  if (template.dismissedMonths?.includes(yearMonth)) {
+    return true
+  }
+  return store.actions.some(
+    (a) => a.templateId === template.id && yearMonthOf(a.date) === yearMonth,
+  )
+}
+
+// Generate the pending repeats for a given viewed year-month.
+// Pure function. Does NOT mutate the store and does NOT create actions.
+export const generatePendingRepeats = (
+  store: Store,
+  yearMonth: string,
+): PendingRepeat[] => {
+  const { year, month } = parseYearMonth(yearMonth)
+  return store.templates
+    .filter((t) => t.status === 'active')
+    .filter((t) => !templateHasActionInMonth(store, t, yearMonth))
+    .map((t) => {
+      const day = clampDayOfMonth(year, month, t.dayOfMonth)
+      const isoDate = `${yearMonth}-${String(day).padStart(2, '0')}`
+      return {
+        id: newId(),
+        date: isoDate,
+        type: t.type,
+        amount: t.amount,
+        currency: t.currency,
+        accountIdFrom: t.accountIdFrom,
+        accountIdTo: t.accountIdTo,
+        sourceLabel: t.sourceLabel,
+        notes: t.notes,
+        templateId: t.id,
+        status: 'auto' as ActionStatus,
+      }
+    })
+    .sort((a, b) => a.date.localeCompare(b.date))
+}
+
+// Promote a pending repeat into a real action that affects balances.
+export const markAsPaid = (
+  store: Store,
+  repeat: PendingRepeat,
+): { action: Action; templates: CashFlowTemplate[] } => {
+  const action: Action = {
+    id: newId(),
+    type: repeat.type,
+    date: repeat.date,
+    amount: repeat.amount,
+    currency: repeat.currency,
+    accountIdFrom: repeat.accountIdFrom,
+    accountIdTo: repeat.accountIdTo,
+    sourceLabel: repeat.sourceLabel,
+    notes: repeat.notes,
+    status: 'repeated',
+    templateId: repeat.templateId,
+  }
+  const templates = store.templates.map((t) =>
+    t.id === repeat.templateId
+      ? { ...t, lastRepeatDate: repeat.date }
+      : t,
+  )
+  return { action, templates }
+}
+
+// Delete a pending repeat for one month without creating an action. Records
+// the month in the template's dismissedMonths so this occurrence is not
+// regenerated, without disturbing other months the template may have
+// dismissed or paid.
+export const deletePendingRepeat = (
+  store: Store,
+  repeat: PendingRepeat,
+): CashFlowTemplate[] =>
+  store.templates.map((t) => {
+    if (t.id !== repeat.templateId) return t
+    const yearMonth = yearMonthOf(repeat.date)
+    const dismissed = t.dismissedMonths ?? []
+    return {
+      ...t,
+      dismissedMonths: dismissed.includes(yearMonth)
+        ? dismissed
+        : [...dismissed, yearMonth],
+    }
+  })

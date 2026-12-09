@@ -1,0 +1,35 @@
+// Human-readable labels for actions, pending repeats and templates.
+import type { Action, Account, PendingRepeat, CashFlowTemplate } from '../types'
+
+export const actionLabel = (action: Action, accounts: Account[]): string => {
+  if (action.type === 'salary') {
+    return action.sourceLabel || 'Income'
+  }
+  const from = accounts.find((a) => a.id === action.accountIdFrom)
+  const to = accounts.find((a) => a.id === action.accountIdTo)
+  return `Transfer${from ? ` from ${from.name}` : ''}${to ? ` to ${to.name}` : ''}`
+}
+
+export const pendingLabel = (
+  p: PendingRepeat | CashFlowTemplate,
+  accounts: Account[],
+): string => {
+  if (p.type === 'salary') return p.sourceLabel || 'Income'
+  const from = accounts.find((a) => a.id === p.accountIdFrom)
+  const to = accounts.find((a) => a.id === p.accountIdTo)
+  return `Transfer${from ? ` from ${from.name}` : ''}${to ? ` to ${to.name}` : ''}`
+}
+
+// Human-readable description used by the pending list subline (transfer
+// direction, or salary source).
+export const pendingDetail = (
+  p: PendingRepeat | CashFlowTemplate,
+  accounts: Account[],
+): string => {
+  if (p.type === 'salary') {
+    return p.sourceLabel ? `${p.sourceLabel} salary` : 'Salary'
+  }
+  const from = accounts.find((a) => a.id === p.accountIdFrom)
+  const to = accounts.find((a) => a.id === p.accountIdTo)
+  return `${from ? from.name : 'Account'} → ${to ? to.name : 'Account'}`
+}

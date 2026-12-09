@@ -9,7 +9,7 @@ interface Props {
 }
 
 export const AccountsPage = ({ store }: Props) => {
-  const { accounts, actions } = store
+  const { accounts, actions, templates } = store
   const bal = useMemo(() => {
     const b: Record<string, number> = {}
     for (const a of accounts) b[a.id] = accountBalance(a, actions)
@@ -17,7 +17,8 @@ export const AccountsPage = ({ store }: Props) => {
   }, [accounts, actions])
 
   const deleteBlocked = (id: string) =>
-    actions.some((a) => a.accountIdFrom === id || a.accountIdTo === id)
+    actions.some((a) => a.accountIdFrom === id || a.accountIdTo === id) ||
+    templates.some((t) => t.accountIdFrom === id || t.accountIdTo === id)
 
   return (
     <div className="page">
@@ -51,7 +52,7 @@ export const AccountsPage = ({ store }: Props) => {
                     disabled={deleteBlocked(a.id)}
                     onClick={() => store.removeAccount(a.id)}
                     aria-label={`Delete ${a.name}`}
-                    title={deleteBlocked(a.id) ? 'Account has linked actions' : ''}
+                    title={deleteBlocked(a.id) ? 'Account has linked actions or templates' : ''}
                   >
                     Delete
                   </button>
