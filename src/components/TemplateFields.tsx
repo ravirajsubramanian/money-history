@@ -50,8 +50,13 @@ export const toPayload = (
   notes: values.notes,
 })
 
-export const hasValidAmount = (values: TemplateFormValues): boolean =>
-  Boolean(values.amount) && parseFloat(values.amount) > 0
+export const hasValidAmount = (values: TemplateFormValues): boolean => {
+  if (!values.amount) return false
+  const n = parseFloat(values.amount)
+  // A credit-card bill template carries a negative amount; everything else
+  // must be positive.
+  return values.type === 'creditBill' ? n < 0 : n > 0
+}
 
 interface Props {
   values: TemplateFormValues
@@ -79,6 +84,13 @@ export const TemplateFields = ({ values, onChange, accounts }: Props) => {
           >
             Transfer
           </button>
+          <button
+            type="button"
+            className={`segmented-btn ${values.type === 'creditBill' ? 'active' : ''}`}
+            onClick={() => onChange({ type: 'creditBill' })}
+          >
+            Credit card bill
+          </button>
         </div>
       </div>
 
@@ -99,14 +111,37 @@ export const TemplateFields = ({ values, onChange, accounts }: Props) => {
         <input
           id="tf-amount"
           type="number"
-          min="0"
+          min={values.type === 'creditBill' ? undefined : 0}
           step="0.01"
           value={values.amount}
           onChange={(e) => onChange({ amount: e.target.value })}
         />
+        {values.type === 'creditBill' && (
+          <p className="muted small">
+            Enter the bill as a negative amount, e.g. -2500.
+          </p>
+        )}
       </div>
 
-      {values.type === 'salary' ? (
+      {values.type === 'creditBill' ? (
+        <div className="field">
+          <label htmlFor="tf-card">Credit card</label>
+          <select
+            id="tf-card"
+            value={values.accountIdTo}
+            onChange={(e) => onChange({ accountIdTo: e.target.value })}
+          >
+            <option value="">Select…</option>
+            {accounts
+              .filter((a) => a.accountType === 'credit_card')
+              .map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+          </select>
+        </div>
+      ) : values.type === 'salary' ? (
         <>
           <div className="field">
             <label htmlFor="tf-source">From (external source)</label>

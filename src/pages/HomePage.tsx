@@ -35,7 +35,7 @@ export const HomePage = ({ store }: Props) => {
     for (const a of actions) {
       if (!a.date.startsWith(ym)) continue
       if (a.type === 'salary') income += a.amount
-      else transferred += a.amount
+      else if (a.type === 'transfer') transferred += a.amount
     }
     // Pending repeats for the current calendar month, derived independently of
     // the shared viewedYearMonth that Cash Flow tracks.
@@ -104,7 +104,8 @@ export const HomePage = ({ store }: Props) => {
                       {a.bank ? <span className="muted"> · {a.bank}</span> : null}
                     </div>
                     <div className="muted small">
-                      {a.accountType} · {a.currency}
+                      {a.accountType === 'credit_card' ? 'Credit card' : 'Savings'} ·{' '}
+                      {a.currency}
                     </div>
                   </div>
                   <div

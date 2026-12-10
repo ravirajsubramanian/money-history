@@ -116,7 +116,7 @@ export const addAccount = (_store: Store, payload: AddAccountPayload): Account =
   id: newId(),
   name: payload.name.trim(),
   bank: payload.bank.trim(),
-  accountType: 'savings',
+  accountType: payload.accountType ?? 'savings',
   currency: payload.currency,
   openingBalance: payload.openingBalance,
 })
@@ -260,6 +260,26 @@ export const validateAddAction = (
   store: Store,
   payload: AddActionPayload,
 ): void => {
+  if (payload.type === 'creditBill') {
+    // A credit-card bill is recorded as a NEGATIVE amount on the card: the
+    // bill makes the card's balance go down (into debt). Paying it off is a
+    // regular transfer into the card, which pushes the balance back up.
+    if (!(payload.amount < 0)) {
+      throw new ValidationError(
+        'A credit card bill must be a negative amount (e.g. -2500).',
+      )
+    }
+    const to = store.accounts.find((a) => a.id === payload.accountIdTo)
+    if (!to) {
+      throw new ValidationError('Destination account does not exist.')
+    }
+    if (to.accountType !== 'credit_card') {
+      throw new ValidationError(
+        'Credit card bills must target a credit card account.',
+      )
+    }
+    return
+  }
   if (!(payload.amount > 0)) {
     throw new ValidationError('Amount must be greater than zero.')
   }

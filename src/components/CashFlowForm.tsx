@@ -40,6 +40,7 @@ export const CashFlowForm = ({ store }: Props) => {
   }
 
   const accounts = store.accounts
+  const creditCards = accounts.filter((a) => a.accountType === 'credit_card')
 
   // Distinct salary sources seen before, offered as autocomplete suggestions.
   const recentSources = useMemo(() => {
@@ -52,8 +53,14 @@ export const CashFlowForm = ({ store }: Props) => {
 
   // Live preview of how this action will change account balances.
   const amt = parseFloat(amount)
+  const isCreditBill = type === 'creditBill'
+  // A credit-card bill is entered as a negative amount; other actions positive.
+  const hasAmount = isCreditBill
+    ? Boolean(amount) && amt < 0
+    : Boolean(amount) && amt > 0
   const preview = useMemo(() => {
-    if (!(amt > 0)) return null
+    // A credit-card bill is a negative amount; other actions are positive.
+    if (!(amt > 0) && !(type === 'creditBill' && amt < 0)) return null
     const lines: string[] = []
     const to = accounts.find((a) => a.id === accountIdTo)
     if (to) {
@@ -73,6 +80,8 @@ export const CashFlowForm = ({ store }: Props) => {
         )
       }
     }
+    // For creditBill the destination projection above already uses the
+    // signed (negative) amount.
     return lines.length > 0 ? lines.join(' · ') : null
   }, [amt, accounts, accountIdTo, accountIdFrom, store.actions, type])
 
@@ -94,8 +103,6 @@ export const CashFlowForm = ({ store }: Props) => {
       setError(e instanceof Error ? e.message : 'Could not record action.')
     }
   }
-
-  const hasAmount = amount && parseFloat(amount) > 0
 
   return (
     <>
@@ -120,6 +127,13 @@ export const CashFlowForm = ({ store }: Props) => {
             >
               Transfer
             </button>
+            <button
+              type="button"
+              className={`segmented-btn ${type === 'creditBill' ? 'active' : ''}`}
+              onClick={() => setType('creditBill')}
+            >
+              Credit card bill
+            </button>
           </div>
         </div>
 
@@ -133,14 +147,37 @@ export const CashFlowForm = ({ store }: Props) => {
           <input
             id="cf-amount"
             type="number"
-            min="0"
+            min={isCreditBill ? undefined : 0}
             step="0.01"
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
           />
+          {isCreditBill && (
+            <p className="muted small">
+              Enter the bill as a negative amount, e.g. -2500. Pay it off later
+              with a transfer into the card.
+            </p>
+          )}
         </div>
 
-        {type === 'salary' ? (
+        {type === 'creditBill' ? (
+          <div className="field">
+            <label htmlFor="cf-card">Credit card</label>
+            <select id="cf-card" value={accountIdTo} onChange={(e) => setAccountIdTo(e.target.value)}>
+              <option value="">Select…</option>
+              {creditCards.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+            {creditCards.length === 0 && (
+              <p className="muted small">
+                No credit cards yet — add one from the Accounts page first.
+              </p>
+            )}
+          </div>
+        ) : type === 'salary' ? (
           <div className="field">
             <label htmlFor="cf-source">From (external source)</label>
             <input

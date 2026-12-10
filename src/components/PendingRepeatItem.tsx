@@ -25,8 +25,9 @@ export const PendingRepeatItem = ({ repeat, accounts, onDelete, onMarkPaid }: Pr
       </div>
       <div className="pending-item-right">
         <span className="amount">
-          {repeat.type === 'salary' ? '+' : '·'}
-          {formatCurrency(repeat.amount, repeat.currency)}
+          {repeat.type === 'creditBill'
+            ? formatCurrency(repeat.amount, repeat.currency)
+            : `${repeat.type === 'salary' ? '+' : '·'}${formatCurrency(repeat.amount, repeat.currency)}`}
         </span>
         <div className="pending-actions">
           <button className="text-link danger" onClick={onDelete} aria-label={`Delete ${label}`}>

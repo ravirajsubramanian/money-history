@@ -105,13 +105,18 @@ export const parseStoreJson = (text: string): ImportResult => {
   const accountRefOk = (v: unknown) =>
     v === null || (typeof v === 'string' && accountIds.has(v))
 
+  // Amounts must be positive — except credit-card bills, which are recorded
+  // as negative amounts (the bill drives the card's balance into debt).
+  const amountOk = (v: unknown, type: unknown) =>
+    typeof v === 'number' &&
+    (type === 'creditBill' ? v < 0 : v > 0)
+
   const actionOk = actions.every(
     (a) =>
       a &&
       typeof a === 'object' &&
       typeof (a as { id?: unknown }).id === 'string' &&
-      typeof (a as { amount?: unknown }).amount === 'number' &&
-      (a as { amount: number }).amount > 0 &&
+      amountOk((a as { amount?: unknown }).amount, (a as { type?: unknown }).type) &&
       accountRefOk((a as { accountIdTo?: unknown }).accountIdTo) &&
       accountRefOk((a as { accountIdFrom?: unknown }).accountIdFrom),
   )
@@ -124,8 +129,7 @@ export const parseStoreJson = (text: string): ImportResult => {
       t &&
       typeof t === 'object' &&
       typeof (t as { id?: unknown }).id === 'string' &&
-      typeof (t as { amount?: unknown }).amount === 'number' &&
-      (t as { amount: number }).amount > 0 &&
+      amountOk((t as { amount?: unknown }).amount, (t as { type?: unknown }).type) &&
       accountRefOk((t as { accountIdTo?: unknown }).accountIdTo) &&
       accountRefOk((t as { accountIdFrom?: unknown }).accountIdFrom),
   )

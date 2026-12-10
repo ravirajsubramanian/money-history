@@ -45,7 +45,9 @@ export const AccountsPage = ({ store }: Props) => {
               <div>
                 <div className="account-item-name">{a.name}</div>
                 <div className="muted small">
-                  {a.bank || 'No bank'} · {a.accountType} · {a.currency} · opening{' '}
+                  {a.bank || 'No bank'} ·{' '}
+                  {a.accountType === 'credit_card' ? 'Credit card' : 'Savings'} ·{' '}
+                  {a.currency} · opening{' '}
                   {formatCurrency(a.openingBalance, a.currency)}
                 </div>
                 <div className="muted small">
