@@ -1,8 +1,11 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { StoreApi } from '../useStore'
 import { accountBalance } from '../storeLogic'
 import { AccountForm } from '../components/AccountForm'
+import { Modal } from '../components/Modal'
 import { formatCurrency } from '../format'
+import type { Account } from '../types'
 
 interface Props {
   store: StoreApi
@@ -10,15 +13,19 @@ interface Props {
 
 export const AccountsPage = ({ store }: Props) => {
   const { accounts, actions, templates } = store
+  const [confirmDelete, setConfirmDelete] = useState<Account | null>(null)
+
   const bal = useMemo(() => {
     const b: Record<string, number> = {}
     for (const a of accounts) b[a.id] = accountBalance(a, actions)
     return b
   }, [accounts, actions])
 
-  const deleteBlocked = (id: string) =>
-    actions.some((a) => a.accountIdFrom === id || a.accountIdTo === id) ||
-    templates.some((t) => t.accountIdFrom === id || t.accountIdTo === id)
+  const linkedCount = (id: string) =>
+    actions.filter((a) => a.accountIdFrom === id || a.accountIdTo === id).length +
+    templates.filter((t) => t.accountIdFrom === id || t.accountIdTo === id).length
+
+  const deleteBlocked = (id: string) => linkedCount(id) > 0
 
   return (
     <div className="page">
@@ -33,7 +40,7 @@ export const AccountsPage = ({ store }: Props) => {
         </p>
       ) : (
         <ul className="account-list">
-          {accounts.map((a) => (
+          {accounts.map((a, idx) => (
             <li key={a.id} className="account-item">
               <div>
                 <div className="account-item-name">{a.name}</div>
@@ -41,26 +48,86 @@ export const AccountsPage = ({ store }: Props) => {
                   {a.bank || 'No bank'} · {a.accountType} · {a.currency} · opening{' '}
                   {formatCurrency(a.openingBalance, a.currency)}
                 </div>
+                <div className="muted small">
+                  {linkedCount(a.id)} linked record{linkedCount(a.id) === 1 ? '' : 's'} ·{' '}
+                  <Link to={`/cash-flow?account=${encodeURIComponent(a.id)}`}>View activity</Link>
+                </div>
               </div>
               <div className="account-item-right">
-                <div className="account-item-balance">
+                <div className="account-item-actions">
+                  <button
+                    className="icon-btn"
+                    disabled={idx === 0}
+                    onClick={() => store.moveAccount(a.id, 'up')}
+                    aria-label={`Move ${a.name} up`}
+                    title="Move up"
+                  >
+                    ▲
+                  </button>
+                  <button
+                    className="icon-btn"
+                    disabled={idx === accounts.length - 1}
+                    onClick={() => store.moveAccount(a.id, 'down')}
+                    aria-label={`Move ${a.name} down`}
+                    title="Move down"
+                  >
+                    ▼
+                  </button>
+                </div>
+                <div
+                  className={`account-item-balance ${bal[a.id] < 0 ? 'negative' : ''}`}
+                >
                   {formatCurrency(bal[a.id], a.currency)}
                 </div>
                 <div className="account-item-actions">
-                  <button
-                    className={`text-link ${deleteBlocked(a.id) ? 'disabled' : 'danger'}`}
-                    disabled={deleteBlocked(a.id)}
-                    onClick={() => store.removeAccount(a.id)}
-                    aria-label={`Delete ${a.name}`}
-                    title={deleteBlocked(a.id) ? 'Account has linked actions or templates' : ''}
-                  >
-                    Delete
-                  </button>
+                  {deleteBlocked(a.id) ? (
+                    <span
+                      className="muted small"
+                      title="Delete its linked actions or templates first"
+                    >
+                      Linked — cannot delete
+                    </span>
+                  ) : (
+                    <button
+                      className="text-link danger"
+                      onClick={() => setConfirmDelete(a)}
+                      aria-label={`Delete ${a.name}`}
+                    >
+                      Delete
+                    </button>
+                  )}
                 </div>
               </div>
             </li>
           ))}
         </ul>
+      )}
+
+      {confirmDelete && (
+        <Modal
+          open
+          title={`Delete ${confirmDelete.name}?`}
+          onClose={() => setConfirmDelete(null)}
+        >
+          <p>
+            You can undo this for a few seconds afterwards. Accounts with linked
+            actions or templates cannot be deleted.
+          </p>
+          <div className="modal-actions">
+            <button className="btn ghost" onClick={() => setConfirmDelete(null)}>
+              Cancel
+            </button>
+            <button
+              className="btn primary"
+              onClick={() => {
+                store.removeAccount(confirmDelete.id)
+                setConfirmDelete(null)
+              }}
+            >
+              Delete account
+            </button>
+          </div>
+        </Modal>
       )}
     </div>
   )

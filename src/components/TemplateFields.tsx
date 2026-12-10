@@ -2,6 +2,7 @@
 // The form values are strings (form-friendly); callers convert to/from
 // AddTemplatePayload.
 import type { Account, ActionType, AddTemplatePayload, CashFlowTemplate } from '../types'
+import { CURRENCY } from '../config'
 
 export interface TemplateFormValues {
   type: ActionType
@@ -18,7 +19,7 @@ export const emptyTemplateValues: TemplateFormValues = {
   type: 'salary',
   dayOfMonth: '1',
   amount: '',
-  currency: 'INR',
+  currency: CURRENCY,
   accountIdFrom: '',
   accountIdTo: '',
   sourceLabel: '',

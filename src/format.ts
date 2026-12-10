@@ -1,6 +1,7 @@
 // Formatting helpers.
+import { CURRENCY } from './config'
 
-export const formatCurrency = (amount: number, currency = 'INR'): string => {
+export const formatCurrency = (amount: number, currency: string = CURRENCY): string => {
   return new Intl.NumberFormat('en-IN', {
     style: 'currency',
     currency,

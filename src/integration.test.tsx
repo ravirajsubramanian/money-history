@@ -90,6 +90,86 @@ describe('useStore + account add / delete', () => {
 describe('useStore with pages', () => {
   beforeEach(() => localStorage.clear())
 
+  it('removeAction can be undone via undoDelete', () => {
+    const store = mount(() => null)
+
+    act(() => {
+      const acc = store.addAccount({
+        name: 'HDFC',
+        bank: 'HDFC Bank',
+        currency: 'INR',
+        openingBalance: 0,
+      })
+      store.addAction({
+        type: 'salary',
+        date: '2024-01-05',
+        amount: 3000,
+        currency: 'INR',
+        accountIdFrom: null,
+        accountIdTo: acc.id,
+        sourceLabel: 'Acme',
+        notes: '',
+      })
+    })
+    expect(store.netWorth).toBe(3000)
+
+    act(() => {
+      store.removeAction(store.actions[0].id)
+    })
+    expect(store.netWorth).toBe(0)
+    expect(store.lastDeleted).not.toBeNull()
+    expect(store.lastDeleted?.kind).toBe('action')
+
+    act(() => {
+      store.undoDelete()
+    })
+    expect(store.netWorth).toBe(3000)
+    expect(store.lastDeleted).toBeNull()
+  })
+
+  it('updateAction changes an existing action in place', () => {
+    const store = mount(() => null)
+
+    let actionId!: string
+    act(() => {
+      const acc = store.addAccount({
+        name: 'HDFC',
+        bank: 'HDFC Bank',
+        currency: 'INR',
+        openingBalance: 0,
+      })
+      const action = store.addAction({
+        type: 'salary',
+        date: '2024-01-05',
+        amount: 3000,
+        currency: 'INR',
+        accountIdFrom: null,
+        accountIdTo: acc.id,
+        sourceLabel: 'Acme',
+        notes: '',
+      })
+      actionId = action.id
+    })
+
+    act(() => {
+      store.updateAction(actionId, {
+        type: 'salary',
+        date: '2024-01-06',
+        amount: 3500,
+        currency: 'INR',
+        accountIdFrom: null,
+        accountIdTo: store.accounts[0].id,
+        sourceLabel: 'Acme',
+        notes: 'corrected',
+      })
+    })
+
+    expect(store.actions).toHaveLength(1)
+    expect(store.actions[0].id).toBe(actionId)
+    expect(store.actions[0].amount).toBe(3500)
+    expect(store.netWorth).toBe(3500)
+  })
+
   it('HomePage shows empty state, then the added account + balance', () => {
     const store = mount((s) => <HomePage store={s} />)
 
@@ -158,7 +238,7 @@ describe('useStore with pages', () => {
   })
 
   it('AccountsPage blocks delete of an account with a linked action', () => {
-    const store = mount((s) => <AccountsPage store={s} />)
+    const store = mount((s) => <AccountsPage store={s} />, { router: true })
 
     const acc = store.addAccount({
       name: 'HDFC Savings',
@@ -180,14 +260,17 @@ describe('useStore with pages', () => {
     })
 
     expect(
-      screen.getByRole('button', { name: `Delete ${acc.name}` }),
-    ).toBeDisabled()
+      screen.getByText('Linked — cannot delete'),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: `Delete ${acc.name}` }),
+    ).not.toBeInTheDocument()
   })
 })
 
 describe('localStorage persistence', () => {
   it('writes to storage on add and a fresh hook reloads it', () => {
-    const store = mount((s) => <AccountsPage store={s} />)
+    const store = mount((s) => <AccountsPage store={s} />, { router: true })
 
     act(() => {
       store.addAccount({
@@ -203,7 +286,7 @@ describe('localStorage persistence', () => {
     expect(raw).toContain('Reload Test')
 
     // A brand-new component tree (fresh hook call) must reflect persisted state.
-    const reloaded = mount((s) => <AccountsPage store={s} />)
+    const reloaded = mount((s) => <AccountsPage store={s} />, { router: true })
     expect(reloaded.accounts).toHaveLength(1)
     expect(reloaded.accounts[0].name).toBe('Reload Test')
     expect(reloaded.accounts[0].openingBalance).toBe(1234)

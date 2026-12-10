@@ -72,6 +72,13 @@ export interface Store {
   templates: CashFlowTemplate[]
 }
 
+/** A record of the last destructive operation, so the UI can offer undo. */
+export type DeletedRef =
+  | { kind: 'action'; item: Action }
+  | { kind: 'account'; item: Account; index: number }
+  | { kind: 'template'; item: CashFlowTemplate }
+  | { kind: 'repeat'; item: PendingRepeat }
+
 /** Public store API returned by useStore. Returned object identity is stable
 ** across renders; its data fields are mutated in place on updates. */
 export interface StoreApi {
@@ -97,6 +104,12 @@ export interface StoreApi {
     status?: ActionStatus
   }) => Action
   removeAction: (id: string) => void
+  updateAction: (id: string, payload: AddActionPayload) => void
+  moveAccount: (id: string, direction: 'up' | 'down') => void
+  importStore: (next: Store) => void
+  lastDeleted: DeletedRef | null
+  undoDelete: () => void
+  clearDeleted: () => void
   createTemplate: (payload: AddTemplatePayload) => CashFlowTemplate
   updateTemplate: (id: string, payload: AddTemplatePayload) => void
   markAsPaid: (repeat: PendingRepeat) => Action | null
@@ -105,6 +118,25 @@ export interface StoreApi {
   removeTemplate: (id: string) => void
   advanceMonth: (yearMonth: string) => void
   reset: () => void
+}
+
+export interface AddAccountPayload {
+  name: string
+  bank: string
+  currency: string
+  openingBalance: number
+}
+
+export interface AddActionPayload {
+  type: Action['type']
+  date: string
+  amount: number
+  currency: string
+  accountIdFrom: string | null
+  accountIdTo: string
+  sourceLabel: string
+  notes: string
+  status?: ActionStatus
 }
 
 export interface AddTemplatePayload {

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Modal } from './Modal'
 import { StoreApi } from '../useStore'
+import { CURRENCY } from '../config'
 
 interface Props {
   store: StoreApi
@@ -10,7 +11,7 @@ export const AccountForm = ({ store }: Props) => {
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
   const [bank, setBank] = useState('')
-  const [currency, setCurrency] = useState('INR')
+  const [currency, setCurrency] = useState(CURRENCY)
   const [balance, setBalance] = useState('0')
   const [error, setError] = useState<string | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -19,7 +20,7 @@ export const AccountForm = ({ store }: Props) => {
     setEditingId(null)
     setName('')
     setBank('')
-    setCurrency('INR')
+    setCurrency(CURRENCY)
     setBalance('0')
     setError(null)
   }
@@ -75,7 +76,7 @@ export const AccountForm = ({ store }: Props) => {
             id="acct-currency"
             value={currency}
             onChange={(e) => setCurrency(e.target.value)}
-            placeholder="INR"
+            placeholder={CURRENCY}
           />
         </div>
         <div className="field">

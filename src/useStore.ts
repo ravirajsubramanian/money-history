@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Store, StoreApi } from './types'
+import { DeletedRef, Store, StoreApi } from './types'
 import {
   STORAGE_KEY,
   AddActionPayload,
@@ -12,11 +12,19 @@ import {
   createEmptyStore,
   generatePendingRepeats,
   netWorth,
+  moveAccount,
   removeAccount,
+  hasLinkedRecords,
   removeAction,
   removeTemplate,
+  restoreAccount,
+  restoreAction,
+  restorePendingRepeat,
+  restoreTemplate,
   setTemplateStatus,
   createTemplate,
+  syncTemplateRepeatMarker,
+  updateAction,
   updateTemplate,
   markAsPaid,
   deletePendingRepeat,
@@ -55,6 +63,8 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
     error: null,
     viewedYearMonth: '',
   })
+  // Session-only: the last destructive operation, for the undo toast.
+  const deletedRef = useRef<DeletedRef | null>(null)
 
   // Persist to localStorage whenever the store changes.
   useEffect(() => {
@@ -102,6 +112,16 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
 
   const removeAccountAction = useCallback(
     (id: string) => {
+      // Recheck links immediately before deleting so a restored action from a
+      // previous Undo can't leave a dangling reference.
+      if (hasLinkedRecords(stateRef.current.store, id)) {
+        return
+      }
+      const accounts = stateRef.current.store.accounts
+      const item = accounts.find((a) => a.id === id)
+      const index = item ? accounts.indexOf(item) : -1
+      deletedRef.current =
+        item ? { kind: 'account', item, index } : null
       stateRef.current = {
         store: {
           ...stateRef.current.store,
@@ -135,6 +155,8 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
 
   const removeActionAction = useCallback(
     (id: string) => {
+      const item = stateRef.current.store.actions.find((a) => a.id === id)
+      deletedRef.current = item ? { kind: 'action', item } : null
       stateRef.current = {
         store: {
           ...stateRef.current.store,
@@ -147,6 +169,85 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
     },
     [flush],
   )
+
+  const updateActionAction = useCallback(
+    (id: string, payload: AddActionPayload) => {
+      validateAddAction(stateRef.current.store, payload)
+      const actions = updateAction(stateRef.current.store, id, payload)
+      const updated = actions.find((a) => a.id === id)
+      const templates = updated
+        ? syncTemplateRepeatMarker(stateRef.current.store, updated)
+        : stateRef.current.store.templates
+      stateRef.current = {
+        store: {
+          ...stateRef.current.store,
+          actions,
+          templates,
+        },
+        error: null,
+        viewedYearMonth: stateRef.current.viewedYearMonth,
+      }
+      flush()
+    },
+    [flush],
+  )
+
+  const moveAccountAction = useCallback(
+    (id: string, direction: 'up' | 'down') => {
+      const accounts = moveAccount(stateRef.current.store, id, direction)
+      stateRef.current = {
+        store: {
+          ...stateRef.current.store,
+          accounts,
+        },
+        error: null,
+        viewedYearMonth: stateRef.current.viewedYearMonth,
+      }
+      flush()
+    },
+    [flush],
+  )
+
+  const importStoreAction = useCallback(
+    (next: Store) => {
+      deletedRef.current = null
+      stateRef.current = {
+        store: next,
+        error: null,
+        viewedYearMonth: '',
+      }
+      flush()
+    },
+    [flush],
+  )
+
+  const undoDeleteAction = useCallback(() => {
+    const deleted = deletedRef.current
+    if (!deleted) return
+    deletedRef.current = null
+    const s = stateRef.current.store
+    let store = s
+    if (deleted.kind === 'action') {
+      store = { ...s, actions: restoreAction(s, deleted.item) }
+    } else if (deleted.kind === 'account') {
+      store = { ...s, accounts: restoreAccount(s, deleted.item, deleted.index) }
+    } else if (deleted.kind === 'template') {
+      store = { ...s, templates: restoreTemplate(s, deleted.item) }
+    } else {
+      store = { ...s, templates: restorePendingRepeat(s, deleted.item) }
+    }
+    stateRef.current = {
+      store,
+      error: null,
+      viewedYearMonth: stateRef.current.viewedYearMonth,
+    }
+    flush()
+  }, [flush])
+
+  const clearDeletedAction = useCallback(() => {
+    deletedRef.current = null
+    flush()
+  }, [flush])
 
   const createTemplateAction = useCallback(
     (payload: AddTemplatePayload) => {
@@ -223,6 +324,7 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
         stateRef.current.store,
         repeat,
       )
+      deletedRef.current = { kind: 'repeat', item: repeat }
       stateRef.current = {
         store: { ...stateRef.current.store, templates },
         error: null,
@@ -252,7 +354,9 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
 
   const removeTemplateAction = useCallback(
     (id: string) => {
+      const item = stateRef.current.store.templates.find((t) => t.id === id)
       const templates = removeTemplate(stateRef.current.store, id)
+      deletedRef.current = item ? { kind: 'template', item } : null
       stateRef.current = {
         store: { ...stateRef.current.store, templates },
         error: null,
@@ -264,6 +368,7 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
   )
 
   const resetStore = useCallback(() => {
+    deletedRef.current = null
     stateRef.current = {
       store: createEmptyStore(),
       error: null,
@@ -301,11 +406,17 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       viewedYearMonth,
       netWorth: nw,
       error: stateRef.current.error,
+      lastDeleted: deletedRef.current,
       refresh: flush,
       addAccount: addAccountAction,
       removeAccount: removeAccountAction,
       addAction: addActionAction,
       removeAction: removeActionAction,
+      updateAction: updateActionAction,
+      moveAccount: moveAccountAction,
+      importStore: importStoreAction,
+      undoDelete: undoDeleteAction,
+      clearDeleted: clearDeletedAction,
       createTemplate: createTemplateAction,
       updateTemplate: updateTemplateAction,
       markAsPaid: markAsPaidAction,
@@ -324,6 +435,7 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
     o.viewedYearMonth = viewedYearMonth
     o.netWorth = nw
     o.error = stateRef.current.error
+    o.lastDeleted = deletedRef.current
   }
   return objRef.current
 }

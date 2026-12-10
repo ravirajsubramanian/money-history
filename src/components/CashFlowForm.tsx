@@ -1,8 +1,10 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Modal } from './Modal'
 import { StoreApi } from '../useStore'
 import { Action } from '../types'
-import { todayISO } from '../format'
+import { todayISO, formatCurrency } from '../format'
+import { accountBalance } from '../storeLogic'
+import { CURRENCY } from '../config'
 
 interface Props {
   store: StoreApi
@@ -13,7 +15,7 @@ export const CashFlowForm = ({ store }: Props) => {
   const [type, setType] = useState<Action['type']>('salary')
   const [date, setDate] = useState(todayISO())
   const [amount, setAmount] = useState('')
-  const [currency, setCurrency] = useState('INR')
+  const [currency, setCurrency] = useState(CURRENCY)
   const [sourceLabel, setSourceLabel] = useState('')
   const [accountIdTo, setAccountIdTo] = useState('')
   const [accountIdFrom, setAccountIdFrom] = useState('')
@@ -24,7 +26,7 @@ export const CashFlowForm = ({ store }: Props) => {
     setType('salary')
     setDate(todayISO())
     setAmount('')
-    setCurrency('INR')
+    setCurrency(CURRENCY)
     setSourceLabel('')
     setAccountIdTo('')
     setAccountIdFrom('')
@@ -38,6 +40,41 @@ export const CashFlowForm = ({ store }: Props) => {
   }
 
   const accounts = store.accounts
+
+  // Distinct salary sources seen before, offered as autocomplete suggestions.
+  const recentSources = useMemo(() => {
+    const seen = new Set<string>()
+    for (const a of store.actions) {
+      if (a.type === 'salary' && a.sourceLabel) seen.add(a.sourceLabel)
+    }
+    return [...seen].sort()
+  }, [store.actions])
+
+  // Live preview of how this action will change account balances.
+  const amt = parseFloat(amount)
+  const preview = useMemo(() => {
+    if (!(amt > 0)) return null
+    const lines: string[] = []
+    const to = accounts.find((a) => a.id === accountIdTo)
+    if (to) {
+      const projected = accountBalance(to, store.actions) + amt
+      lines.push(
+        `${to.name} will become ${formatCurrency(projected, to.currency)}`,
+      )
+    }
+    if (type === 'transfer') {
+      // Only show a transfer preview when both accounts are chosen and they
+      // are different; suppress the preview for a same-account "transfer".
+      const from = accounts.find((a) => a.id === accountIdFrom)
+      if (from && accountIdTo && from.id !== accountIdTo) {
+        const projected = accountBalance(from, store.actions) - amt
+        lines.push(
+          `${from.name} will become ${formatCurrency(projected, from.currency)}`,
+        )
+      }
+    }
+    return lines.length > 0 ? lines.join(' · ') : null
+  }, [amt, accounts, accountIdTo, accountIdFrom, store.actions, type])
 
   const save = () => {
     try {
@@ -111,7 +148,13 @@ export const CashFlowForm = ({ store }: Props) => {
               value={sourceLabel}
               onChange={(e) => setSourceLabel(e.target.value)}
               placeholder="e.g. Acme Corp"
+              list="cf-source-suggestions"
             />
+            <datalist id="cf-source-suggestions">
+              {recentSources.map((s) => (
+                <option key={s} value={s} />
+              ))}
+            </datalist>
           </div>
         ) : (
           <div className="field two-col">
@@ -163,6 +206,8 @@ export const CashFlowForm = ({ store }: Props) => {
             placeholder="optional"
           />
         </div>
+
+        {preview && <div className="form-preview muted small">{preview}</div>}
 
         {error && <div className="error-banner">{error}</div>}
 

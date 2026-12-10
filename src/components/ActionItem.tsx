@@ -5,10 +5,11 @@ import type { Account, Action } from '../types'
 interface Props {
   action: Action
   accounts: Account[]
+  onEdit: () => void
   onDelete: () => void
 }
 
-export const ActionItem = ({ action, accounts, onDelete }: Props) => {
+export const ActionItem = ({ action, accounts, onEdit, onDelete }: Props) => {
   const cls = action.type === 'transfer' ? 'action-transfer' : 'action-in'
   return (
     <li className={`action-item ${cls}`}>
@@ -25,6 +26,9 @@ export const ActionItem = ({ action, accounts, onDelete }: Props) => {
           {action.type === 'transfer' ? '·' : action.type === 'salary' ? '+' : '−'}
           {formatCurrency(action.amount, action.currency)}
         </span>
+        <button className="text-link" onClick={onEdit} aria-label={`Edit ${actionLabel(action, accounts)}`}>
+          Edit
+        </button>
         <button
           className="text-link danger"
           onClick={onDelete}
