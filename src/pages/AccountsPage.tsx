@@ -49,8 +49,8 @@ export const AccountsPage = ({ store }: Props) => {
                   {formatCurrency(a.openingBalance, a.currency)}
                 </div>
                 <div className="muted small">
-                  {linkedCount(a.id)} linked action{linkedCount(a.id) === 1 ? '' : 's'} ·{' '}
-                  <Link to={`/cash-flow?account=${a.id}`}>View activity</Link>
+                  {linkedCount(a.id)} linked record{linkedCount(a.id) === 1 ? '' : 's'} ·{' '}
+                  <Link to={`/cash-flow?account=${encodeURIComponent(a.id)}`}>View activity</Link>
                 </div>
               </div>
               <div className="account-item-right">

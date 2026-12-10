@@ -75,7 +75,7 @@ export interface Store {
 /** A record of the last destructive operation, so the UI can offer undo. */
 export type DeletedRef =
   | { kind: 'action'; item: Action }
-  | { kind: 'account'; item: Account }
+  | { kind: 'account'; item: Account; index: number }
   | { kind: 'template'; item: CashFlowTemplate }
   | { kind: 'repeat'; item: PendingRepeat }
 

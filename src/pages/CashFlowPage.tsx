@@ -88,12 +88,18 @@ export const CashFlowPage = ({ store }: Props) => {
         const sorted = [...items].sort(
           (a, b) => b.date.localeCompare(a.date) || (a.id < b.id ? 1 : -1),
         )
-        const income = sorted
-          .filter((a) => a.type === 'salary')
-          .reduce((s, a) => s + a.amount, 0)
-        const moved = sorted
-          .filter((a) => a.type === 'transfer')
-          .reduce((s, a) => s + a.amount, 0)
+        // Group amounts by record currency so mixed-currency months don't
+        // combine or relabel values. Each currency gets its own subtotal.
+        const subtotalByCurrency = (isIncome: boolean) => {
+          const sums = new Map<string, number>()
+          for (const a of sorted) {
+            if ((a.type === 'salary') !== isIncome) continue
+            sums.set(a.currency, (sums.get(a.currency) ?? 0) + a.amount)
+          }
+          return [...sums.entries()]
+        }
+        const income = subtotalByCurrency(true)
+        const moved = subtotalByCurrency(false)
         return { ym, items: sorted, income, moved }
       })
   }, [filtered])
@@ -232,9 +238,9 @@ export const CashFlowPage = ({ store }: Props) => {
               <div className="month-group-header">
                 <span className="month-group-label">{yearMonthLabel(g.ym)}</span>
                 <span className="month-group-subtotals muted small">
-                  {g.income > 0 && <>Income {formatCurrency(g.income)} · </>}
-                  {g.moved > 0 && <>Moved {formatCurrency(g.moved)}</>}
-                  {g.income === 0 && g.moved === 0 && <>{g.items.length} action{g.items.length === 1 ? '' : 's'}</>}
+                  {g.income.length > 0 && (<>{g.income.map(([cur, amt]) => <span key={cur}>Income {formatCurrency(amt, cur)}{' '}</span>)}</>)}
+                  {g.moved.length > 0 && (<>{g.moved.map(([cur, amt]) => <span key={cur}>Moved {formatCurrency(amt, cur)}{' '}</span>)}</>)}
+                  {g.income.length === 0 && g.moved.length === 0 && <>{g.items.length} action{g.items.length === 1 ? '' : 's'}</>}
                 </span>
               </div>
               <ul className="action-list">

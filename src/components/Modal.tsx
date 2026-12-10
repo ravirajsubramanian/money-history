@@ -17,13 +17,35 @@ export const Modal = ({ open, title, onClose, children }: ModalProps) => {
   // Move focus into the dialog when it opens; restore it when it closes.
   useEffect(() => {
     if (!open) return
+    // Capture the element that had focus when the dialog content mounted, so
+    // we can return focus there when the dialog closes.
     const previouslyFocused = document.activeElement as HTMLElement | null
     const initial =
       modalRef.current?.querySelector<HTMLElement>('input, select') ??
       modalRef.current?.querySelector<HTMLElement>(FOCUSABLE)
     initial?.focus()
     return () => {
-      previouslyFocused?.focus?.()
+      // Restore focus to the opening control if it is still connected; if it
+      // was removed from the DOM (e.g. a delete button that unmounted), fall
+      // back to a stable control so focus is never stranded on <body>.
+      if (previouslyFocused && previouslyFocused.isConnected) {
+        previouslyFocused.focus()
+        return
+      }
+      const undo = document.querySelector<HTMLElement>(
+        '.undo-toast .text-link.primary',
+      )
+      if (undo?.isConnected) {
+        undo.focus()
+        return
+      }
+      const appMain = document.querySelector<HTMLElement>('.app-main')
+      if (appMain) {
+        // Move focus to a stable page control rather than leaving it on body.
+        appMain.setAttribute('tabindex', '-1')
+        appMain.focus()
+        appMain.removeAttribute('tabindex')
+      }
     }
   }, [open])
 

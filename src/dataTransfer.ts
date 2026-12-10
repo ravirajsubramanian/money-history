@@ -18,8 +18,25 @@ const download = (filename: string, text: string, mime: string) => {
 export const downloadJson = (store: Store, filename: string) =>
   download(filename, JSON.stringify(store, null, 2), 'application/json')
 
-const csvEscape = (value: string): string =>
-  /[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value
+// Neutralise spreadsheet formula injection: values that begin with =, +, -, @
+// (or a tab / carriage return followed by one) are interpreted as formulas by
+// Excel/Sheets. Prefix a leading single-quote so they export as literal text,
+// then apply the normal CSV quoting / quote-doubling rules.
+const neutralizeFormula = (value: string): string => {
+  if (/^[\t\r]/.test(value)) {
+    // Leading whitespace/control char: strip it so a formula prefix can't hide.
+    value = value.replace(/^[\t\r]+/, '')
+  }
+  if (/^[=+\-@]/.test(value)) {
+    return `'${value}`
+  }
+  return value
+}
+
+const csvEscape = (value: string): string => {
+  const safe = neutralizeFormula(value)
+  return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
+}
 
 // One row per action. Account ids are resolved to names where possible.
 export const buildCsv = (store: Store): string => {
@@ -78,12 +95,44 @@ export const parseStoreJson = (text: string): ImportResult => {
   if (!accountOk) {
     return { ok: false, error: 'One or more accounts is malformed.' }
   }
+
+  // References must resolve to real accounts, so an imported backup can't
+  // leave dangling action/template references.
+  const accountIds = new Set(
+    accounts.map((a) => (a as { id: unknown }).id as string),
+  )
+
+  const accountRefOk = (v: unknown) =>
+    v === null || (typeof v === 'string' && accountIds.has(v))
+
   const actionOk = actions.every(
-    (a) => a && typeof a === 'object' && typeof (a as { id?: unknown }).id === 'string' && typeof (a as { amount?: unknown }).amount === 'number',
+    (a) =>
+      a &&
+      typeof a === 'object' &&
+      typeof (a as { id?: unknown }).id === 'string' &&
+      typeof (a as { amount?: unknown }).amount === 'number' &&
+      (a as { amount: number }).amount > 0 &&
+      accountRefOk((a as { accountIdTo?: unknown }).accountIdTo) &&
+      accountRefOk((a as { accountIdFrom?: unknown }).accountIdFrom),
   )
   if (!actionOk) {
     return { ok: false, error: 'One or more actions is malformed.' }
   }
+
+  const templateOk = templates.every(
+    (t) =>
+      t &&
+      typeof t === 'object' &&
+      typeof (t as { id?: unknown }).id === 'string' &&
+      typeof (t as { amount?: unknown }).amount === 'number' &&
+      (t as { amount: number }).amount > 0 &&
+      accountRefOk((t as { accountIdTo?: unknown }).accountIdTo) &&
+      accountRefOk((t as { accountIdFrom?: unknown }).accountIdFrom),
+  )
+  if (!templateOk) {
+    return { ok: false, error: 'One or more templates is malformed.' }
+  }
+
   return {
     ok: true,
     store: {

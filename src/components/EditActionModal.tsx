@@ -25,6 +25,10 @@ export const EditActionModal = ({ action, accounts, onClose, onSave }: Props) =>
   const hasAmount = amount && parseFloat(amount) > 0
 
   const save = () => {
+    if (!date) {
+      setError('Please choose a date before saving.')
+      return
+    }
     try {
       onSave({
         type: action.type,

@@ -1,6 +1,6 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { StoreApi } from '../useStore'
-import { accountBalance } from '../storeLogic'
+import { accountBalance, generatePendingRepeats } from '../storeLogic'
 import { NetWorth } from '../components/NetWorth'
 import { AccountForm } from '../components/AccountForm'
 import { DataPanel } from '../components/DataPanel'
@@ -19,10 +19,17 @@ export const HomePage = ({ store }: Props) => {
     return b
   }, [accounts, actions])
 
+  // Track the current calendar month so the summary recomputes across a month
+  // boundary even if no data changes and the page stays mounted.
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 60_000)
+    return () => clearInterval(id)
+  }, [])
+  const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+
   // This calendar month's activity, for the summary strip.
   const month = useMemo(() => {
-    const d = new Date()
-    const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
     let income = 0
     let transferred = 0
     for (const a of actions) {
@@ -30,8 +37,14 @@ export const HomePage = ({ store }: Props) => {
       if (a.type === 'salary') income += a.amount
       else transferred += a.amount
     }
-    return { income, transferred, pending: store.pendingRepeats.length }
-  }, [actions, store.pendingRepeats])
+    // Pending repeats for the current calendar month, derived independently of
+    // the shared viewedYearMonth that Cash Flow tracks.
+    const pending = generatePendingRepeats(
+      { accounts, actions, templates: store.templates },
+      ym,
+    ).length
+    return { income, transferred, pending }
+  }, [actions, accounts, store.templates, ym])
 
   const totalBalance = useMemo(
     () => accounts.reduce((sum, a) => sum + bal[a.id], 0),

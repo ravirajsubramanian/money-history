@@ -159,12 +159,47 @@ export const updateAction = (
       : a,
   )
 
+// When a repeated action's date changes, keep the originating template's
+// lastRepeatDate marker consistent so the paid-month bookkeeping follows the
+// action. Only repeated actions (which carry a templateId) are affected; edits
+// within the same month or unrelated records leave the marker untouched.
+export const syncTemplateRepeatMarker = (
+  store: Store,
+  updated: Action,
+): CashFlowTemplate[] => {
+  const templateId = updated.templateId
+  if (!templateId) return store.templates
+  const original = store.actions.find((a) => a.id === updated.id)
+  if (!original || original.templateId !== templateId) return store.templates
+  if (yearMonthOf(original.date) === yearMonthOf(updated.date)) {
+    return store.templates
+  }
+  return store.templates.map((t) =>
+    t.id === templateId ? { ...t, lastRepeatDate: updated.date } : t,
+  )
+}
+
 // Undo support: re-insert the previously deleted item.
 export const restoreAction = (store: Store, action: Action): Action[] =>
   [...store.actions, action]
 
-export const restoreAccount = (store: Store, account: Account): Account[] =>
-  [...store.accounts, account]
+// Re-insert a deleted account at its original position. `index` is the slot it
+// occupied before deletion; if that slot is now out of range (because other
+// accounts were reordered or removed), fall back to the end. Preserves
+// unrelated account orderings made after the deletion.
+export const restoreAccount = (
+  store: Store,
+  account: Account,
+  index?: number,
+): Account[] => {
+  const next = [...store.accounts]
+  const at =
+    index !== undefined && index >= 0 && index <= next.length
+      ? index
+      : next.length
+  next.splice(at, 0, account)
+  return next
+}
 
 export const restoreTemplate = (
   store: Store,
@@ -203,6 +238,17 @@ export const moveAccount = (
 
 export const removeAccount = (store: Store, id: string): Account[] =>
   store.accounts.filter((a) => a.id !== id)
+
+// True if any action or template still references this account. Used to guard
+// deletion right before it happens (e.g. an Undo-restored action may have
+// re-created a link since the delete button was shown).
+export const hasLinkedRecords = (store: Store, id: string): boolean =>
+  store.actions.some(
+    (a) => a.accountIdFrom === id || a.accountIdTo === id,
+  ) ||
+  store.templates.some(
+    (t) => t.accountIdFrom === id || t.accountIdTo === id,
+  )
 
 export const removeTemplate = (store: Store, id: string): CashFlowTemplate[] =>
   store.templates.filter((t) => t.id !== id)

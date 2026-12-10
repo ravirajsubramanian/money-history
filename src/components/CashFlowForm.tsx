@@ -63,8 +63,10 @@ export const CashFlowForm = ({ store }: Props) => {
       )
     }
     if (type === 'transfer') {
+      // Only show a transfer preview when both accounts are chosen and they
+      // are different; suppress the preview for a same-account "transfer".
       const from = accounts.find((a) => a.id === accountIdFrom)
-      if (from && from.id !== accountIdTo) {
+      if (from && accountIdTo && from.id !== accountIdTo) {
         const projected = accountBalance(from, store.actions) - amt
         lines.push(
           `${from.name} will become ${formatCurrency(projected, from.currency)}`,

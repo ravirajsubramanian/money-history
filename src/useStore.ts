@@ -14,6 +14,7 @@ import {
   netWorth,
   moveAccount,
   removeAccount,
+  hasLinkedRecords,
   removeAction,
   removeTemplate,
   restoreAccount,
@@ -22,6 +23,7 @@ import {
   restoreTemplate,
   setTemplateStatus,
   createTemplate,
+  syncTemplateRepeatMarker,
   updateAction,
   updateTemplate,
   markAsPaid,
@@ -110,8 +112,16 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
 
   const removeAccountAction = useCallback(
     (id: string) => {
-      const item = stateRef.current.store.accounts.find((a) => a.id === id)
-      deletedRef.current = item ? { kind: 'account', item } : null
+      // Recheck links immediately before deleting so a restored action from a
+      // previous Undo can't leave a dangling reference.
+      if (hasLinkedRecords(stateRef.current.store, id)) {
+        return
+      }
+      const accounts = stateRef.current.store.accounts
+      const item = accounts.find((a) => a.id === id)
+      const index = item ? accounts.indexOf(item) : -1
+      deletedRef.current =
+        item ? { kind: 'account', item, index } : null
       stateRef.current = {
         store: {
           ...stateRef.current.store,
@@ -164,10 +174,15 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
     (id: string, payload: AddActionPayload) => {
       validateAddAction(stateRef.current.store, payload)
       const actions = updateAction(stateRef.current.store, id, payload)
+      const updated = actions.find((a) => a.id === id)
+      const templates = updated
+        ? syncTemplateRepeatMarker(stateRef.current.store, updated)
+        : stateRef.current.store.templates
       stateRef.current = {
         store: {
           ...stateRef.current.store,
           actions,
+          templates,
         },
         error: null,
         viewedYearMonth: stateRef.current.viewedYearMonth,
@@ -215,7 +230,7 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
     if (deleted.kind === 'action') {
       store = { ...s, actions: restoreAction(s, deleted.item) }
     } else if (deleted.kind === 'account') {
-      store = { ...s, accounts: restoreAccount(s, deleted.item) }
+      store = { ...s, accounts: restoreAccount(s, deleted.item, deleted.index) }
     } else if (deleted.kind === 'template') {
       store = { ...s, templates: restoreTemplate(s, deleted.item) }
     } else {
