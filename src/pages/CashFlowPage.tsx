@@ -1,15 +1,18 @@
-import { Link } from 'react-router-dom'
-import { useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { useMemo, useState } from 'react'
 import { StoreApi } from '../useStore'
-import { CashFlowTemplate, PendingRepeat } from '../types'
+import { Action, CashFlowTemplate, PendingRepeat } from '../types'
 import { CashFlowForm } from '../components/CashFlowForm'
 import { TemplateForm } from '../components/TemplateForm'
 import { TemplateItem } from '../components/TemplateItem'
 import { EditTemplateModal } from '../components/EditTemplateModal'
+import { EditActionModal } from '../components/EditActionModal'
 import { MarkPaidModal } from '../components/MarkPaidModal'
+import { Modal } from '../components/Modal'
 import { ActionItem } from '../components/ActionItem'
 import { PendingRepeatItem } from '../components/PendingRepeatItem'
-import { yearMonthLabel } from '../format'
+import { Tip } from '../components/Tip'
+import { formatCurrency, yearMonthLabel } from '../format'
 import { parseYearMonth } from '../storeLogic'
 
 interface Props {
@@ -25,13 +28,76 @@ const parseViewed = (viewedYearMonth: string): { year: number; month: number } =
   return { year, month }
 }
 
+const currentYearMonth = (): string => {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+}
+
+type TypeFilter = 'all' | 'salary' | 'transfer'
+
 export const CashFlowPage = ({ store }: Props) => {
   const { accounts, actions, templates, pendingRepeats, viewedYearMonth, advanceMonth } = store
+  const [searchParams, setSearchParams] = useSearchParams()
+  const accountFilter = searchParams.get('account')
   const [payingRepeat, setPayingRepeat] = useState<PendingRepeat | null>(null)
   const [editingTemplate, setEditingTemplate] = useState<CashFlowTemplate | null>(null)
-  const sorted = [...actions].sort(
-    (a, b) => b.date.localeCompare(a.date) || (a.id < b.id ? 1 : -1),
-  )
+  const [deletingTemplate, setDeletingTemplate] = useState<CashFlowTemplate | null>(null)
+  const [editingAction, setEditingAction] = useState<Action | null>(null)
+  const [typeFilter, setTypeFilter] = useState<TypeFilter>('all')
+  const [query, setQuery] = useState('')
+
+  const accountName = (id: string | null): string =>
+    accounts.find((a) => a.id === id)?.name ?? ''
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    return actions.filter((a) => {
+      if (typeFilter !== 'all' && a.type !== typeFilter) return false
+      if (accountFilter && a.accountIdFrom !== accountFilter && a.accountIdTo !== accountFilter) {
+        return false
+      }
+      if (q) {
+        const haystack = [
+          a.sourceLabel,
+          a.notes,
+          a.date,
+          accountName(a.accountIdFrom),
+          accountName(a.accountIdTo),
+        ]
+          .join(' ')
+          .toLowerCase()
+        if (!haystack.includes(q)) return false
+      }
+      return true
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [actions, typeFilter, accountFilter, query, accounts])
+
+  // Group the filtered actions by month, newest month first, with subtotals.
+  const groups = useMemo(() => {
+    const byMonth = new Map<string, Action[]>()
+    for (const a of filtered) {
+      const ym = a.date.slice(0, 7)
+      const list = byMonth.get(ym)
+      if (list) list.push(a)
+      else byMonth.set(ym, [a])
+    }
+    return [...byMonth.entries()]
+      .sort((x, y) => y[0].localeCompare(x[0]))
+      .map(([ym, items]) => {
+        const sorted = [...items].sort(
+          (a, b) => b.date.localeCompare(a.date) || (a.id < b.id ? 1 : -1),
+        )
+        const income = sorted
+          .filter((a) => a.type === 'salary')
+          .reduce((s, a) => s + a.amount, 0)
+        const moved = sorted
+          .filter((a) => a.type === 'transfer')
+          .reduce((s, a) => s + a.amount, 0)
+        return { ym, items: sorted, income, moved }
+      })
+  }, [filtered])
+
   const sortedTemplates = [...templates].sort((a, b) => a.sourceLabel.localeCompare(b.sourceLabel))
 
   const go = (delta: number) => {
@@ -43,6 +109,8 @@ export const CashFlowPage = ({ store }: Props) => {
     if (m > 12) { m = 1; y += 1 }
     advanceMonth(`${y}-${String(m).padStart(2, '0')}`)
   }
+
+  const thisMonth = currentYearMonth()
 
   if (accounts.length === 0) {
     return (
@@ -72,9 +140,29 @@ export const CashFlowPage = ({ store }: Props) => {
       <section className="pending-section">
         <div className="pending-header">
           <button className="icon-btn" onClick={() => go(-1)} aria-label="Previous month">◀</button>
-          <h2>Pending for {yearMonthLabel(viewedYearMonth)}</h2>
+          <h2>To pay · {yearMonthLabel(viewedYearMonth)}</h2>
           <button className="icon-btn" onClick={() => go(1)} aria-label="Next month">▶</button>
+          <input
+            type="month"
+            className="month-input"
+            value={viewedYearMonth}
+            onChange={(e) => e.target.value && advanceMonth(e.target.value)}
+            aria-label="Jump to month"
+          />
+          {viewedYearMonth !== thisMonth && (
+            <button
+              className="text-link primary"
+              onClick={() => advanceMonth(thisMonth)}
+            >
+              This month
+            </button>
+          )}
         </div>
+        <Tip id="cf-pending-explainer">
+          Recurring templates create a payment to act on each month. When you
+          have made the payment, hit <strong>Mark as paid</strong> to record it;
+          dismiss it if it didn&apos;t happen this month.
+        </Tip>
         {pendingRepeats.length === 0 ? (
           <p className="empty">No pending actions for this month.</p>
         ) : (
@@ -92,23 +180,78 @@ export const CashFlowPage = ({ store }: Props) => {
         )}
       </section>
 
-      {/* Recorded actions */}
-      {sorted.length === 0 ? (
-        <p className="empty">
-          No actions recorded yet. Record your first salary income or a transfer.
-        </p>
-      ) : (
-        <ul className="action-list">
-          {sorted.map((action) => (
-            <ActionItem
-              key={action.id}
-              action={action}
-              accounts={accounts}
-              onDelete={() => store.removeAction(action.id)}
-            />
-          ))}
-        </ul>
-      )}
+      {/* Filters + recorded actions */}
+      <section className="history-section">
+        <div className="filter-bar">
+          <div className="segmented" role="group" aria-label="Filter by type">
+            {(['all', 'salary', 'transfer'] as TypeFilter[]).map((t) => (
+              <button
+                key={t}
+                type="button"
+                className={typeFilter === t ? 'selected' : ''}
+                onClick={() => setTypeFilter(t)}
+              >
+                {t === 'all' ? 'All' : t === 'salary' ? 'Income' : 'Transfers'}
+              </button>
+            ))}
+          </div>
+          <input
+            type="search"
+            className="search-input"
+            placeholder="Search source, notes, account…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            aria-label="Search actions"
+          />
+          {accountFilter && (
+            <span className="filter-chip">
+              Account: {accountName(accountFilter) || accountFilter}
+              <button
+                className="icon-btn"
+                aria-label="Clear account filter"
+                onClick={() => {
+                  searchParams.delete('account')
+                  setSearchParams(searchParams)
+                }}
+              >
+                ✕
+              </button>
+            </span>
+          )}
+        </div>
+
+        {actions.length === 0 ? (
+          <p className="empty">
+            No actions recorded yet. Record your first salary income or a transfer.
+          </p>
+        ) : filtered.length === 0 ? (
+          <p className="empty">No actions match your filters.</p>
+        ) : (
+          groups.map((g) => (
+            <div key={g.ym} className="month-group">
+              <div className="month-group-header">
+                <span className="month-group-label">{yearMonthLabel(g.ym)}</span>
+                <span className="month-group-subtotals muted small">
+                  {g.income > 0 && <>Income {formatCurrency(g.income)} · </>}
+                  {g.moved > 0 && <>Moved {formatCurrency(g.moved)}</>}
+                  {g.income === 0 && g.moved === 0 && <>{g.items.length} action{g.items.length === 1 ? '' : 's'}</>}
+                </span>
+              </div>
+              <ul className="action-list">
+                {g.items.map((action) => (
+                  <ActionItem
+                    key={action.id}
+                    action={action}
+                    accounts={accounts}
+                    onEdit={() => setEditingAction(action)}
+                    onDelete={() => store.removeAction(action.id)}
+                  />
+                ))}
+              </ul>
+            </div>
+          ))
+        )}
+      </section>
 
       {/* Templates */}
       <section className="templates-section">
@@ -117,7 +260,13 @@ export const CashFlowPage = ({ store }: Props) => {
           <TemplateForm store={store} />
         </div>
         {sortedTemplates.length === 0 ? (
-          <p className="empty small">No templates yet.</p>
+          <>
+            <p className="empty small">No templates yet.</p>
+            <Tip id="cf-templates-explainer">
+              A recurring template (like your monthly salary or an SIP) creates a
+              reminder each month that you confirm with <strong>Mark as paid</strong>.
+            </Tip>
+          </>
         ) : (
           <ul className="template-list">
             {sortedTemplates.map((t) => (
@@ -129,7 +278,7 @@ export const CashFlowPage = ({ store }: Props) => {
                 onToggleStatus={() =>
                   store.setTemplateStatus(t.id, t.status === 'active' ? 'inactive' : 'active')
                 }
-                onDelete={() => store.removeTemplate(t.id)}
+                onDelete={() => setDeletingTemplate(t)}
               />
             ))}
           </ul>
@@ -155,6 +304,45 @@ export const CashFlowPage = ({ store }: Props) => {
           onSave={(payload) => {
             store.updateTemplate(editingTemplate.id, payload)
             setEditingTemplate(null)
+          }}
+        />
+      )}
+
+      {deletingTemplate != null && (
+        <Modal
+          open
+          title={`Delete template – ${deletingTemplate.sourceLabel || 'Template'}?`}
+          onClose={() => setDeletingTemplate(null)}
+        >
+          <p>
+            Future monthly reminders for this template will stop. You can undo
+            this for a few seconds afterwards.
+          </p>
+          <div className="modal-actions">
+            <button className="btn ghost" onClick={() => setDeletingTemplate(null)}>
+              Cancel
+            </button>
+            <button
+              className="btn primary"
+              onClick={() => {
+                store.removeTemplate(deletingTemplate.id)
+                setDeletingTemplate(null)
+              }}
+            >
+              Delete template
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {editingAction != null && (
+        <EditActionModal
+          action={editingAction}
+          accounts={accounts}
+          onClose={() => setEditingAction(null)}
+          onSave={(payload) => {
+            store.updateAction(editingAction.id, payload)
+            setEditingAction(null)
           }}
         />
       )}

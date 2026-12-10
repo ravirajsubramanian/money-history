@@ -340,6 +340,11 @@ describe('CashFlowPage recurring template flow', () => {
       fireEvent.click(buttons[0])
     })
 
+    // Confirmation modal appears first.
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Delete template$/i }))
+    })
+
     await waitFor(() => {
       expect(document.querySelector('.template-list')).toBeNull()
     })
@@ -475,7 +480,7 @@ describe('CashFlowPage recurring template flow', () => {
     })
     // The pending section is distinct from the "Recorded actions" section.
     expect(document.querySelector('.pending-section')).not.toBeNull()
-    expect(screen.getByText(/Pending for/)).toBeInTheDocument()
+    expect(screen.getByText(/To pay ·/)).toBeInTheDocument()
   })
 
   it('edits a template so all future recurring payments use the new values', async () => {

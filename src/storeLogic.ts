@@ -2,12 +2,17 @@ import {
   Account,
   Action,
   ActionStatus,
+  AddActionPayload,
+  AddAccountPayload,
   AddTemplatePayload,
   CashFlowTemplate,
   CashFlowTemplateStatus,
   PendingRepeat,
   Store,
 } from './types'
+
+// Re-exported for backwards compatibility; the canonical home is types.ts.
+export type { AddActionPayload, AddAccountPayload }
 
 export const STORAGE_KEY = 'money-history.v1'
 
@@ -55,6 +60,23 @@ export const accountBalance = (
   return balance
 }
 
+// Compute the balance of an account considering only actions dated on or
+// before the given ISO cutoff date (inclusive). Used for historical
+// snapshots (e.g. "net worth at the end of last month").
+export const accountBalanceAsOf = (
+  account: Account,
+  actions: Action[],
+  cutoffIso: string,
+): number => {
+  let balance = account.openingBalance
+  for (const a of actions) {
+    if (a.date > cutoffIso) continue
+    if (a.accountIdTo === account.id) balance += a.amount
+    if (a.accountIdFrom === account.id && a.type === 'transfer') balance -= a.amount
+  }
+  return balance
+}
+
 export const balances = (accounts: Account[], actions: Action[]) =>
   accounts.reduce<Record<string, number>>(
     (acc, a) => {
@@ -67,6 +89,17 @@ export const balances = (accounts: Account[], actions: Action[]) =>
 export const netWorth = (accounts: Account[], actions: Action[]): number =>
   accounts.reduce((sum, a) => sum + accountBalance(a, actions), 0)
 
+// Net worth considering only actions dated on or before the cutoff (inclusive).
+export const netWorthAsOf = (
+  accounts: Account[],
+  actions: Action[],
+  cutoffIso: string,
+): number =>
+  accounts.reduce(
+    (sum, a) => sum + accountBalanceAsOf(a, actions, cutoffIso),
+    0,
+  )
+
 // Returns the net worth for a single account.
 export const netWorthFor = (
   accounts: Account[],
@@ -78,25 +111,6 @@ export const netWorthFor = (
 }
 
 // ---- Validation helpers (pure, used by both UI and tests). ----
-
-export interface AddAccountPayload {
-  name: string
-  bank: string
-  currency: string
-  openingBalance: number
-}
-
-export interface AddActionPayload {
-  type: Action['type']
-  date: string
-  amount: number
-  currency: string
-  accountIdFrom: string | null
-  accountIdTo: string
-  sourceLabel: string
-  notes: string
-  status?: ActionStatus
-}
 
 export const addAccount = (_store: Store, payload: AddAccountPayload): Account => ({
   id: newId(),
@@ -122,6 +136,70 @@ export const addAction = (_store: Store, payload: AddActionPayload): Action => (
 
 export const removeAction = (store: Store, id: string): Action[] =>
   store.actions.filter((a) => a.id !== id)
+
+// Replace an existing action's editable fields (validated by the caller).
+export const updateAction = (
+  store: Store,
+  id: string,
+  payload: AddActionPayload,
+): Action[] =>
+  store.actions.map((a) =>
+    a.id === id
+      ? {
+          ...a,
+          type: payload.type,
+          date: payload.date,
+          amount: payload.amount,
+          currency: payload.currency,
+          accountIdFrom: payload.accountIdFrom,
+          accountIdTo: payload.accountIdTo,
+          sourceLabel: payload.sourceLabel,
+          notes: payload.notes,
+        }
+      : a,
+  )
+
+// Undo support: re-insert the previously deleted item.
+export const restoreAction = (store: Store, action: Action): Action[] =>
+  [...store.actions, action]
+
+export const restoreAccount = (store: Store, account: Account): Account[] =>
+  [...store.accounts, account]
+
+export const restoreTemplate = (
+  store: Store,
+  template: CashFlowTemplate,
+): CashFlowTemplate[] => [...store.templates, template]
+
+// Undo a dismissed pending repeat: drop its month from dismissedMonths so it
+// is regenerated on the next render.
+export const restorePendingRepeat = (
+  store: Store,
+  repeat: PendingRepeat,
+): CashFlowTemplate[] =>
+  store.templates.map((t) => {
+    if (t.id !== repeat.templateId) return t
+    const yearMonth = yearMonthOf(repeat.date)
+    return {
+      ...t,
+      dismissedMonths: (t.dismissedMonths ?? []).filter((m) => m !== yearMonth),
+    }
+  })
+
+// Reorder accounts for display priority (swap with the neighbour).
+export const moveAccount = (
+  store: Store,
+  id: string,
+  direction: 'up' | 'down',
+): Account[] => {
+  const idx = store.accounts.findIndex((a) => a.id === id)
+  if (idx < 0) return store.accounts
+  const target = direction === 'up' ? idx - 1 : idx + 1
+  if (target < 0 || target >= store.accounts.length) return store.accounts
+  const next = [...store.accounts]
+  ;[next[idx], next[target]] = [next[target], next[idx]]
+  return next
+}
 
 export const removeAccount = (store: Store, id: string): Account[] =>
   store.accounts.filter((a) => a.id !== id)

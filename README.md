@@ -12,9 +12,21 @@ down the road — see [`AGENTS.md`](./AGENTS.md).
 
 ## Features
 
-- **Home (`/`)** — shows your total net worth and lists every account with its current balance.
-- **Cash Flow (`/cash-flow`)** — records money movements (salary income, transfers), newest first, grouped by date.
-- **Accounts (`/accounts`)** — add, edit, and delete bank accounts. Deleting an account that's referenced by an action is blocked.
+- **Home (`/`)** — total net worth with month-over-month change, a this-month
+  activity strip, every account with its current balance (plus a total), and a
+  **Your data** widget to export/import a JSON backup or export cash flow as CSV.
+- **Cash Flow (`/cash-flow`)** — records money movements (salary income,
+  transfers), grouped by month with subtotals; filter by type, search, or a
+  single account; edit or delete any recorded action (deletes are undoable).
+  Pending repeats from recurring templates can be marked paid, adjusted for the
+  month, or dismissed, with month navigation and a jump-to-this-month control.
+- **Accounts (`/accounts`)** — add, edit, and delete bank accounts; reorder
+  them; see linked-action counts and jump to an account's activity. Deleting an
+  account that's referenced by an action is blocked.
+- **Undo** — every delete (action, account, template, dismissed payment) shows
+  an undo toast for a few seconds; deleting accounts/templates also asks for
+  confirmation first.
+- **Contextual tips** — small dismissible nudges when something is empty.
 - **Balances are never stored.** They're recomputed from your actions on every render, so they can never drift out of sync.
 - **Persists across reloads** via a versioned `localStorage` key (`money-history.v1`).
 
@@ -107,12 +119,14 @@ npm run typecheck     # type-check without emitting
 ```
 src/
   main.tsx          # React entrypoint (sets up Router + styles)
-  App.tsx           # Route definitions (Home / Cash Flow / Accounts)
+  App.tsx           # Route definitions (Home / Cash Flow / Accounts) + undo toast
+  config.ts         # App-level config (single CURRENCY constant)
   types.ts          # Account, Action, Store data types + StoreApi
-  storeLogic.ts     # Pure logic: balances, net worth, add/remove, validation
+  storeLogic.ts     # Pure logic: balances, net worth, add/remove/update, undo, validation
   useStore.ts       # React hook: wires storeLogic to localStorage + reactivity
+  dataTransfer.ts   # JSON/CSV export + import validation
   format.ts         # Currency + date formatting helpers
-  components/       # Layout, NetWorth, Modal, AccountForm, CashFlowForm
+  components/       # Layout, NetWorth, Modal, forms, UndoToast, Tip, DataPanel
   pages/            # HomePage, CashFlowPage, AccountsPage
 ```
 
