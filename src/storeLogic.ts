@@ -19,6 +19,12 @@ export type { AddActionPayload, AddAccountPayload }
 
 export const STORAGE_KEY = 'money-history.v1'
 
+// The accountIdTo value used when an action has no destination account: money
+// paid to an external payee, who is named on the transaction rather than
+// tracked as an account. Every "has no destination" site refers to this
+// constant instead of a bare empty string.
+export const EXTERNAL_TARGET = ''
+
 export const createEmptyStore = (): Store => ({
   accounts: [],
   actions: [],
@@ -382,6 +388,22 @@ export const isValidAmountFor = (
 ): boolean =>
   Number.isFinite(amount) && (type === 'creditBill' ? amount < 0 : amount > 0)
 
+// External payee names already recorded on payments, for form autocomplete.
+// Matching is case-insensitive and trimmed, so "landlord ", "Landlord" and
+// "LANDLORD" collapse to one suggestion — the most recently used spelling
+// wins (actions are read oldest-first). Sorted alphabetically for display.
+export const knownPayees = (actions: Action[]): string[] => {
+  const latest = new Map<string, string>()
+  const ordered = actions
+    .filter((a) => a.type === 'payment' && (a.payee ?? '').trim())
+    .sort((a, b) => a.date.localeCompare(b.date))
+  for (const a of ordered) {
+    const payee = (a.payee ?? '').trim()
+    latest.set(payee.toLowerCase(), payee)
+  }
+  return [...latest.values()].sort((a, b) => a.localeCompare(b))
+}
+
 export const validateAddAction = (
   store: Store,
   payload: AddActionPayload,
@@ -422,7 +444,7 @@ export const validateAddAction = (
     if (!store.accounts.some((a) => a.id === payload.accountIdFrom)) {
       throw new ValidationError('Source account does not exist.')
     }
-    if (payload.accountIdTo) {
+    if (payload.accountIdTo !== EXTERNAL_TARGET) {
       throw new ValidationError(
         'A payment to an external payee has no destination account.',
       )

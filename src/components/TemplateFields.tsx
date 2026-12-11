@@ -1,8 +1,9 @@
 // Shared form fields for creating and editing a recurring template.
 // The form values are strings (form-friendly); callers convert to/from
 // AddTemplatePayload.
-import type { Account, ActionType, AddTemplatePayload, CashFlowTemplate } from '../types'
-import { isValidAmountFor } from '../storeLogic'
+import type { Account, Action, ActionType, AddTemplatePayload, CashFlowTemplate } from '../types'
+import { isValidAmountFor, knownPayees, EXTERNAL_TARGET } from '../storeLogic'
+import { PayeeFields } from './PayeeFields'
 import { CURRENCY } from '../config'
 
 export interface TemplateFormValues {
@@ -52,7 +53,7 @@ export const toPayload = (
     values.type === 'transfer' || values.type === 'payment'
       ? values.accountIdFrom || null
       : null,
-  accountIdTo: values.type === 'payment' ? '' : values.accountIdTo,
+  accountIdTo: values.type === 'payment' ? EXTERNAL_TARGET : values.accountIdTo,
   sourceLabel: values.sourceLabel.trim(),
   payee: values.type === 'payment' ? values.payee.trim() : '',
   notes: values.notes,
@@ -65,13 +66,23 @@ export const hasValidAmount = (values: TemplateFormValues): boolean => {
   return isValidAmountFor(values.type, parseFloat(values.amount))
 }
 
+// Whether a template can be saved: a valid amount for its type, and — for a
+// payment — the paying account and a payee name. Gates the create/edit buttons
+// the same way the record form gates its Record button.
+export const canSaveTemplate = (values: TemplateFormValues): boolean =>
+  hasValidAmount(values) &&
+  (values.type !== 'payment' ||
+    (!!values.accountIdFrom && !!values.payee.trim()))
+
 interface Props {
   values: TemplateFormValues
   onChange: (patch: Partial<TemplateFormValues>) => void
   accounts: Account[]
+  // Past actions, so the payee field can autocomplete from names used before.
+  actions?: Action[]
 }
 
-export const TemplateFields = ({ values, onChange, accounts }: Props) => {
+export const TemplateFields = ({ values, onChange, accounts, actions = [] }: Props) => {
   // Switching action type drops the account selection, which is type-specific.
   // An existing credit-card destination is kept when switching to the bill
   // type (the only valid target there); any other retained destination is
@@ -154,37 +165,15 @@ export const TemplateFields = ({ values, onChange, accounts }: Props) => {
       </div>
 
       {values.type === 'payment' ? (
-        <>
-          <div className="field">
-            <label htmlFor="tf-pay-from">Paid from</label>
-            <select
-              id="tf-pay-from"
-              value={values.accountIdFrom}
-              onChange={(e) => onChange({ accountIdFrom: e.target.value })}
-            >
-              <option value="">Select…</option>
-              {/* A payment can be paid from a bank account or a credit card. */}
-              {accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="field">
-            <label htmlFor="tf-payee">Payee *</label>
-            <input
-              id="tf-payee"
-              value={values.payee}
-              onChange={(e) => onChange({ payee: e.target.value })}
-              placeholder="e.g. Landlord, Society association"
-            />
-            <p className="muted small">
-              Payees are not tracked as accounts — only the name recorded on
-              each payment.
-            </p>
-          </div>
-        </>
+        <PayeeFields
+          idPrefix="tf"
+          accounts={accounts}
+          accountIdFrom={values.accountIdFrom}
+          payee={values.payee}
+          suggestions={knownPayees(actions)}
+          showCardHint
+          onChange={(patch) => onChange(patch)}
+        />
       ) : values.type === 'creditBill' ? (
         <div className="field">
           <label htmlFor="tf-card">Credit card</label>

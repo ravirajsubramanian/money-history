@@ -12,7 +12,7 @@ import { Modal } from '../components/Modal'
 import { ActionItem } from '../components/ActionItem'
 import { PendingRepeatItem } from '../components/PendingRepeatItem'
 import { Tip } from '../components/Tip'
-import { pendingLabel } from '../components/labels'
+import { templateName } from '../components/labels'
 import { formatCurrency, yearMonthLabel } from '../format'
 import { parseYearMonth } from '../storeLogic'
 
@@ -39,6 +39,15 @@ const templateSortKey = (t: CashFlowTemplate): string =>
   t.sourceLabel || t.payee || ''
 
 type TypeFilter = 'all' | 'salary' | 'transfer' | 'creditBill' | 'payment'
+
+// The history filter bar, in display order.
+const TYPE_FILTERS: ReadonlyArray<{ id: TypeFilter; label: string }> = [
+  { id: 'all', label: 'All' },
+  { id: 'salary', label: 'Income' },
+  { id: 'transfer', label: 'Transfers' },
+  { id: 'creditBill', label: 'Card bills' },
+  { id: 'payment', label: 'Payments' },
+]
 
 export const CashFlowPage = ({ store }: Props) => {
   const { accounts, actions, templates, pendingRepeats, viewedYearMonth, advanceMonth } = store
@@ -202,22 +211,14 @@ export const CashFlowPage = ({ store }: Props) => {
       <section className="history-section">
         <div className="filter-bar">
           <div className="segmented" role="group" aria-label="Filter by type">
-            {(['all', 'salary', 'transfer', 'creditBill', 'payment'] as TypeFilter[]).map((t) => (
+            {TYPE_FILTERS.map((f) => (
               <button
-                key={t}
+                key={f.id}
                 type="button"
-                className={typeFilter === t ? 'selected' : ''}
-                onClick={() => setTypeFilter(t)}
+                className={typeFilter === f.id ? 'selected' : ''}
+                onClick={() => setTypeFilter(f.id)}
               >
-                {t === 'all'
-                  ? 'All'
-                  : t === 'salary'
-                    ? 'Income'
-                    : t === 'transfer'
-                      ? 'Transfers'
-                      : t === 'payment'
-                        ? 'Payments'
-                        : 'Card bills'}
+                {f.label}
               </button>
             ))}
           </div>
@@ -328,6 +329,7 @@ export const CashFlowPage = ({ store }: Props) => {
         <EditTemplateModal
           template={editingTemplate}
           accounts={accounts}
+          actions={actions}
           onClose={() => setEditingTemplate(null)}
           onSave={(payload) => {
             store.updateTemplate(editingTemplate.id, payload)
@@ -340,7 +342,7 @@ export const CashFlowPage = ({ store }: Props) => {
         <Modal
           open
           title={`Delete template – ${
-            deletingTemplate.sourceLabel || pendingLabel(deletingTemplate, accounts) || 'Template'
+            templateName(deletingTemplate, accounts)
           }?`}
           onClose={() => setDeletingTemplate(null)}
         >
@@ -369,6 +371,7 @@ export const CashFlowPage = ({ store }: Props) => {
         <EditActionModal
           action={editingAction}
           accounts={accounts}
+          actions={actions}
           onClose={() => setEditingAction(null)}
           onSave={(payload) => {
             store.updateAction(editingAction.id, payload)

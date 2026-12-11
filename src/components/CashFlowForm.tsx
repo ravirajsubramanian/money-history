@@ -3,7 +3,8 @@ import { Modal } from './Modal'
 import { StoreApi } from '../useStore'
 import { Action } from '../types'
 import { todayISO, formatCurrency } from '../format'
-import { accountBalance, isValidAmountFor } from '../storeLogic'
+import { accountBalance, isValidAmountFor, knownPayees, EXTERNAL_TARGET } from '../storeLogic'
+import { PayeeFields } from './PayeeFields'
 import { CURRENCY } from '../config'
 
 interface Props {
@@ -77,13 +78,7 @@ export const CashFlowForm = ({ store }: Props) => {
 
   // External payees named on past payments, offered as autocomplete
   // suggestions. Payees are free text — nothing is tracked as an entity.
-  const recentPayees = useMemo(() => {
-    const seen = new Set<string>()
-    for (const a of store.actions) {
-      if (a.type === 'payment' && a.payee) seen.add(a.payee)
-    }
-    return [...seen].sort()
-  }, [store.actions])
+  const payees = useMemo(() => knownPayees(store.actions), [store.actions])
 
   // Live preview of how this action will change account balances.
   const amt = parseFloat(amount)
@@ -138,7 +133,7 @@ export const CashFlowForm = ({ store }: Props) => {
         currency,
         accountIdFrom:
           type === 'transfer' || isPayment ? accountIdFrom || null : null,
-        accountIdTo: isPayment ? '' : accountIdTo,
+        accountIdTo: isPayment ? EXTERNAL_TARGET : accountIdTo,
         sourceLabel: sourceLabel.trim(),
         payee: isPayment ? payee.trim() : '',
         notes,
@@ -220,42 +215,18 @@ export const CashFlowForm = ({ store }: Props) => {
         </div>
 
         {type === 'payment' ? (
-          <>
-            <div className="field">
-              <label htmlFor="cf-pay-from">Paid from</label>
-              <select
-                id="cf-pay-from"
-                value={accountIdFrom}
-                onChange={(e) => setAccountIdFrom(e.target.value)}
-              >
-                <option value="">Select…</option>
-                {accounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="cf-payee">Payee *</label>
-              <input
-                id="cf-payee"
-                value={payee}
-                onChange={(e) => setPayee(e.target.value)}
-                placeholder="e.g. Landlord, Society association, Wife"
-                list="cf-payee-suggestions"
-              />
-              <datalist id="cf-payee-suggestions">
-                {recentPayees.map((p) => (
-                  <option key={p} value={p} />
-                ))}
-              </datalist>
-              <p className="muted small">
-                Payees are not tracked as accounts — only the name recorded on
-                this transaction.
-              </p>
-            </div>
-          </>
+          <PayeeFields
+            idPrefix="cf"
+            accounts={accounts}
+            accountIdFrom={accountIdFrom}
+            payee={payee}
+            suggestions={payees}
+            showCardHint
+            onChange={(patch) => {
+              if (patch.accountIdFrom !== undefined) setAccountIdFrom(patch.accountIdFrom)
+              if (patch.payee !== undefined) setPayee(patch.payee)
+            }}
+          />
         ) : type === 'creditBill' ? (
           <div className="field">
             <label htmlFor="cf-card">Credit card</label>

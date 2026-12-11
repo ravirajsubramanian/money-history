@@ -1,5 +1,5 @@
 import { formatCurrency, formatDate } from '../format'
-import { pendingLabel, pendingDetail } from './labels'
+import { pendingLabel, pendingDetail, actionSign } from './labels'
 import type { Account, PendingRepeat } from '../types'
 
 interface Props {
@@ -25,9 +25,9 @@ export const PendingRepeatItem = ({ repeat, accounts, onDelete, onMarkPaid }: Pr
       </div>
       <div className="pending-item-right">
         <span className="amount">
-          {repeat.type === 'creditBill'
-            ? formatCurrency(repeat.amount, repeat.currency)
-            : `${repeat.type === 'salary' ? '+' : repeat.type === 'payment' ? '−' : '·'}${formatCurrency(repeat.amount, repeat.currency)}`}
+          {/* A credit-card bill is already negative, so it gets no sign prefix. */}
+          {actionSign(repeat.type)}
+          {formatCurrency(repeat.amount, repeat.currency)}
         </span>
         <div className="pending-actions">
           <button className="text-link danger" onClick={onDelete} aria-label={`Delete ${label}`}>

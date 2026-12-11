@@ -2,18 +2,21 @@
 // The action type cannot be changed here — delete and re-record for that.
 import { useState } from 'react'
 import { Modal } from './Modal'
+import { isValidAmountFor, knownPayees, EXTERNAL_TARGET } from '../storeLogic'
+import { PayeeFields } from './PayeeFields'
 import { actionLabel } from './labels'
-import { isValidAmountFor } from '../storeLogic'
 import type { Account, Action, AddActionPayload } from '../types'
 
 interface Props {
   action: Action
   accounts: Account[]
+  // Past actions, so the payee field can autocomplete from names already used.
+  actions?: Action[]
   onClose: () => void
   onSave: (payload: AddActionPayload) => void
 }
 
-export const EditActionModal = ({ action, accounts, onClose, onSave }: Props) => {
+export const EditActionModal = ({ action, accounts, actions = [], onClose, onSave }: Props) => {
   const [date, setDate] = useState(action.date)
   const [amount, setAmount] = useState(String(action.amount))
   const [sourceLabel, setSourceLabel] = useState(action.sourceLabel)
@@ -42,7 +45,7 @@ export const EditActionModal = ({ action, accounts, onClose, onSave }: Props) =>
         currency: action.currency,
         accountIdFrom:
           isTransfer || isPayment ? accountIdFrom || null : null,
-        accountIdTo: isPayment ? '' : accountIdTo,
+        accountIdTo: isPayment ? EXTERNAL_TARGET : accountIdTo,
         sourceLabel: sourceLabel.trim(),
         payee: isPayment ? payee.trim() : '',
         notes,
@@ -87,32 +90,17 @@ export const EditActionModal = ({ action, accounts, onClose, onSave }: Props) =>
       </div>
 
       {isPayment ? (
-        <>
-          <div className="field">
-            <label htmlFor="ea-pay-from">Paid from</label>
-            <select
-              id="ea-pay-from"
-              value={accountIdFrom}
-              onChange={(e) => setAccountIdFrom(e.target.value)}
-            >
-              <option value="">Select…</option>
-              {accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="field">
-            <label htmlFor="ea-payee">Payee *</label>
-            <input
-              id="ea-payee"
-              value={payee}
-              onChange={(e) => setPayee(e.target.value)}
-              placeholder="e.g. Landlord"
-            />
-          </div>
-        </>
+        <PayeeFields
+          idPrefix="ea"
+          accounts={accounts}
+          accountIdFrom={accountIdFrom}
+          payee={payee}
+          suggestions={knownPayees(actions)}
+          onChange={(patch) => {
+            if (patch.accountIdFrom !== undefined) setAccountIdFrom(patch.accountIdFrom)
+            if (patch.payee !== undefined) setPayee(patch.payee)
+          }}
+        />
       ) : isCreditBill ? (
         <div className="field">
           <label htmlFor="ea-card">Credit card</label>

@@ -6,7 +6,7 @@ import '@testing-library/jest-dom/vitest'
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { useStore } from './useStore'
-import { accountBalance } from './storeLogic'
+import { EXTERNAL_TARGET, accountBalance } from './storeLogic'
 import { buildCsv, parseStoreJson } from './dataTransfer'
 import { CashFlowPage } from './pages/CashFlowPage'
 import { HomePage } from './pages/HomePage'
@@ -75,7 +75,7 @@ const recordPaymentInStore = (
       amount: parseFloat(amount),
       currency: 'INR',
       accountIdFrom: account.id,
-      accountIdTo: '',
+      accountIdTo: EXTERNAL_TARGET,
       sourceLabel: '',
       payee,
       notes: '',
@@ -383,6 +383,83 @@ describe('external payee payments', () => {
     })
   })
 
+  it('offers one autocomplete suggestion per payee, in every payee form', async () => {
+    const store = mount((s) => <CashFlowPage store={s} />, { router: true })
+    seedAccounts(store)
+
+    // Two payments naming the same payee with different case/padding: they
+    // must collapse into a single suggestion, not two.
+    recordPaymentInStore(store, {
+      amount: '15000',
+      payee: 'landlord ',
+      date: '2024-03-05',
+    })
+    recordPaymentInStore(store, {
+      amount: '2000',
+      payee: 'Society association',
+      date: '2024-03-06',
+    })
+
+    const suggestions = (datalistId: string) =>
+      [...(document.getElementById(datalistId)?.children ?? [])].map(
+        (o) => (o as HTMLOptionElement).value,
+      )
+
+    // Record form.
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: /\+ Record Action/ }))
+    })
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: /Pay external payee/ }))
+    })
+    await waitFor(() => {
+      expect(suggestions('cf-payee-suggestions')).toEqual([
+        'landlord',
+        'Society association',
+      ])
+    })
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    })
+
+    // Template form.
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: /Recurring template/ }))
+    })
+    act(() => {
+      fireEvent.click(
+        screen.getByRole('button', { name: /Pay external payee/ }),
+      )
+    })
+    await waitFor(() => {
+      expect(suggestions('tf-payee-suggestions')).toEqual([
+        'landlord',
+        'Society association',
+      ])
+    })
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    })
+
+    // Edit form.
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: 'Edit Paid Society association' }),
+      ).toBeInTheDocument()
+    })
+    act(() => {
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Edit Paid Society association' }),
+      )
+    })
+    await waitFor(() => {
+      expect(suggestions('ea-payee-suggestions')).toEqual([
+        'landlord',
+        'Society association',
+      ])
+    })
+  })
+
   it('exports and re-imports payments through the JSON/CSV backup', async () => {
     const store = mount(() => null)
     seedAccounts(store)
@@ -400,7 +477,7 @@ describe('external payee payments', () => {
     expect(imported.store.actions[0]).toMatchObject({
       type: 'payment',
       payee: 'Landlord',
-      accountIdTo: '',
+      accountIdTo: EXTERNAL_TARGET,
     })
 
     const csv = buildCsv({
@@ -410,10 +487,10 @@ describe('external payee payments', () => {
       investments: store.investments,
     })
     expect(csv.split('\n')[0]).toBe(
-      'date,type,amount,currency,from,to,source,payee,notes,status',
+      'date,type,amount,currency,from,to,source,notes,status,payee',
     )
     expect(csv).toContain(
-      'payment,15000,INR,Bank Account 2,,,Landlord,,manual',
+      'payment,15000,INR,Bank Account 2,,,,manual,Landlord',
     )
 
     // A hand-edited backup cannot smuggle in a payless payment.

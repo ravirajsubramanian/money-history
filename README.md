@@ -125,6 +125,8 @@ npm run typecheck     # type-check without emitting
   **negative** amount and must target a credit-card account.
 - A payment to an external payee needs a **payee name** and a **source account**
   (bank account or credit card), a positive amount, and no destination account.
+  Paying from a credit card *adds to that card's debt* — use a transfer to pay a
+  card bill off.
 - A transfer requires two **different** accounts.
 - At least one account must exist before you can record an action (the page will
   prompt you to add one first).
@@ -134,6 +136,8 @@ npm run typecheck     # type-check without emitting
 
 - All data lives in `localStorage` under the key `money-history.v1`. It's a plain
   JSON object with two arrays: `accounts` and `actions`.
+- Import is **JSON-only**; the CSV export is a one-way convenience for spreadsheets
+  (new columns are appended at the end so older exports stay parseable).
 - There's no login or account. This is your single, personal tool on this browser.
 - To start fresh, clear the `money-history.v1` key (or clear site data for this
   origin in browser DevTools).
@@ -150,7 +154,8 @@ src/
   useStore.ts       # React hook: wires storeLogic to localStorage + reactivity
   dataTransfer.ts   # JSON/CSV export + import validation
   format.ts         # Currency + date formatting helpers
-  components/       # Layout, NetWorth, Modal, forms, UndoToast, Tip, DataPanel
+  components/       # Layout, NetWorth, Modal, forms (incl. shared PayeeFields),
+                    # UndoToast, Tip, DataPanel, labels
   pages/            # HomePage, CashFlowPage, AccountsPage
 ```
 

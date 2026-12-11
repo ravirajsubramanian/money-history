@@ -1,7 +1,7 @@
 // Export / import helpers for the whole store, plus CSV export for cash flow.
 // Pure functions — the UI handles file download/upload.
 
-import { isValidAmountFor } from './storeLogic'
+import { EXTERNAL_TARGET, isValidAmountFor } from './storeLogic'
 import type { ActionType, Store } from './types'
 
 const download = (filename: string, text: string, mime: string) => {
@@ -40,13 +40,14 @@ const csvEscape = (value: string): string => {
 }
 
 // One row per action. Account ids are resolved to names where possible.
+// New columns are appended at the end so older exports stay parseable.
 export const buildCsv = (store: Store): string => {
   const nameOf = (id: string | null): string => {
     if (!id) return ''
     const acct = store.accounts.find((a) => a.id === id)
     return acct ? acct.name : id
   }
-  const header = 'date,type,amount,currency,from,to,source,payee,notes,status'
+  const header = 'date,type,amount,currency,from,to,source,notes,status,payee'
   const rows = store.actions.map((a) =>
     [
       a.date,
@@ -56,9 +57,9 @@ export const buildCsv = (store: Store): string => {
       csvEscape(nameOf(a.accountIdFrom)),
       csvEscape(nameOf(a.accountIdTo)),
       csvEscape(a.sourceLabel),
-      csvEscape(a.payee ?? ''),
       csvEscape(a.notes),
       a.status,
+      csvEscape(a.payee ?? ''),
     ].join(','),
   )
   return [header, ...rows].join('\n')
@@ -111,30 +112,8 @@ export const parseStoreJson = (text: string): ImportResult => {
     accounts.map((a) => (a as { id: unknown }).id as string),
   )
 
-  const accountRefOk = (v: unknown, type?: unknown) =>
-    v === null ||
-    // A payment to an external payee has no destination account: the payee is
-    // free text, not an account.
-    (v === '' && type === 'payment') ||
-    (typeof v === 'string' && accountIds.has(v))
-
-  // A payment names its payee as free text and must have a real source account
-  // (the money leaves it) with no destination account.
-  const paymentOk = (v: {
-    type?: unknown
-    accountIdFrom?: unknown
-    accountIdTo?: unknown
-    payee?: unknown
-  }) => {
-    if (v.type !== 'payment') return true
-    return (
-      typeof v.payee === 'string' &&
-      v.payee.trim() !== '' &&
-      typeof v.accountIdFrom === 'string' &&
-      accountIds.has(v.accountIdFrom) &&
-      v.accountIdTo === ''
-    )
-  }
+  const accountRefOk = (v: unknown): boolean =>
+    v === null || (typeof v === 'string' && accountIds.has(v))
 
   // Map account id -> accountType so we can enforce that credit bills target a
   // credit-card account — the same rule the app enforces when recording one —
@@ -155,6 +134,27 @@ export const parseStoreJson = (text: string): ImportResult => {
     )
   }
 
+  // An action or template's two account references, checked against its type.
+  // A payment pays an external payee: a real source account (the money leaves
+  // it), no destination account, and a payee name. Every other type must
+  // reference real accounts (a salary has no source account).
+  const refsOk = (v: {
+    type?: unknown
+    accountIdFrom?: unknown
+    accountIdTo?: unknown
+    payee?: unknown
+  }): boolean => {
+    if (v.type === 'payment') {
+      return (
+        typeof v.payee === 'string' &&
+        v.payee.trim() !== '' &&
+        accountRefOk(v.accountIdFrom) &&
+        v.accountIdTo === EXTERNAL_TARGET
+      )
+    }
+    return accountRefOk(v.accountIdTo) && accountRefOk(v.accountIdFrom)
+  }
+
   // Amounts must be positive — except credit-card bills, which are recorded
   // as negative amounts (the bill drives the card's balance into debt).
   const amountOk = (v: unknown, type: unknown) =>
@@ -167,9 +167,7 @@ export const parseStoreJson = (text: string): ImportResult => {
       typeof (a as { id?: unknown }).id === 'string' &&
       amountOk((a as { amount?: unknown }).amount, (a as { type?: unknown }).type) &&
       creditBillTargetOk(a as { type?: unknown; accountIdTo?: unknown }) &&
-      paymentOk(a as { type?: unknown; accountIdFrom?: unknown; accountIdTo?: unknown; payee?: unknown }) &&
-      accountRefOk((a as { accountIdTo?: unknown }).accountIdTo, (a as { type?: unknown }).type) &&
-      accountRefOk((a as { accountIdFrom?: unknown }).accountIdFrom, (a as { type?: unknown }).type),
+      refsOk(a as { type?: unknown; accountIdFrom?: unknown; accountIdTo?: unknown; payee?: unknown }),
   )
   if (!actionOk) {
     return { ok: false, error: 'One or more actions is malformed.' }
@@ -182,9 +180,7 @@ export const parseStoreJson = (text: string): ImportResult => {
       typeof (t as { id?: unknown }).id === 'string' &&
       amountOk((t as { amount?: unknown }).amount, (t as { type?: unknown }).type) &&
       creditBillTargetOk(t as { type?: unknown; accountIdTo?: unknown }) &&
-      paymentOk(t as { type?: unknown; accountIdFrom?: unknown; accountIdTo?: unknown; payee?: unknown }) &&
-      accountRefOk((t as { accountIdTo?: unknown }).accountIdTo, (t as { type?: unknown }).type) &&
-      accountRefOk((t as { accountIdFrom?: unknown }).accountIdFrom, (t as { type?: unknown }).type),
+      refsOk(t as { type?: unknown; accountIdFrom?: unknown; accountIdTo?: unknown; payee?: unknown }),
   )
   if (!templateOk) {
     return { ok: false, error: 'One or more templates is malformed.' }

@@ -1,5 +1,5 @@
 // Human-readable labels for actions, pending repeats and templates.
-import type { Action, Account, PendingRepeat, CashFlowTemplate } from '../types'
+import type { Action, Account, ActionType, PendingRepeat, CashFlowTemplate } from '../types'
 
 // Human-readable name for an account kind.
 export const accountTypeLabel = (accountType: string): string =>
@@ -58,4 +58,22 @@ export const pendingDetail = (
   const from = accounts.find((a) => a.id === p.accountIdFrom)
   const to = accounts.find((a) => a.id === p.accountIdTo)
   return `${from ? from.name : 'Account'} → ${to ? to.name : 'Account'}`
+}
+
+// A template's human-readable name, used in list/edit/delete titles. A salary
+// template is named by its employer, a payment by its payee; anything else
+// falls back to its generic label.
+export const templateName = (
+  t: CashFlowTemplate,
+  accounts: Account[],
+): string => t.sourceLabel || pendingLabel(t, accounts) || 'Template'
+
+// The sign prefix shown next to a recorded/pending amount. Salary adds money,
+// a transfer moves it, a payment spends it, and a credit-card bill is already
+// negative so it needs no prefix.
+export const actionSign = (type: ActionType): string => {
+  if (type === 'salary') return '+'
+  if (type === 'payment') return '−'
+  if (type === 'transfer') return '·'
+  return ''
 }

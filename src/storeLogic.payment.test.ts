@@ -6,11 +6,14 @@
 // worth both drop by the payment amount.
 import { describe, it, expect } from 'vitest'
 import {
+  EXTERNAL_TARGET,
   accountBalance,
   accountBalanceAsOf,
   createEmptyStore,
   createTemplate,
   generatePendingRepeats,
+  isValidAmountFor,
+  knownPayees,
   markAsPaid,
   netWorth,
   netWorthAsOf,
@@ -20,6 +23,7 @@ import {
 } from './storeLogic'
 import type {
   Account,
+  Action,
   AddActionPayload,
   AddTemplatePayload,
   Store,
@@ -49,7 +53,7 @@ const rent = (over: Partial<AddActionPayload> = {}): AddActionPayload => ({
   amount: 15_000,
   currency: 'INR',
   accountIdFrom: 'bank-1',
-  accountIdTo: '',
+  accountIdTo: EXTERNAL_TARGET,
   sourceLabel: '',
   payee: 'Landlord',
   notes: '',
@@ -74,7 +78,7 @@ describe('payment action balance effect', () => {
       amount: 15_000,
       currency: 'INR',
       accountIdFrom: 'bank-1',
-      accountIdTo: '',
+      accountIdTo: EXTERNAL_TARGET,
       sourceLabel: '',
       payee: 'Landlord',
       notes: '',
@@ -98,7 +102,7 @@ describe('payment action balance effect', () => {
       amount: 2_000,
       currency: 'INR',
       accountIdFrom: 'card-1',
-      accountIdTo: '',
+      accountIdTo: EXTERNAL_TARGET,
       sourceLabel: '',
       payee: 'Society association',
       notes: '',
@@ -120,7 +124,7 @@ describe('payment action balance effect', () => {
       amount: 15_000,
       currency: 'INR',
       accountIdFrom: 'bank-1',
-      accountIdTo: '',
+      accountIdTo: EXTERNAL_TARGET,
       sourceLabel: '',
       payee: 'Landlord',
       notes: '',
@@ -131,6 +135,51 @@ describe('payment action balance effect', () => {
     expect(accountBalanceAsOf(account, store.actions, '2024-01-31')).toBe(50_000)
     expect(netWorthAsOf(store.accounts, store.actions, '2024-01-31')).toBe(50_000)
     expect(accountBalance(account, store.actions)).toBe(35_000)
+  })
+})
+
+describe('knownPayees', () => {
+  const payment = (over: Partial<Action>): Action => ({
+    id: 'p1',
+    type: 'payment',
+    date: '2024-01-05',
+    amount: 1000,
+    currency: 'INR',
+    accountIdFrom: 'bank-1',
+    accountIdTo: EXTERNAL_TARGET,
+    sourceLabel: '',
+    notes: '',
+    status: 'manual',
+    ...over,
+  })
+
+  it('collapses spellings that differ only by case or padding', () => {
+    const actions = [
+      payment({ id: 'a1', date: '2024-01-05', payee: 'landlord' }),
+      payment({ id: 'a2', date: '2024-02-05', payee: 'Landlord ' }),
+      payment({ id: 'a3', date: '2024-03-05', payee: 'Society association' }),
+    ]
+    // One entry per payee, sorted, keeping the most recently used spelling.
+    expect(knownPayees(actions)).toEqual(['Landlord', 'Society association'])
+  })
+
+  it('keeps the newest spelling when only the case differs', () => {
+    const actions = [
+      payment({ id: 'a1', date: '2024-01-05', payee: 'landlord ramesh' }),
+      payment({ id: 'a2', date: '2024-06-05', payee: 'Landlord Ramesh' }),
+    ]
+    expect(knownPayees(actions)).toEqual(['Landlord Ramesh'])
+  })
+
+  it('ignores non-payment actions and blank payees', () => {
+    const actions = [
+      { ...payment({ id: 'a1' }), type: 'transfer' as const },
+      payment({ id: 'a2', payee: '   ' }),
+      payment({ id: 'a3', payee: undefined }),
+      payment({ id: 'a4', payee: 'Wife' }),
+    ]
+    expect(knownPayees(actions)).toEqual(['Wife'])
+    expect(knownPayees([])).toEqual([])
   })
 })
 
@@ -185,6 +234,17 @@ describe('validateAddAction for payments', () => {
     )
   })
 
+  it('treats the shared EXTERNAL_TARGET sentinel as "no destination"', () => {
+    // The sentinel is what "no destination account" means everywhere, so a
+    // caller can pass it explicitly instead of a bare empty string.
+    expect(EXTERNAL_TARGET).toBe('')
+    const store = storeWith([bank('bank-1')])
+    expect(() =>
+      validateAddAction(store, rent({ accountIdTo: EXTERNAL_TARGET })),
+    ).not.toThrow()
+    expect(isValidAmountFor('payment', 15_000)).toBe(true)
+  })
+
   it('rejects a transfer with an empty destination as before', () => {
     const store = storeWith([bank('bank-1')])
     expect(() =>
@@ -203,7 +263,7 @@ describe('recurring payment templates', () => {
     amount: 15_000,
     currency: 'INR',
     accountIdFrom: 'bank-1',
-    accountIdTo: '',
+    accountIdTo: EXTERNAL_TARGET,
     sourceLabel: '',
     payee: 'Landlord',
     notes: '',
@@ -272,7 +332,7 @@ describe('payments alongside other money movements', () => {
         amount: 10_000,
         currency: 'INR',
         accountIdFrom: 'bank-1',
-        accountIdTo: '',
+        accountIdTo: EXTERNAL_TARGET,
         sourceLabel: '',
         payee: 'Parents',
         notes: '',
