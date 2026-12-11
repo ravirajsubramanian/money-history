@@ -10,6 +10,7 @@ const KIND_LABEL: Record<string, string> = {
   template: 'Recurring template',
   repeat: 'Pending payment',
   investment: 'Investment',
+  bond_transaction: 'Bond transaction',
   debt: 'Debt',
 }
 

@@ -42,6 +42,16 @@ Money moves through a set of accounts. The flow is:
   - **SIP deductions** (automated)
 - Sometimes reinvest amount from **Fixed deposits** or **Mutual funds** into **stocks**, **bonds**, or **mutual funds**.
 
+## Investments
+
+- Bonds are held at **face value** (units × face value per unit). Buying a
+  bond below (or above) face value therefore moves net worth instantly by
+  the discount (or premium) — amortization and cost-basis tracking are not
+  modelled. At maturity, record the redemption explicitly; cost basis is a
+  planned follow-up.
+- Bonds are always funded from, and pay coupons/redeems into, a tracked
+  bank account (like FDs) — there are no off-books cash entries.
+
 ## Working Notes
 
 - This is a personal, single-user tool. Keep it simple.

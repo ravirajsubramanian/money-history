@@ -206,6 +206,7 @@ describe('investments UI flow', () => {
     })
     const inv = store.investments[0] as FixedDepositInvestment
     expect(inv.type).toBe('fixed_deposit')
+    if (inv.type !== 'fixed_deposit') throw new Error('expected an FD')
     expect(inv.name).toBe('Emergency Fund FD')
     expect(inv.principal).toBe(5000)
     expect(inv.fundingAccountId).toBe(bankId)

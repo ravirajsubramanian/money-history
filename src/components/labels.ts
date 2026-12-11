@@ -1,5 +1,5 @@
 // Human-readable labels for actions, pending repeats and templates.
-import type { Action, Account, ActionType, DebtCategory, PendingRepeat, CashFlowTemplate } from '../types'
+import type { Action, Account, ActionType, BondKind, CouponFrequency, DebtCategory, PendingRepeat, CashFlowTemplate } from '../types'
 
 // Human-readable name for an account kind.
 export const accountTypeLabel = (accountType: string): string => {
@@ -19,6 +19,20 @@ export const SECURITY_KIND_LABEL: Record<'stock' | 'mutual_fund', string> = {
 // in the Debts section, so there is no credit-card debt category.
 export const debtCategoryLabel = (category: DebtCategory): string =>
   category === 'mortgage' ? 'Mortgage loan' : 'Loan'
+
+// How often a bond's coupon is paid, for forms and holding cards.
+export const COUPON_FREQUENCY_LABEL: Record<CouponFrequency, string> = {
+  yearly: 'Yearly',
+  half_yearly: 'Half-yearly',
+  quarterly: 'Quarterly',
+}
+
+// What a bond transaction does, for the entry modal and history rows.
+export const BOND_KIND_LABEL: Record<BondKind, string> = {
+  buy: 'Buy',
+  redeem: 'Redeem',
+  coupon: 'Coupon',
+}
 
 export const actionLabel = (action: Action, accounts: Account[]): string => {
   if (action.type === 'salary') {

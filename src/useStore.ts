@@ -32,6 +32,12 @@ import {
   validateAddInvestment,
   removeInvestment,
   restoreInvestment,
+  addBond,
+  validateAddBond,
+  recordBondTransaction,
+  validateBondTransaction,
+  removeBondTransaction,
+  restoreBondTransaction,
   addSecurity,
   validateAddSecurity,
   appendSecurityTransaction,
@@ -45,12 +51,15 @@ import {
   addDebtPayment,
 } from './storeLogic'
 import type {
+  AddBondPayload,
+  AddBondTransactionPayload,
   AddDebtPayload,
   AddDebtPaymentPayload,
   AddInvestmentPayload,
   AddSecurityPayload,
   AddSecurityTransactionPayload,
   AddTemplatePayload,
+  BondTransaction,
   CashFlowTemplateStatus,
   PendingRepeat,
 } from './types'
@@ -272,6 +281,16 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       store = { ...s, templates: restoreTemplate(s, deleted.item) }
     } else if (deleted.kind === 'investment') {
       store = { ...s, investments: restoreInvestment(s, deleted.item) }
+    } else if (deleted.kind === 'bond_transaction') {
+      store = {
+        ...s,
+        investments: restoreBondTransaction(
+          s,
+          deleted.investmentId,
+          deleted.item,
+          deleted.index,
+        ),
+      }
     } else if (deleted.kind === 'debt') {
       store = { ...s, debts: restoreDebt(s, deleted.item, deleted.index) }
     } else {
@@ -456,6 +475,87 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
     [flush],
   )
 
+  const addBondAction = useCallback(
+    (payload: AddBondPayload) => {
+      validateAddBond(stateRef.current.store, payload)
+      const bond = addBond(stateRef.current.store, payload)
+      stateRef.current = {
+        store: {
+          ...stateRef.current.store,
+          investments: [...stateRef.current.store.investments, bond],
+        },
+        error: null,
+        viewedYearMonth: stateRef.current.viewedYearMonth,
+      }
+      flush()
+      return bond
+    },
+    [flush],
+  )
+
+  const recordBondTransactionAction = useCallback(
+    (investmentId: string, payload: AddBondTransactionPayload) => {
+      validateBondTransaction(stateRef.current.store, investmentId, payload)
+      const transaction = recordBondTransaction(
+        stateRef.current.store,
+        investmentId,
+        payload,
+      )
+      const investments = stateRef.current.store.investments.map((inv) =>
+        inv.id === investmentId && inv.type === 'bond'
+          ? {
+              ...inv,
+              transactions: [...inv.transactions, transaction],
+            }
+          : inv,
+      )
+      stateRef.current = {
+        store: {
+          ...stateRef.current.store,
+          investments,
+        },
+        error: null,
+        viewedYearMonth: stateRef.current.viewedYearMonth,
+      }
+      flush()
+      return transaction
+    },
+    [flush],
+  )
+
+  const removeBondTransactionAction = useCallback(
+    (investmentId: string, transactionId: string) => {
+      const inv = stateRef.current.store.investments.find(
+        (i) => i.id === investmentId,
+      )
+      let item: BondTransaction | undefined
+      let index = -1
+      if (inv && inv.type === 'bond') {
+        index = inv.transactions.findIndex((t) => t.id === transactionId)
+        if (index >= 0) item = inv.transactions[index]
+      }
+      deletedRef.current =
+        item !== undefined
+          ? { kind: 'bond_transaction', investmentId, item, index }
+          : null
+      const investments = removeBondTransaction(
+        stateRef.current.store,
+        investmentId,
+        transactionId,
+      )
+      stateRef.current = {
+        store: {
+          ...stateRef.current.store,
+          investments,
+        },
+        error: null,
+        viewedYearMonth: stateRef.current.viewedYearMonth,
+      }
+      flush()
+    },
+    [flush],
+  )
+
   const addSecurityAction = useCallback(
     (payload: AddSecurityPayload) => {
       validateAddSecurity(stateRef.current.store, payload)
@@ -551,12 +651,13 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
         (i) => i.id === investmentId,
       )
       const tx =
-        inv && inv.type !== 'fixed_deposit'
+        inv && (inv.type === 'stock' || inv.type === 'mutual_fund')
           ? inv.transactions.find((t) => t.id === transactionId)
           : undefined
-      const txIndex = tx && inv && inv.type !== 'fixed_deposit'
-        ? inv.transactions.indexOf(tx)
-        : -1
+      const txIndex =
+        tx && inv && (inv.type === 'stock' || inv.type === 'mutual_fund')
+          ? inv.transactions.indexOf(tx)
+          : -1
       deletedRef.current = tx
         ? { kind: 'transaction', investmentId, index: txIndex, item: tx }
         : null
@@ -650,6 +751,9 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       reset: resetStore,
       addInvestment: addInvestmentAction,
       removeInvestment: removeInvestmentAction,
+      addBond: addBondAction,
+      recordBondTransaction: recordBondTransactionAction,
+      removeBondTransaction: removeBondTransactionAction,
       addSecurity: addSecurityAction,
       recordSecurityTransaction: recordSecurityTransactionAction,
       removeSecurityTransaction: removeSecurityTransactionAction,
