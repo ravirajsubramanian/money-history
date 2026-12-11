@@ -214,19 +214,6 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
     [flush],
   )
 
-  const importStoreAction = useCallback(
-    (next: Store) => {
-      deletedRef.current = null
-      stateRef.current = {
-        store: next,
-        error: null,
-        viewedYearMonth: '',
-      }
-      flush()
-    },
-    [flush],
-  )
-
   const undoDeleteAction = useCallback(() => {
     const deleted = deletedRef.current
     if (!deleted) return
@@ -462,7 +449,6 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       removeAction: removeActionAction,
       updateAction: updateActionAction,
       moveAccount: moveAccountAction,
-      importStore: importStoreAction,
       undoDelete: undoDeleteAction,
       clearDeleted: clearDeletedAction,
       createTemplate: createTemplateAction,

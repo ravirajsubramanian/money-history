@@ -16,7 +16,6 @@ import {
   validateAddInvestment,
   ValidationError,
 } from './storeLogic'
-import { parseStoreJson } from './dataTransfer'
 import type {
   Account,
   AddInvestmentPayload,
@@ -200,80 +199,5 @@ describe('investment removal and undo', () => {
     // Undo restores into the store the investment was removed from.
     const removedFrom: Store = { ...withInv, investments: [] }
     expect(restoreInvestment(removedFrom, inv1)).toEqual([inv1])
-  })
-})
-
-describe('import validation for investments', () => {
-  const base = {
-    accounts: [bank('bank-1'), card('card-1')],
-    actions: [],
-    templates: [],
-  }
-
-  const wrap = (investments: unknown) =>
-    JSON.stringify({ ...base, investments })
-
-  const validInv = {
-    id: 'inv-1',
-    type: 'fixed_deposit',
-    name: 'Emergency Fund FD',
-    currency: 'INR',
-    principal: 10_000,
-    fundingAccountId: 'bank-1',
-    brokerAccountId: null,
-    startDate: '2024-01-15',
-    maturityDate: '2029-01-15',
-    interestRatePct: 7.1,
-    interestPayout: 'on_maturity',
-    maturityHandling: 'reinvest_all',
-  }
-
-  it('accepts a valid fixed deposit', () => {
-    const result = parseStoreJson(wrap([validInv]))
-    expect(result.ok).toBe(true)
-    if (result.ok) {
-      expect(result.store.investments).toHaveLength(1)
-    }
-  })
-
-  it('treats a missing investments array as empty (old backups)', () => {
-    const result = parseStoreJson(
-      JSON.stringify({ ...base }),
-    )
-    expect(result.ok).toBe(true)
-    if (result.ok) {
-      expect(result.store.investments).toEqual([])
-    }
-  })
-
-  it('rejects an FD funded from a non-bank account', () => {
-    const result = parseStoreJson(
-      wrap([{ ...validInv, fundingAccountId: 'card-1' }]),
-    )
-    expect(result.ok).toBe(false)
-  })
-
-  it('rejects an FD with a non-positive principal', () => {
-    const result = parseStoreJson(wrap([{ ...validInv, principal: 0 }]))
-    expect(result.ok).toBe(false)
-  })
-
-  it('rejects an FD with an unknown broker account', () => {
-    const result = parseStoreJson(
-      wrap([{ ...validInv, brokerAccountId: 'nope' }]),
-    )
-    expect(result.ok).toBe(false)
-  })
-
-  it('rejects an FD with an unknown interest payout mode', () => {
-    const result = parseStoreJson(
-      wrap([{ ...validInv, interestPayout: 'quarterly' }]),
-    )
-    expect(result.ok).toBe(false)
-  })
-
-  it('rejects an unknown investment type', () => {
-    const result = parseStoreJson(wrap([{ ...validInv, type: 'stocks' }]))
-    expect(result.ok).toBe(false)
   })
 })

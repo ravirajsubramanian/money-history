@@ -137,7 +137,6 @@ export interface StoreApi {
   removeAction: (id: string) => void
   updateAction: (id: string, payload: AddActionPayload) => void
   moveAccount: (id: string, direction: 'up' | 'down') => void
-  importStore: (next: Store) => void
   lastDeleted: DeletedRef | null
   undoDelete: () => void
   clearDeleted: () => void

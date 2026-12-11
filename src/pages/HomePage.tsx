@@ -3,7 +3,6 @@ import { StoreApi } from '../useStore'
 import { accountBalance, generatePendingRepeats } from '../storeLogic'
 import { NetWorth } from '../components/NetWorth'
 import { AccountForm } from '../components/AccountForm'
-import { DataPanel } from '../components/DataPanel'
 import { Tip } from '../components/Tip'
 import { formatCurrency } from '../format'
 import { accountTypeLabel } from '../components/labels'
@@ -175,8 +174,6 @@ export const HomePage = ({ store }: Props) => {
           </>
         )}
       </section>
-
-      <DataPanel store={store} />
     </div>
   )
 }

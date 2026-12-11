@@ -7,7 +7,6 @@ import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { useStore } from './useStore'
 import { EXTERNAL_TARGET, accountBalance } from './storeLogic'
-import { buildCsv, parseStoreJson } from './dataTransfer'
 import { CashFlowPage } from './pages/CashFlowPage'
 import { HomePage } from './pages/HomePage'
 import type { StoreApi } from './useStore'
@@ -458,52 +457,5 @@ describe('external payee payments', () => {
         'Society association',
       ])
     })
-  })
-
-  it('exports and re-imports payments through the JSON/CSV backup', async () => {
-    const store = mount(() => null)
-    seedAccounts(store)
-    recordPaymentInStore(store, { amount: '15000', payee: 'Landlord' })
-
-    const json = JSON.stringify({
-      accounts: store.accounts,
-      actions: store.actions,
-      templates: store.templates,
-      investments: store.investments,
-    })
-    const imported = parseStoreJson(json)
-    expect(imported.ok).toBe(true)
-    if (!imported.ok) return
-    expect(imported.store.actions[0]).toMatchObject({
-      type: 'payment',
-      payee: 'Landlord',
-      accountIdTo: EXTERNAL_TARGET,
-    })
-
-    const csv = buildCsv({
-      accounts: store.accounts,
-      actions: store.actions,
-      templates: store.templates,
-      investments: store.investments,
-    })
-    expect(csv.split('\n')[0]).toBe(
-      'date,type,amount,currency,from,to,source,notes,status,payee',
-    )
-    expect(csv).toContain(
-      'payment,15000,INR,Bank Account 2,,,,manual,Landlord',
-    )
-
-    // A hand-edited backup cannot smuggle in a payless payment.
-    const broken = parseStoreJson(
-      JSON.stringify({
-        accounts: store.accounts,
-        actions: [
-          { ...store.actions[0], payee: '' },
-        ],
-        templates: [],
-        investments: [],
-      }),
-    )
-    expect(broken.ok).toBe(false)
   })
 })
