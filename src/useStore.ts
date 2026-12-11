@@ -51,6 +51,7 @@ import type {
   AddDebtPaymentPayload,
   AddInvestmentPayload,
   AddTemplatePayload,
+  BondTransaction,
   CashFlowTemplateStatus,
   PendingRepeat,
 } from './types'
@@ -251,6 +252,7 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
           s,
           deleted.investmentId,
           deleted.item,
+          deleted.index,
         ),
       }
     } else if (deleted.kind === 'debt') {
@@ -490,13 +492,16 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       const inv = stateRef.current.store.investments.find(
         (i) => i.id === investmentId,
       )
-      const item =
-        inv && inv.type === 'bond'
-          ? inv.transactions.find((t) => t.id === transactionId)
-          : undefined
-      deletedRef.current = item
-        ? { kind: 'bond_transaction', investmentId, item }
-        : null
+      let item: BondTransaction | undefined
+      let index = -1
+      if (inv && inv.type === 'bond') {
+        index = inv.transactions.findIndex((t) => t.id === transactionId)
+        if (index >= 0) item = inv.transactions[index]
+      }
+      deletedRef.current =
+        item !== undefined
+          ? { kind: 'bond_transaction', investmentId, item, index }
+          : null
       const investments = removeBondTransaction(
         stateRef.current.store,
         investmentId,

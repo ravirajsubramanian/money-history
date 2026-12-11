@@ -20,6 +20,7 @@ import {
   recordBondTransaction,
   removeBondTransaction,
   restoreBondTransaction,
+  suggestedCouponAmount,
   validateAddBond,
   ValidationError,
 } from './storeLogic'
@@ -107,10 +108,12 @@ describe('addBond', () => {
     expect(buy.accountIdTo).toBe('bank-1')
   })
 
-  it('accepts an initial buy with no funding account', () => {
-    const bond = mkBond({ fundingAccountId: '' })
-    expect(bond.transactions[0].accountIdTo).toBe('')
-    expect(bond.transactions[0].amount).toBe(10_000)
+  it('rejects an initial buy with no funding account', () => {
+    // Bonds are always funded from a tracked bank account, so a buy can
+    // never happen off-books.
+    expect(() =>
+      validateAddBond(storeWith([bank('bank-1')]), bondPayload({ fundingAccountId: '' })),
+    ).toThrow(ValidationError)
   })
 })
 
@@ -151,7 +154,10 @@ describe('validateAddBond', () => {
     ).toThrow(ValidationError)
   })
 
-  it('rejects funding from a missing or non-bank account', () => {
+  it('rejects a missing funding account', () => {
+    expect(() =>
+      validateAddBond(store, bondPayload({ fundingAccountId: '' })),
+    ).toThrow(/funded from/)
     expect(() =>
       validateAddBond(store, bondPayload({ fundingAccountId: 'nope' })),
     ).toThrow(ValidationError)
@@ -340,6 +346,65 @@ describe('recordBondTransaction', () => {
     expect(t.unitPrice).toBe(990)
   })
 
+  it('rejects a buy with no bank account', () => {
+    expect(() =>
+      recordBondTransaction(store, bond.id, {
+        date: '2024-06-01',
+        kind: 'buy',
+        units: 5,
+        unitPrice: 1000,
+        accountIdTo: '',
+        amount: 0,
+      }),
+    ).toThrow(ValidationError)
+  })
+
+  it('rejects transactions dated before the issue date', () => {
+    expect(() =>
+      recordBondTransaction(store, bond.id, {
+        date: '2024-01-14',
+        kind: 'buy',
+        units: 5,
+        unitPrice: 1000,
+        accountIdTo: 'bank-1',
+        amount: 0,
+      }),
+    ).toThrow(/before the issue date/)
+    expect(() =>
+      recordBondTransaction(store, bond.id, {
+        date: '2024-01-14',
+        kind: 'redeem',
+        units: 5,
+        unitPrice: 0,
+        accountIdTo: 'bank-1',
+        amount: 0,
+      }),
+    ).toThrow(ValidationError)
+  })
+
+  it('rejects a buy dated after maturity but allows a redeem after it', () => {
+    expect(() =>
+      recordBondTransaction(store, bond.id, {
+        date: '2029-01-16',
+        kind: 'buy',
+        units: 5,
+        unitPrice: 1000,
+        accountIdTo: 'bank-1',
+        amount: 0,
+      }),
+    ).toThrow(/after the maturity/)
+    expect(() =>
+      recordBondTransaction(store, bond.id, {
+        date: '2029-01-16',
+        kind: 'redeem',
+        units: 10,
+        unitPrice: 0,
+        accountIdTo: 'bank-1',
+        amount: 0,
+      }),
+    ).not.toThrow()
+  })
+
   it('records a coupon with its entered amount and no unit change', () => {
     const t = recordBondTransaction(store, bond.id, {
       date: '2025-01-15',
@@ -396,7 +461,6 @@ describe('recordBondTransaction', () => {
       recordBondTransaction(store, bond.id, { ...base, unitPrice: -1 }),
     ).toThrow(ValidationError)
   })
-
   it('rejects a redeem of more units than held', () => {
     expect(() =>
       recordBondTransaction(store, bond.id, {
@@ -456,7 +520,7 @@ describe('recordBondTransaction', () => {
         accountIdTo: 'bank-1',
         amount: 750,
       }),
-    ).toThrow(/between the issue and maturity/)
+    ).toThrow(/before the issue date/)
     expect(() =>
       recordBondTransaction(store, bond.id, {
         date: '2029-01-16',
@@ -471,11 +535,12 @@ describe('recordBondTransaction', () => {
 })
 
 describe('removeBondTransaction and undo', () => {
-  it('drops the transaction and restore re-inserts it', () => {
+  it('drops the transaction and restore re-inserts it at its slot', () => {
     const bond = mkBond()
+    const coupon = txn()
     const withCoupon: Store = {
       ...withBond(bond),
-      investments: [{ ...bond, transactions: [...bond.transactions, txn()] }],
+      investments: [{ ...bond, transactions: [...bond.transactions, coupon] }],
     }
     const removed = removeBondTransaction(
       withCoupon,
@@ -483,12 +548,31 @@ describe('removeBondTransaction and undo', () => {
       'txn-1',
     ) as BondInvestment[]
     expect(removed[0].transactions).toHaveLength(1)
+    // Undo splices the transaction back at its original index, so a
+    // back-dated entry does not end up last in the list.
     const restored = restoreBondTransaction(
       { ...withCoupon, investments: removed },
       bond.id,
-      txn(),
+      coupon,
+      1,
     ) as BondInvestment[]
     expect(restored[0].transactions).toHaveLength(2)
+    expect(restored[0].transactions[1]).toEqual(coupon)
+  })
+
+  it('falls back to the end when the saved slot is out of range', () => {
+    const bond = mkBond()
+    const store: Store = {
+      ...withBond(bond),
+      investments: [{ ...bond, transactions: [] }],
+    }
+    const restored = restoreBondTransaction(
+      store,
+      bond.id,
+      txn(),
+      99,
+    ) as BondInvestment[]
+    expect(restored[0].transactions).toHaveLength(1)
   })
 
   it('leaves other investments untouched', () => {
@@ -502,6 +586,30 @@ describe('removeBondTransaction and undo', () => {
     }
     const after = removeBondTransaction(store, bond.id, 'anything')
     expect(after[1]).toEqual(store.investments[1])
+  })
+})
+
+describe('suggestedCouponAmount', () => {
+  it('derives one payment from units, face value, rate and frequency', () => {
+    const yearly = mkBond()
+    expect(suggestedCouponAmount(yearly)).toBe(750) // 10 × 1000 × 7.5%
+    const half = mkBond({ couponFrequency: 'half_yearly' })
+    expect(suggestedCouponAmount(half)).toBe(375)
+    const quarterly = mkBond({ couponFrequency: 'quarterly' })
+    expect(suggestedCouponAmount(quarterly)).toBe(187.5)
+  })
+
+  it('is zero when nothing is held or the rate is zero', () => {
+    const zeroRate = mkBond({ couponRatePct: 0 })
+    expect(suggestedCouponAmount(zeroRate)).toBe(0)
+    const redeemed: BondInvestment = {
+      ...mkBond(),
+      transactions: [
+        { id: 'b', date: '2024-01-15', kind: 'buy', units: 10, unitPrice: 1000, accountIdTo: 'bank-1', amount: 10_000 },
+        { id: 'r', date: '2029-01-15', kind: 'redeem', units: 10, unitPrice: 0, accountIdTo: 'bank-1', amount: 10_000 },
+      ],
+    }
+    expect(suggestedCouponAmount(redeemed)).toBe(0)
   })
 })
 

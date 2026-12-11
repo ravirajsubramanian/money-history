@@ -3,21 +3,16 @@
 // user; nothing is generated automatically.
 import { useState } from 'react'
 import { Modal } from './Modal'
-import { bondUnits } from '../storeLogic'
+import { bankAccounts, bondUnits, suggestedCouponAmount } from '../storeLogic'
+import { BOND_KIND_LABEL } from './labels'
 import type { StoreApi } from '../useStore'
-import { todayISO } from '../format'
+import { formatCurrency, todayISO } from '../format'
 import type { BondInvestment, BondKind } from '../types'
 
 interface Props {
   bond: BondInvestment
   store: StoreApi
   onClose: () => void
-}
-
-const KIND_LABEL: Record<BondKind, string> = {
-  buy: 'Buy',
-  redeem: 'Redeem',
-  coupon: 'Coupon',
 }
 
 export const BondTransactionModal = ({ bond, store, onClose }: Props) => {
@@ -29,15 +24,16 @@ export const BondTransactionModal = ({ bond, store, onClose }: Props) => {
   const [accountIdTo, setAccountIdTo] = useState('')
   const [error, setError] = useState<string | null>(null)
 
-  const bankAccounts = store.accounts.filter(
-    (a) => a.accountType === 'savings',
-  )
+  const bankAccountsList = bankAccounts(store.accounts)
 
   const parsedUnits = parseFloat(units)
   const parsedPrice = parseFloat(unitPrice)
   const parsedAmount = parseFloat(amount)
+  // Every kind needs a bank account: buys leave one, redeems and coupons
+  // land in one.
   const canSave =
     date !== '' &&
+    accountIdTo !== '' &&
     (kind === 'buy'
       ? Number.isFinite(parsedUnits) &&
         parsedUnits > 0 &&
@@ -46,6 +42,8 @@ export const BondTransactionModal = ({ bond, store, onClose }: Props) => {
       : kind === 'redeem'
         ? Number.isFinite(parsedUnits) && parsedUnits > 0
         : Number.isFinite(parsedAmount) && parsedAmount > 0)
+
+  const suggested = suggestedCouponAmount(bond)
 
   const save = () => {
     try {
@@ -70,7 +68,7 @@ export const BondTransactionModal = ({ bond, store, onClose }: Props) => {
       <div className="field">
         <label>Transaction</label>
         <div className="segmented">
-          {(Object.keys(KIND_LABEL) as BondKind[]).map((k) => (
+          {(Object.keys(BOND_KIND_LABEL) as BondKind[]).map((k) => (
             <button
               key={k}
               type="button"
@@ -78,7 +76,7 @@ export const BondTransactionModal = ({ bond, store, onClose }: Props) => {
               aria-pressed={kind === k}
               onClick={() => setKind(k)}
             >
-              {KIND_LABEL[k]}
+              {BOND_KIND_LABEL[k]}
             </button>
           ))}
         </div>
@@ -136,13 +134,25 @@ export const BondTransactionModal = ({ bond, store, onClose }: Props) => {
             onChange={(e) => setAmount(e.target.value)}
             placeholder="Interest received"
           />
+          {suggested > 0 && (
+            <p className="muted small">
+              Suggested from the coupon terms:{' '}
+              <button
+                type="button"
+                className="text-link"
+                onClick={() => setAmount(String(suggested))}
+              >
+                {formatCurrency(suggested)}
+              </button>
+            </p>
+          )}
         </div>
       )}
 
       <div className="field">
         <label htmlFor="bond-txn-account">
           {kind === 'buy'
-            ? 'Paid from (bank account)'
+            ? 'Paid from (bank account) *'
             : 'Paid to (bank account) *'}
         </label>
         <select
@@ -150,8 +160,8 @@ export const BondTransactionModal = ({ bond, store, onClose }: Props) => {
           value={accountIdTo}
           onChange={(e) => setAccountIdTo(e.target.value)}
         >
-          <option value="">{kind === 'buy' ? 'None' : 'Select…'}</option>
-          {bankAccounts.map((a) => (
+          <option value="">Select…</option>
+          {bankAccountsList.map((a) => (
             <option key={a.id} value={a.id}>
               {a.name}
             </option>

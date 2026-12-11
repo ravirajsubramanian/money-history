@@ -15,6 +15,7 @@ import {
   BondTransaction,
   CashFlowTemplate,
   CashFlowTemplateStatus,
+  CouponFrequency,
   Debt,
   DebtPayment,
   FixedDepositInvestment,
@@ -448,16 +449,22 @@ export const validateAddBond = (
       'Maturity date must not be before the issue date.',
     )
   }
-  if (payload.fundingAccountId) {
-    const from = store.accounts.find(
-      (a) => a.id === payload.fundingAccountId,
+  // Like FDs, bonds are always funded from a tracked bank account, so a buy
+  // never happens off-books (which would inflate net worth with no account
+  // showing the money leave).
+  if (!payload.fundingAccountId) {
+    throw new ValidationError(
+      'Choose the bank account the bond is funded from.',
     )
-    if (!from) {
-      throw new ValidationError('Funding account does not exist.')
-    }
-    if (from.accountType !== 'savings') {
-      throw new ValidationError('Bonds must be funded from a bank account.')
-    }
+  }
+  const from = store.accounts.find(
+    (a) => a.id === payload.fundingAccountId,
+  )
+  if (!from) {
+    throw new ValidationError('Funding account does not exist.')
+  }
+  if (from.accountType !== 'savings') {
+    throw new ValidationError('Bonds must be funded from a bank account.')
   }
   if (!Number.isFinite(payload.initialUnits) || payload.initialUnits <= 0) {
     throw new ValidationError('Initial units must be greater than zero.')
@@ -491,6 +498,13 @@ export const validateBondTransaction = (
   if (!payload.date) {
     throw new ValidationError('Date is required.')
   }
+  // No kind of transaction can predate the bond itself; a buy can never
+  // postdate maturity either (redeems legitimately may).
+  if (payload.date < inv.issueDate) {
+    throw new ValidationError(
+      'Transaction date cannot be before the issue date.',
+    )
+  }
   const requireBankAccount = (id: string): void => {
     const acct = store.accounts.find((a) => a.id === id)
     if (!acct) {
@@ -503,6 +517,11 @@ export const validateBondTransaction = (
     }
   }
   if (payload.kind === 'buy') {
+    if (payload.date > inv.maturityDate) {
+      throw new ValidationError(
+        'A buy cannot be dated after the maturity date.',
+      )
+    }
     if (!Number.isFinite(payload.units) || payload.units <= 0) {
       throw new ValidationError('Units must be greater than zero.')
     }
@@ -512,7 +531,12 @@ export const validateBondTransaction = (
     ) {
       throw new ValidationError('Buy price must be zero or greater.')
     }
-    if (payload.accountIdTo) requireBankAccount(payload.accountIdTo)
+    if (!payload.accountIdTo) {
+      throw new ValidationError(
+        'Choose the bank account the bond is bought from.',
+      )
+    }
+    requireBankAccount(payload.accountIdTo)
     return inv
   }
   if (payload.kind === 'redeem') {
@@ -595,16 +619,41 @@ export const removeBondTransaction = (
       : inv,
   )
 
+// Undo support: re-insert a deleted bond transaction at its original slot
+// (the over-redemption check reads the transaction list in order, so an undo
+// that appended a back-dated entry last would change what is considered
+// held). If the slot is now out of range, fall back to the end.
 export const restoreBondTransaction = (
   store: Store,
   investmentId: string,
   transaction: BondTransaction,
+  index?: number,
 ): Investment[] =>
-  store.investments.map((inv) =>
-    inv.id === investmentId && inv.type === 'bond'
-      ? { ...inv, transactions: [...inv.transactions, transaction] }
-      : inv,
-  )
+  store.investments.map((inv) => {
+    if (inv.id !== investmentId || inv.type !== 'bond') return inv
+    const next = [...inv.transactions]
+    const at =
+      index !== undefined && index >= 0 && index <= next.length
+        ? index
+        : next.length
+    next.splice(at, 0, transaction)
+    return { ...inv, transactions: next }
+  })
+
+// Payments per year implied by the coupon frequency, for the suggested
+// coupon amount.
+const COUPON_PERIODS_PER_YEAR: Record<CouponFrequency, number> = {
+  yearly: 1,
+  half_yearly: 2,
+  quarterly: 4,
+}
+
+// Suggested coupon for one payment: units held × face value × annual rate ÷
+// payments per year. A data-entry hint only — the user still enters (and the
+// app stores) the amount actually received.
+export const suggestedCouponAmount = (inv: BondInvestment): number =>
+  (bondUnits(inv) * inv.faceValuePerUnit * (inv.couponRatePct / 100)) /
+  COUPON_PERIODS_PER_YEAR[inv.couponFrequency]
 
 export const validateAddInvestment = (
   store: Store,

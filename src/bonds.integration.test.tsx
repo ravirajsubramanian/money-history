@@ -86,7 +86,7 @@ const openAndFillBond = (
   fireEvent.change(screen.getByLabelText('Maturity date *'), {
     target: { value: maturity },
   })
-  fireEvent.change(screen.getByLabelText('Funded from (bank account)'), {
+  fireEvent.change(screen.getByLabelText('Funded from (bank account) *'), {
     target: { value: bankId },
   })
   fireEvent.change(screen.getByLabelText('Initial units *'), {
@@ -152,6 +152,25 @@ describe('bond store flow', () => {
         initialUnitPrice: 1000,
       }),
     ).toThrow(/greater than zero/)
+  })
+
+  it('rejects a bond with no funding account', () => {
+    const store = mount(() => null)
+    expect(() =>
+      store.addBond({
+        name: 'Bad Bond',
+        currency: 'INR',
+        issuer: '',
+        faceValuePerUnit: 1000,
+        couponRatePct: 5,
+        couponFrequency: 'yearly',
+        issueDate: '2024-01-15',
+        maturityDate: '2029-01-15',
+        fundingAccountId: '',
+        initialUnits: 1,
+        initialUnitPrice: 1000,
+      }),
+    ).toThrow(/funded from/)
   })
 
   it('rejects funding a bond from a credit card', () => {
@@ -247,6 +266,15 @@ describe('bond store flow', () => {
     expect(store.investments).toHaveLength(1)
     expect(store.investments[0].type).toBe('fixed_deposit')
     // A bond can still be added on top of the legacy save.
+    let bankId = ''
+    act(() => {
+      bankId = store.addAccount({
+        name: 'Bank',
+        bank: 'HDFC',
+        currency: 'INR',
+        openingBalance: 1000,
+      }).id
+    })
     act(() => {
       store.addBond({
         name: 'New Bond',
@@ -257,7 +285,7 @@ describe('bond store flow', () => {
         couponFrequency: 'quarterly',
         issueDate: '2024-01-15',
         maturityDate: '2029-01-15',
-        fundingAccountId: '',
+        fundingAccountId: bankId,
         initialUnits: 1,
         initialUnitPrice: 1000,
       })
@@ -352,6 +380,48 @@ describe('bonds UI flow', () => {
     expect(bondUnits(bondOf(store))).toBe(0)
     expect(investmentValue(bondOf(store))).toBe(0)
     expect(bank()).toBe(30_750) // redeem pays face value back
+  })
+
+  it('suggests a coupon amount from the coupon terms', async () => {
+    const store = mount((s) => <InvestmentsPage store={s} />, { router: true })
+    seedBank(store)
+    openAndFillBond(store)
+    fireEvent.click(screen.getByRole('button', { name: 'Add bond' }))
+    await waitFor(() => expect(store.investments).toHaveLength(1))
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Record transaction for Govt Bond 2029' }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Coupon' }))
+    // 10 units × ₹1,000 × 7.5% yearly = ₹750 suggested.
+    const suggested = screen.getByRole('button', { name: /₹750/ })
+    fireEvent.click(suggested)
+    expect(screen.getByLabelText('Coupon amount *')).toHaveValue(750)
+  })
+
+  it('deletes a bond transaction with undo', async () => {
+    const store = mount((s) => <InvestmentsPage store={s} />, { router: true })
+    seedBank(store)
+    openAndFillBond(store)
+    fireEvent.click(screen.getByRole('button', { name: 'Add bond' }))
+    await waitFor(() => expect(store.investments).toHaveLength(1))
+
+    // The history row shows the initial buy; deleting it is undoable.
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: /Delete Buy .* on Govt Bond 2029/,
+      }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Delete transaction' }))
+    await waitFor(() => {
+      expect(bondOf(store).transactions).toHaveLength(0)
+    })
+
+    act(() => store.undoDelete())
+    await waitFor(() => {
+      expect(bondOf(store).transactions).toHaveLength(1)
+    })
+    expect(bondUnits(bondOf(store))).toBe(10)
   })
 
   it('rejects an over-redemption through the UI', async () => {

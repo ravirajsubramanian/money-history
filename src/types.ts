@@ -57,8 +57,7 @@ export interface FixedDepositInvestment extends InvestmentBase {
 export type CouponFrequency = 'yearly' | 'half_yearly' | 'quarterly'
 
 // What a bond transaction does:
-// - 'buy'      add face-value units (money leaves a bank account, or nothing
-//              moves at all when accountIdTo is '' for an initial entry)
+// - 'buy'      add face-value units (money leaves a bank account)
 // - 'redeem'   remove units at maturity or early (money paid to a bank
 //              account at face value)
 // - 'coupon'   periodic interest received (no unit change; money paid to a
@@ -72,8 +71,9 @@ export interface BondTransaction {
   kind: BondKind
   units: number // face-value units; > 0 for buy/redeem, 0 for coupon
   unitPrice: number // buy price per unit; 0 for redeem/coupon in v1
-  // For a buy: the bank account the money came from ('' = no account).
-  // For redeem/coupon: the bank account the money went to.
+  // The bank account involved: for a buy, where the money came from;
+  // for redeem/coupon, where it went to. Bonds are always tied to a bank
+  // account (as with FDs), so this is never ''.
   accountIdTo: string
   // Cash moved by this transaction, positive. Buy: units × unitPrice.
   // Redeem: units × face value. Coupon: the interest received (entered by
@@ -211,7 +211,7 @@ export type DeletedRef =
   | { kind: 'template'; item: CashFlowTemplate }
   | { kind: 'repeat'; item: PendingRepeat }
   | { kind: 'investment'; item: Investment }
-  | { kind: 'bond_transaction'; investmentId: string; item: BondTransaction }
+  | { kind: 'bond_transaction'; investmentId: string; item: BondTransaction; index: number }
   | { kind: 'debt'; item: Debt; index: number }
 
 /** Public store API returned by useStore. Returned object identity is stable

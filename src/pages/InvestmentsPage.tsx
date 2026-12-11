@@ -16,8 +16,18 @@ import {
   creditCardAccounts,
 } from '../storeLogic'
 import { formatCurrency, formatDate } from '../format'
-import { debtCategoryLabel } from '../components/labels'
-import type { Account, BondInvestment, Debt, Investment } from '../types'
+import {
+  BOND_KIND_LABEL,
+  COUPON_FREQUENCY_LABEL,
+  debtCategoryLabel,
+} from '../components/labels'
+import type {
+  Account,
+  BondInvestment,
+  BondTransaction,
+  Debt,
+  Investment,
+} from '../types'
 
 interface Props {
   store: import('../useStore').StoreApi
@@ -34,22 +44,18 @@ const MATURITY_HANDLING_LABEL: Record<string, string> = {
   credit_to_savings: 'Credit to savings',
 }
 
-const COUPON_FREQUENCY_LABEL: Record<string, string> = {
-  yearly: 'yearly',
-  half_yearly: 'half-yearly',
-  quarterly: 'quarterly',
-}
-
 const InvestmentItem = ({
   inv,
   accountName,
   onRecord,
   onDelete,
+  onDeleteTransaction,
 }: {
   inv: Investment
   accountName: (id: string | null) => string
   onRecord: (bond: BondInvestment) => void
   onDelete: (inv: Investment) => void
+  onDeleteTransaction: (bond: BondInvestment, txn: BondTransaction) => void
 }) => {
   if (inv.type === 'bond') {
     const units = bondUnits(inv)
@@ -62,12 +68,32 @@ const InvestmentItem = ({
           <div className="muted small">
             {inv.issuer ? `${inv.issuer} · ` : ''}
             {units} unit{units === 1 ? '' : 's'} held ·{' '}
-            {inv.couponRatePct}% p.a. {COUPON_FREQUENCY_LABEL[inv.couponFrequency]} ·{' '}
+            {inv.couponRatePct}% p.a. ({COUPON_FREQUENCY_LABEL[inv.couponFrequency]}) ·{' '}
             {inv.currency}
           </div>
           <div className="muted small">
             Matures {formatDate(inv.maturityDate)}
           </div>
+          {inv.transactions.length > 0 && (
+            <ul className="txn-list muted small">
+              {inv.transactions.map((t) => (
+                <li key={t.id}>
+                  {formatDate(t.date)} · {BOND_KIND_LABEL[t.kind]} ·{' '}
+                  {formatCurrency(t.amount, inv.currency)}
+                  {t.accountIdTo
+                    ? ` · ${accountName(t.accountIdTo)}`
+                    : ''}{' '}
+                  <button
+                    className="text-link danger"
+                    onClick={() => onDeleteTransaction(inv, t)}
+                    aria-label={`Delete ${BOND_KIND_LABEL[t.kind]} of ${formatDate(t.date)} on ${inv.name}`}
+                  >
+                    Delete
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
         <div className="account-item-right">
           <div className="account-item-balance">
@@ -140,6 +166,10 @@ export const InvestmentsPage = ({ store }: Props) => {
   const [recordingBond, setRecordingBond] = useState<BondInvestment | null>(
     null,
   )
+  const [deletingTxn, setDeletingTxn] = useState<{
+    bond: BondInvestment
+    txn: BondTransaction
+  } | null>(null)
 
   // Credit cards are accounts (they carry bills and get paid off with
   // transfers) but they are debts, so they are listed in the Debts section.
@@ -182,6 +212,7 @@ export const InvestmentsPage = ({ store }: Props) => {
                 accountName={accountName}
                 onRecord={setRecordingBond}
                 onDelete={setDeleting}
+                onDeleteTransaction={(bond, txn) => setDeletingTxn({ bond, txn })}
               />
             ))}
           </ul>
@@ -372,6 +403,42 @@ export const InvestmentsPage = ({ store }: Props) => {
           store={store}
           onClose={() => setRecordingBond(null)}
         />
+      )}
+
+      {deletingTxn && (
+        <Modal
+          open
+          title="Delete transaction?"
+          onClose={() => setDeletingTxn(null)}
+        >
+          <p>
+            The {BOND_KIND_LABEL[deletingTxn.txn.kind].toLowerCase()} of{' '}
+            {formatCurrency(deletingTxn.txn.amount, deletingTxn.bond.currency)}{' '}
+            on {formatDate(deletingTxn.txn.date)} will be removed from{' '}
+            {deletingTxn.bond.name}. You can undo this for a few seconds
+            afterwards.
+          </p>
+          <div className="modal-actions">
+            <button
+              className="btn ghost"
+              onClick={() => setDeletingTxn(null)}
+            >
+              Cancel
+            </button>
+            <button
+              className="btn primary"
+              onClick={() => {
+                store.removeBondTransaction(
+                  deletingTxn.bond.id,
+                  deletingTxn.txn.id,
+                )
+                setDeletingTxn(null)
+              }}
+            >
+              Delete transaction
+            </button>
+          </div>
+        </Modal>
       )}
 
       {deleting && (

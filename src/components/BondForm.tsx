@@ -3,6 +3,8 @@
 // FD from a bank account).
 import { useState } from 'react'
 import { Modal } from './Modal'
+import { bankAccounts } from '../storeLogic'
+import { COUPON_FREQUENCY_LABEL } from './labels'
 import type { StoreApi } from '../useStore'
 import { CURRENCY } from '../config'
 import { todayISO } from '../format'
@@ -10,12 +12,6 @@ import type { CouponFrequency } from '../types'
 
 interface Props {
   store: StoreApi
-}
-
-const COUPON_FREQUENCY_LABEL: Record<CouponFrequency, string> = {
-  yearly: 'Yearly',
-  half_yearly: 'Half-yearly',
-  quarterly: 'Quarterly',
 }
 
 export const BondForm = ({ store }: Props) => {
@@ -52,9 +48,7 @@ export const BondForm = ({ store }: Props) => {
     setOpen(true)
   }
 
-  const bankAccounts = store.accounts.filter(
-    (a) => a.accountType === 'savings',
-  )
+  const bankAccountsList = bankAccounts(store.accounts)
 
   const face = parseFloat(faceValuePerUnit)
   const coupon = parseFloat(couponRatePct)
@@ -67,6 +61,7 @@ export const BondForm = ({ store }: Props) => {
     Number.isFinite(coupon) &&
     coupon >= 0 &&
     maturityDate !== '' &&
+    fundingAccountId !== '' &&
     Number.isFinite(units) &&
     units > 0 &&
     Number.isFinite(price) &&
@@ -168,7 +163,6 @@ export const BondForm = ({ store }: Props) => {
             )}
           </select>
         </div>
-
         <div className="field two-col">
           <div>
             <label htmlFor="bond-issue">Issue date</label>
@@ -191,21 +185,26 @@ export const BondForm = ({ store }: Props) => {
         </div>
 
         <div className="field">
-          <label htmlFor="bond-funding">Funded from (bank account)</label>
+          <label htmlFor="bond-funding">Funded from (bank account) *</label>
           <select
             id="bond-funding"
             value={fundingAccountId}
             onChange={(e) => setFundingAccountId(e.target.value)}
           >
-            <option value="">None</option>
-            {bankAccounts.map((a) => (
+            <option value="">Select…</option>
+            {bankAccountsList.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.name}
               </option>
             ))}
           </select>
+          {bankAccountsList.length === 0 && (
+            <p className="muted small">
+              No bank accounts yet — add one from the Accounts page first.
+            </p>
+          )}
           <p className="muted small">
-            The initial buy is recorded with this funding account.
+            The initial buy is paid from this account.
           </p>
         </div>
 
