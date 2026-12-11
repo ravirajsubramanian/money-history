@@ -1,32 +1,40 @@
-// Investments & Debts: assets (fixed deposits and bonds) and, later,
-// liabilities. Investments are separate entities from accounts — an FD is
-// funded from a bank account but is not itself an account.
+// Investments & Debts: assets (fixed deposits, bonds, stocks and mutual
+// funds) and, later, liabilities. Investments are separate entities from
+// accounts — an FD is funded from a bank account but is not itself an account;
+// a security holds units transacted at recorded prices/NAV.
 import { useState } from 'react'
 import { Modal } from '../components/Modal'
 import { InvestmentForm } from '../components/InvestmentForm'
 import { BondForm } from '../components/BondForm'
 import { BondTransactionModal } from '../components/BondTransactionModal'
+import { SecurityTxForm } from '../components/SecurityTxForm'
 import { DebtForm } from '../components/DebtForm'
 import { DebtPayModal } from '../components/DebtPayModal'
 import {
   bondUnits,
+  currentUnitPrice,
   debtBalance,
   investmentValue,
+  removeSecurityTransactionError,
+  securityUnits,
   accountBalance,
   creditCardAccounts,
 } from '../storeLogic'
-import { formatCurrency, formatDate } from '../format'
 import {
   BOND_KIND_LABEL,
   COUPON_FREQUENCY_LABEL,
+  SECURITY_KIND_LABEL,
   debtCategoryLabel,
 } from '../components/labels'
+import { formatCurrency, formatDate, formatUnits } from '../format'
 import type {
   Account,
   BondInvestment,
   BondTransaction,
   Debt,
   Investment,
+  SecurityInvestment,
+  SecurityTransaction,
 } from '../types'
 
 interface Props {
@@ -45,17 +53,24 @@ const MATURITY_HANDLING_LABEL: Record<string, string> = {
 }
 
 const InvestmentItem = ({
+  store,
   inv,
   accountName,
   onRecord,
   onDelete,
   onDeleteTransaction,
+  onDeleteSecurityTransaction,
 }: {
+  store: Props['store']
   inv: Investment
   accountName: (id: string | null) => string
   onRecord: (bond: BondInvestment) => void
   onDelete: (inv: Investment) => void
   onDeleteTransaction: (bond: BondInvestment, txn: BondTransaction) => void
+  onDeleteSecurityTransaction: (
+    inv: SecurityInvestment,
+    tx: SecurityTransaction,
+  ) => void
 }) => {
   if (inv.type === 'bond') {
     const units = bondUnits(inv)
@@ -119,6 +134,65 @@ const InvestmentItem = ({
       </li>
     )
   }
+  if (inv.type !== 'fixed_deposit') {
+    // A stock or mutual-fund holding.
+    return (
+      <li className="account-item">
+        <div>
+          <div className="account-item-name">
+            {inv.name} <span className="badge">{SECURITY_KIND_LABEL[inv.type]}</span>
+          </div>
+          <div className="muted small">
+            {formatUnits(securityUnits(inv))} units · latest{' '}
+            {inv.type === 'mutual_fund' ? 'NAV' : 'price'}{' '}
+            {formatCurrency(currentUnitPrice(inv), inv.currency)} ·{' '}
+            {inv.currency}
+          </div>
+          {inv.transactions.length > 0 && (
+            <ul className="tx-list">
+              {[...inv.transactions]
+                .sort((a, b) => a.date.localeCompare(b.date))
+                .map((tx) => (
+                  <li key={tx.id} className="tx-item muted small">
+                    {formatDate(tx.date)} ·{' '}
+                    {tx.kind === 'buy' ? 'Bought' : 'Redeemed'}{' '}
+                    {formatUnits(tx.units)} @{' '}
+                    {formatCurrency(tx.unitPrice, inv.currency)} ·{' '}
+                    {tx.kind === 'buy'
+                      ? tx.accountIdFrom
+                        ? `from ${accountName(tx.accountIdFrom)}`
+                        : 'no transaction'
+                      : `into ${accountName(tx.accountIdTo)}`}
+                    <button
+                      className="text-link danger"
+                      onClick={() => onDeleteSecurityTransaction(inv, tx)}
+                      aria-label={`Delete transaction of ${formatDate(tx.date)} for ${inv.name}`}
+                    >
+                      Delete
+                    </button>
+                  </li>
+                ))}
+            </ul>
+          )}
+          <SecurityTxForm store={store} investment={inv} />
+        </div>
+        <div className="account-item-right">
+          <div className="account-item-balance">
+            {formatCurrency(investmentValue(inv), inv.currency)}
+          </div>
+          <div className="account-item-actions">
+            <button
+              className="text-link danger"
+              onClick={() => onDelete(inv)}
+              aria-label={`Delete ${inv.name}`}
+            >
+              Delete
+            </button>
+          </div>
+        </div>
+      </li>
+    )
+  }
   return (
     <li className="account-item">
       <div>
@@ -160,6 +234,11 @@ const InvestmentItem = ({
 export const InvestmentsPage = ({ store }: Props) => {
   const { accounts, actions, templates, investments, debts } = store
   const [deleting, setDeleting] = useState<Investment | null>(null)
+  const [deletingTx, setDeletingTx] = useState<{
+    investment: SecurityInvestment
+    tx: SecurityTransaction
+    error: string | null
+  } | null>(null)
   const [deletingDebt, setDeletingDebt] = useState<Debt | null>(null)
   const [payingDebt, setPayingDebt] = useState<Debt | null>(null)
   const [deletingCard, setDeletingCard] = useState<Account | null>(null)
@@ -200,19 +279,23 @@ export const InvestmentsPage = ({ store }: Props) => {
         <h2 className="widget-title">Investments</h2>
         {investments.length === 0 ? (
           <p className="empty">
-            No investments yet. Fixed deposits (emergency fund) and bonds you
-            create will show up here.
+            No investments yet. Fixed deposits (emergency fund), bonds, stocks
+            and mutual funds you add will show up here.
           </p>
         ) : (
           <ul className="account-list">
             {investments.map((inv) => (
               <InvestmentItem
                 key={inv.id}
+                store={store}
                 inv={inv}
                 accountName={accountName}
                 onRecord={setRecordingBond}
                 onDelete={setDeleting}
                 onDeleteTransaction={(bond, txn) => setDeletingTxn({ bond, txn })}
+                onDeleteSecurityTransaction={(investment, tx) =>
+                  setDeletingTx({ investment, tx, error: null })
+                }
               />
             ))}
           </ul>
@@ -448,9 +531,11 @@ export const InvestmentsPage = ({ store }: Props) => {
           onClose={() => setDeleting(null)}
         >
           <p>
-            {deleting.type === 'bond'
-              ? 'The bond and its transaction history will be removed.'
-              : 'The principal will go back to the funding bank account.'}{' '}
+            {deleting.type === 'fixed_deposit'
+              ? 'The principal will go back to the funding bank account.'
+              : deleting.type === 'bond'
+                ? 'The bond and its transaction history will be removed.'
+                : 'The holding and all its transactions will be removed.'}{' '}
             You can undo this for a few seconds afterwards.
           </p>
           <div className="modal-actions">
@@ -468,6 +553,57 @@ export const InvestmentsPage = ({ store }: Props) => {
               }}
             >
               Delete investment
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {deletingTx && (
+        <Modal
+          open
+          title="Delete transaction?"
+          onClose={() => setDeletingTx(null)}
+        >
+          <p>
+            {deletingTx.tx.kind === 'buy'
+              ? deletingTx.tx.accountIdFrom
+                ? 'This removes the buy, puts its money back into the account it was drawn from, and undoes its effect on the holding. '
+                : 'This removes the buy and its units. No account was involved. '
+              : 'This removes the redeem and its units, and takes the money back out of the account it was paid into. '}
+            You can undo this for a few seconds afterwards.
+          </p>
+          {deletingTx.error && (
+            <div className="error-banner">{deletingTx.error}</div>
+          )}
+          <div className="modal-actions">
+            <button
+              className="btn ghost"
+              onClick={() => setDeletingTx(null)}
+            >
+              Cancel
+            </button>
+            <button
+              className="btn primary"
+              onClick={() => {
+                // A deletion that would leave retained redemptions
+                // unfunded is refused before anything changes.
+                const error = removeSecurityTransactionError(
+                  store,
+                  deletingTx.investment.id,
+                  deletingTx.tx.id,
+                )
+                if (error) {
+                  setDeletingTx({ ...deletingTx, error })
+                  return
+                }
+                store.removeSecurityTransaction(
+                  deletingTx.investment.id,
+                  deletingTx.tx.id,
+                )
+                setDeletingTx(null)
+              }}
+            >
+              Delete transaction
             </button>
           </div>
         </Modal>

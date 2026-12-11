@@ -1,6 +1,6 @@
 // Core data types for Money History
 
-export type AccountType = 'savings' | 'credit_card'
+export type AccountType = 'savings' | 'credit_card' | 'broker'
 
 export interface Account {
   id: string
@@ -18,9 +18,29 @@ export type ActionType = 'salary' | 'transfer' | 'creditBill' | 'payment'
 
 // ---- Investments (separate entities from accounts) ----
 
-// Investments are assets tracked independently of bank accounts. The kinds
-// are fixed deposits (emergency fund) and bonds; more kinds may follow.
-export type InvestmentType = 'fixed_deposit' | 'bond'
+// Investments are assets tracked independently of bank accounts: fixed
+// deposits (emergency fund), bonds, and unit-based securities (stocks and
+// mutual funds) with per-transaction prices/NAV.
+export type InvestmentType =
+  | 'fixed_deposit'
+  | 'bond'
+  | 'stock'
+  | 'mutual_fund'
+
+// What a securities transaction does to the holding: 'buy' adds units (money
+// leaves a bank or broker account, or nothing moves at all for an initial
+// entry); 'redeem' removes units and pays out to a bank or broker account.
+export type SecurityKind = 'buy' | 'redeem'
+
+export interface SecurityTransaction {
+  id: string
+  date: string // ISO YYYY-MM-DD
+  kind: SecurityKind
+  units: number // > 0
+  unitPrice: number // share price or NAV, > 0; extra charges are ignored
+  accountIdFrom: string | null // buy: bank/broker the money came from; null = no transaction
+  accountIdTo: string // redeem: bank/broker the money went to; '' for a buy
+}
 
 // How the interest on a fixed deposit is paid during the term.
 export type InterestPayout =
@@ -96,7 +116,18 @@ export interface BondInvestment extends InvestmentBase {
   transactions: BondTransaction[]
 }
 
-export type Investment = FixedDepositInvestment | BondInvestment
+// A stock or mutual-fund holding: value comes entirely from its transactions.
+// Currency lives on the holding itself (one currency per security); buys and
+// redeems do not carry a per-transaction currency.
+export interface SecurityInvestment extends InvestmentBase {
+  type: 'stock' | 'mutual_fund'
+  transactions: SecurityTransaction[]
+}
+
+export type Investment =
+  | FixedDepositInvestment
+  | BondInvestment
+  | SecurityInvestment
 
 // ---- Debts (liabilities, separate entities from accounts) ----
 
@@ -212,6 +243,7 @@ export type DeletedRef =
   | { kind: 'repeat'; item: PendingRepeat }
   | { kind: 'investment'; item: Investment }
   | { kind: 'bond_transaction'; investmentId: string; item: BondTransaction; index: number }
+  | { kind: 'transaction'; investmentId: string; index: number; item: SecurityTransaction }
   | { kind: 'debt'; item: Debt; index: number }
 
 /** Public store API returned by useStore. Returned object identity is stable
@@ -252,6 +284,15 @@ export interface StoreApi {
     payload: AddBondTransactionPayload,
   ) => BondTransaction
   removeBondTransaction: (investmentId: string, transactionId: string) => void
+  addSecurity: (payload: AddSecurityPayload) => Investment
+  recordSecurityTransaction: (
+    investmentId: string,
+    payload: AddSecurityTransactionPayload,
+  ) => SecurityTransaction | null
+  removeSecurityTransaction: (
+    investmentId: string,
+    transactionId: string,
+  ) => void
   addDebt: (payload: AddDebtPayload) => Debt
   removeDebt: (id: string) => void
   addDebtPayment: (
@@ -309,6 +350,8 @@ export interface AddDebtPaymentPayload {
   notes: string
 }
 
+// Fixed-deposit payloads only; stocks and mutual funds are created with
+// addSecurity and then transacted one buy/redeem at a time.
 export interface AddInvestmentPayload {
   type: 'fixed_deposit'
   name: string
@@ -332,7 +375,7 @@ export interface AddBondPayload {
   couponFrequency: CouponFrequency
   issueDate: string
   maturityDate: string
-  // Bank account the initial buy is funded from; '' = no account source.
+  // Bank account the initial buy is funded from.
   fundingAccountId: string
   initialUnits: number
   initialUnitPrice: number
@@ -345,4 +388,19 @@ export interface AddBondTransactionPayload {
   unitPrice: number // buy: price per unit; redeem/coupon: ignored
   accountIdTo: string // see BondTransaction.accountIdTo
   amount: number // coupon only: interest received; buy/redeem: ignored
+}
+
+export interface AddSecurityPayload {
+  type: 'stock' | 'mutual_fund'
+  name: string
+  currency: string
+}
+
+export interface AddSecurityTransactionPayload {
+  date: string // ISO YYYY-MM-DD
+  kind: SecurityKind
+  units: number // > 0
+  unitPrice: number // share price or NAV, > 0
+  accountIdFrom: string | null // buy: bank/broker, or null for no transaction
+  accountIdTo: string // redeem: bank/broker; '' for a buy
 }

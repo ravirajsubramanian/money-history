@@ -5,10 +5,12 @@ accounts. It's built for a single user, runs entirely in your browser, and store
 everything in `localStorage` — no backend, no database, no network.
 
 This is Step 1 of a larger cash-flow model. It currently supports **savings
-bank accounts** and **credit-card accounts**, plus **salary** income,
-**inter-account transfers**, **credit-card bills** and **payments to external
-payees**. More asset classes (FDs, stocks, PPF, mutual funds) and more action
-types (donations, SIPs) are planned down the road — see [`AGENTS.md`](./AGENTS.md).
+bank accounts**, **credit-card accounts** and **stock broker accounts**, plus
+**salary** income, **inter-account transfers**, **credit-card bills** and
+**payments to external payees**. On the investment side it tracks **fixed
+deposits**, **stocks** and **mutual funds** as unit-based holdings. More asset
+classes (PPF, bonds) and more action types (donations, SIPs) are planned down
+the road — see [`AGENTS.md`](./AGENTS.md).
 
 ## Features
 
@@ -172,5 +174,9 @@ src/
   every render.
 - Amounts are stored as numbers and formatted for display. Later steps may move to
   integer paise/cents to avoid floating-point drift.
+- **Security transactions are not cash-flow actions.** Buying stocks or mutual
+  funds (and redeeming them) affects account balances and net worth, but is
+  deliberately kept out of the monthly spend/income summaries — portfolio moves
+  are not income or expenses.
 - Future steps will add recurring/automated actions (salary schedule, SIPs,
   donations) and additional asset classes.

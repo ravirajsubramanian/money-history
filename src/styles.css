@@ -330,14 +330,21 @@ body {
   vertical-align: middle;
 }
 
-/* Per-bond transaction history rows on the Investments page. */
-.txn-list {
+/* Per-investment transaction history rows on the Investments page. */
+.txn-list,
+/* Securities transactions listed inside an investment item */
+.tx-list {
   list-style: none;
   margin: 6px 0 0;
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
+}
+
+.tx-item {
+  border-left: 2px solid var(--border);
+  padding-left: 8px;
 }
 
 /* Pending repeats — not yet paid */

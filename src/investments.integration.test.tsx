@@ -11,6 +11,7 @@ import { InvestmentsPage } from './pages/InvestmentsPage'
 import { HomePage } from './pages/HomePage'
 import type { StoreApi } from './useStore'
 import type { ReactNode } from 'react'
+import type { FixedDepositInvestment } from './types'
 
 const mount = (
   Page: (s: StoreApi) => ReactNode,
@@ -203,7 +204,7 @@ describe('investments UI flow', () => {
     await waitFor(() => {
       expect(store.investments).toHaveLength(1)
     })
-    const inv = store.investments[0]
+    const inv = store.investments[0] as FixedDepositInvestment
     expect(inv.type).toBe('fixed_deposit')
     if (inv.type !== 'fixed_deposit') throw new Error('expected an FD')
     expect(inv.name).toBe('Emergency Fund FD')

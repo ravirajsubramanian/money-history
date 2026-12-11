@@ -2,8 +2,18 @@
 import type { Action, Account, ActionType, BondKind, CouponFrequency, DebtCategory, PendingRepeat, CashFlowTemplate } from '../types'
 
 // Human-readable name for an account kind.
-export const accountTypeLabel = (accountType: string): string =>
-  accountType === 'credit_card' ? 'Credit card' : 'Savings'
+export const accountTypeLabel = (accountType: string): string => {
+  if (accountType === 'credit_card') return 'Credit card'
+  if (accountType === 'broker') return 'Stock broker'
+  return 'Savings'
+}
+
+// Human-readable names for the unit-based investment kinds (stocks and
+// mutual funds). Shared by the investment form and the investments page.
+export const SECURITY_KIND_LABEL: Record<'stock' | 'mutual_fund', string> = {
+  stock: 'Stocks',
+  mutual_fund: 'Mutual funds',
+}
 
 // Human-readable name for a debt category. Credit cards are accounts shown
 // in the Debts section, so there is no credit-card debt category.
