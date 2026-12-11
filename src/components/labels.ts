@@ -1,9 +1,16 @@
 // Human-readable labels for actions, pending repeats and templates.
-import type { Action, Account, ActionType, PendingRepeat, CashFlowTemplate } from '../types'
+import type { Action, Account, ActionType, DebtCategory, PendingRepeat, CashFlowTemplate } from '../types'
 
 // Human-readable name for an account kind.
 export const accountTypeLabel = (accountType: string): string =>
   accountType === 'credit_card' ? 'Credit card' : 'Savings'
+
+// Human-readable name for a debt category.
+export const debtCategoryLabel = (category: DebtCategory): string => {
+  if (category === 'credit_card') return 'Credit card'
+  if (category === 'mortgage') return 'Mortgage loan'
+  return 'Loan'
+}
 
 export const actionLabel = (action: Action, accounts: Account[]): string => {
   if (action.type === 'salary') {

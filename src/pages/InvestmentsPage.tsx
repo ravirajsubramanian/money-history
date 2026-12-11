@@ -4,8 +4,12 @@
 import { useState } from 'react'
 import { Modal } from '../components/Modal'
 import { InvestmentForm } from '../components/InvestmentForm'
+import { DebtForm } from '../components/DebtForm'
+import { DebtPayModal } from '../components/DebtPayModal'
+import { debtBalance, accountBalance } from '../storeLogic'
 import { formatCurrency, formatDate } from '../format'
-import type { Investment } from '../types'
+import { debtCategoryLabel } from '../components/labels'
+import type { Account, Debt, Investment } from '../types'
 
 interface Props {
   store: import('../useStore').StoreApi
@@ -23,8 +27,15 @@ const MATURITY_HANDLING_LABEL: Record<string, string> = {
 }
 
 export const InvestmentsPage = ({ store }: Props) => {
-  const { accounts, investments } = store
+  const { accounts, actions, investments, debts } = store
   const [deleting, setDeleting] = useState<Investment | null>(null)
+  const [deletingDebt, setDeletingDebt] = useState<Debt | null>(null)
+  const [payingDebt, setPayingDebt] = useState<Debt | null>(null)
+  const [deletingCard, setDeletingCard] = useState<Account | null>(null)
+
+  // Credit cards are accounts (they carry bills and get paid off with
+  // transfers) but they are debts, so they are listed in the Debts section.
+  const creditCards = accounts.filter((a) => a.accountType === 'credit_card')
 
   const accountName = (id: string | null): string =>
     (id && accounts.find((a) => a.id === id)?.name) || '—'
@@ -86,12 +97,173 @@ export const InvestmentsPage = ({ store }: Props) => {
       </section>
 
       <section className="widget">
-        <h2 className="widget-title">Debts</h2>
-        <p className="empty">
-          No debts tracked yet. Credit-card debt lives on the card itself under
-          Accounts.
-        </p>
+        <div className="widget-row">
+          <h2 className="widget-title">Debts</h2>
+          <DebtForm store={store} />
+        </div>
+        {debts.length === 0 && creditCards.length === 0 ? (
+          <p className="empty">
+            No debts tracked yet. Add a mortgage or other loan here; credit
+            cards you add under Accounts also show up in this section.
+          </p>
+        ) : (
+          <ul className="account-list">
+            {debts.map((d) => {
+              const balance = debtBalance(d)
+              return (
+                <li key={d.id} className="account-item">
+                  <div>
+                    <div className="account-item-name">{d.name}</div>
+                    <div className="muted small">
+                      {debtCategoryLabel(d.category)} · {d.currency} ·{' '}
+                      {d.emiAmount !== null
+                        ? `EMI ${formatCurrency(d.emiAmount, d.currency)}`
+                        : 'No EMI'}{' '}
+                      · started {formatDate(d.startDate)}
+                    </div>
+                    <div className="muted small">
+                      {d.payments.length === 0
+                        ? 'No payments yet'
+                        : `${d.payments.length} payment${
+                            d.payments.length === 1 ? '' : 's'
+                          } · last ${formatDate(
+                            d.payments[d.payments.length - 1].date,
+                          )}`}
+                      {d.notes ? ` · ${d.notes}` : ''}
+                    </div>
+                  </div>
+                  <div className="account-item-right">
+                    <div
+                      className={`account-item-balance ${balance === 0 ? '' : 'negative'}`}
+                    >
+                      {balance === 0
+                        ? 'Cleared'
+                        : formatCurrency(balance, d.currency)}
+                    </div>
+                    <div className="account-item-actions">
+                      {balance > 0 && (
+                        <button
+                          className="text-link"
+                          onClick={() => setPayingDebt(d)}
+                          aria-label={`Pay ${d.name}`}
+                        >
+                          Pay
+                        </button>
+                      )}
+                      <button
+                        className="text-link danger"
+                        onClick={() => setDeletingDebt(d)}
+                        aria-label={`Delete ${d.name}`}
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+                </li>
+              )
+            })}
+            {creditCards.map((a) => (
+              <li key={a.id} className="account-item">
+                <div>
+                  <div className="account-item-name">{a.name}</div>
+                  <div className="muted small">
+                    Credit card · {a.bank || 'No bank'} · {a.currency}
+                  </div>
+                </div>
+                <div className="account-item-right">
+                  <div
+                    className={`account-item-balance ${
+                      accountBalance(a, actions) < 0 ? 'negative' : ''
+                    }`}
+                  >
+                    {formatCurrency(accountBalance(a, actions), a.currency)}
+                  </div>
+                  <div className="account-item-actions">
+                    <button
+                      className="text-link danger"
+                      onClick={() => setDeletingCard(a)}
+                      aria-label={`Delete ${a.name}`}
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
+
+      {payingDebt && (
+        <DebtPayModal
+          debt={payingDebt}
+          onClose={() => setPayingDebt(null)}
+          onConfirm={(amount, date, notes) => {
+            store.addDebtPayment(payingDebt.id, { amount, date, notes })
+            setPayingDebt(null)
+          }}
+        />
+      )}
+
+      {deletingDebt && (
+        <Modal
+          open
+          title={`Delete ${deletingDebt.name}?`}
+          onClose={() => setDeletingDebt(null)}
+        >
+          <p>
+            The debt and its payment history will be removed. You can undo this
+            for a few seconds afterwards.
+          </p>
+          <div className="modal-actions">
+            <button
+              className="btn ghost"
+              onClick={() => setDeletingDebt(null)}
+            >
+              Cancel
+            </button>
+            <button
+              className="btn primary"
+              onClick={() => {
+                store.removeDebt(deletingDebt.id)
+                setDeletingDebt(null)
+              }}
+            >
+              Delete debt
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {deletingCard && (
+        <Modal
+          open
+          title={`Delete ${deletingCard.name}?`}
+          onClose={() => setDeletingCard(null)}
+        >
+          <p>
+            Credit cards with linked actions or templates cannot be deleted.
+            You can undo this for a few seconds afterwards.
+          </p>
+          <div className="modal-actions">
+            <button
+              className="btn ghost"
+              onClick={() => setDeletingCard(null)}
+            >
+              Cancel
+            </button>
+            <button
+              className="btn primary"
+              onClick={() => {
+                store.removeAccount(deletingCard.id)
+                setDeletingCard(null)
+              }}
+            >
+              Delete card
+            </button>
+          </div>
+        </Modal>
+      )}
 
       {deleting && (
         <Modal

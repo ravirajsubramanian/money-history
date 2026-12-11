@@ -214,10 +214,13 @@ describe('credit card UI flow', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: 'Add account' }))
 
+    // The card is still a credit_card account — only its listing moved to
+    // the Debts section (covered in debts.integration.test.tsx).
     expect(store.accounts[0].accountType).toBe('credit_card')
     await waitFor(() => {
-      expect(screen.getByText('Amazon Pay ICICI')).toBeInTheDocument()
-      expect(screen.getByText(/Credit card/)).toBeInTheDocument()
+      expect(
+        screen.queryByText('Amazon Pay ICICI'),
+      ).not.toBeInTheDocument()
     })
   })
 

@@ -1,5 +1,5 @@
 import { useMemo, useState, useEffect } from 'react'
-import { Account, Action, Investment } from '../types'
+import { Account, Action, Investment, Debt } from '../types'
 import { netWorth, netWorthAsOf } from '../storeLogic'
 import { formatCurrency } from '../format'
 
@@ -7,6 +7,7 @@ interface Props {
   accounts: Account[]
   actions: Action[]
   investments?: Investment[]
+  debts?: Debt[]
 }
 
 const isoOf = (d: Date): string =>
@@ -18,7 +19,7 @@ const currentMonthKey = (): string => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
 }
 
-export const NetWorth = ({ accounts, actions, investments = [] }: Props) => {
+export const NetWorth = ({ accounts, actions, investments = [], debts = [] }: Props) => {
   // Track the calendar month so the month-end snapshot and MoM delta recompute
   // at a month boundary even if accounts/actions don't change and the page
   // stays mounted.
@@ -29,8 +30,8 @@ export const NetWorth = ({ accounts, actions, investments = [] }: Props) => {
   }, [])
 
   const nw = useMemo(
-    () => netWorth(accounts, actions, investments),
-    [accounts, actions, investments],
+    () => netWorth(accounts, actions, investments, debts),
+    [accounts, actions, investments, debts],
   )
 
   // Net worth as it stood at the end of last month, for the MoM delta.
@@ -40,10 +41,10 @@ export const NetWorth = ({ accounts, actions, investments = [] }: Props) => {
     const cutoff = isoOf(endOfLastMonth)
     return {
       prevEnd: cutoff,
-      delta: nw - netWorthAsOf(accounts, actions, cutoff, investments),
+      delta: nw - netWorthAsOf(accounts, actions, cutoff, investments, debts),
     }
     // monthKey forces a fresh snapshot when the calendar month rolls over.
-  }, [accounts, actions, investments, nw, monthKey])
+  }, [accounts, actions, investments, debts, nw, monthKey])
 
   return (
     <section className="widget networth" aria-label="Net worth">
@@ -59,7 +60,8 @@ export const NetWorth = ({ accounts, actions, investments = [] }: Props) => {
       )}
       <div className="networth-meta">
         {accounts.length} account{accounts.length === 1 ? '' : 's'} ·{' '}
-        {investments.length} investment{investments.length === 1 ? '' : 's'}
+        {investments.length} investment{investments.length === 1 ? '' : 's'} ·{' '}
+        {debts.length} debt{debts.length === 1 ? '' : 's'}
       </div>
     </section>
   )

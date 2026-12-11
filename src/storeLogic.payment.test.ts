@@ -65,6 +65,7 @@ const storeWith = (accounts: Account[]): Store => ({
   actions: [],
   templates: [],
   investments: [],
+  debts: [],
 })
 
 describe('payment action balance effect', () => {

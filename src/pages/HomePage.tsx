@@ -38,7 +38,10 @@ const GroupedTotal = ({
 )
 
 export const HomePage = ({ store }: Props) => {
-  const { accounts, actions } = store
+  const { accounts: allAccounts, actions } = store
+  // Credit cards are debts, shown under Investments & Debts; the dashboard
+  // account list shows bank accounts only.
+  const accounts = allAccounts.filter((a) => a.accountType !== 'credit_card')
   const bal = useMemo(() => {
     const b: Record<string, number> = {}
     for (const a of accounts) b[a.id] = accountBalance(a, actions)
@@ -69,7 +72,7 @@ export const HomePage = ({ store }: Props) => {
     // Pending repeats for the current calendar month, derived independently of
     // the shared viewedYearMonth that Cash Flow tracks.
     const pending = generatePendingRepeats(
-      { accounts, actions, templates: store.templates, investments: store.investments },
+      { accounts: allAccounts, actions, templates: store.templates, investments: store.investments, debts: store.debts },
       ym,
     ).length
     return {
@@ -79,7 +82,7 @@ export const HomePage = ({ store }: Props) => {
       paid: subtotalByCurrency((a) => a.type === 'payment'),
       pending,
     }
-  }, [actions, accounts, store.templates, store.investments, ym])
+  }, [actions, allAccounts, store.templates, store.investments, store.debts, ym])
 
   const totalBalance = useMemo(
     () => accounts.reduce((sum, a) => sum + bal[a.id], 0),
@@ -93,9 +96,10 @@ export const HomePage = ({ store }: Props) => {
       </div>
 
       <NetWorth
-        accounts={accounts}
+        accounts={allAccounts}
         actions={actions}
         investments={store.investments}
+        debts={store.debts}
       />
 
       {accounts.length > 0 && (

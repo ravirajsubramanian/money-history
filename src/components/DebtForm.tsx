@@ -1,0 +1,156 @@
+// Add a new debt (liability). Categories: credit cards, mortgage loans and
+// other (non-mortgage) loans, with or without EMIs.
+import { useState } from 'react'
+import { Modal } from './Modal'
+import type { StoreApi } from '../useStore'
+import { CURRENCY } from '../config'
+import { todayISO } from '../format'
+import type { DebtCategory } from '../types'
+
+interface Props {
+  store: StoreApi
+}
+
+const CATEGORY_LABEL: Record<DebtCategory, string> = {
+  credit_card: 'Credit card',
+  mortgage: 'Mortgage loan',
+  loan: 'Other loan',
+}
+
+export const DebtForm = ({ store }: Props) => {
+  const [open, setOpen] = useState(false)
+  const [name, setName] = useState('')
+  const [category, setCategory] = useState<DebtCategory>('loan')
+  const [amount, setAmount] = useState('')
+  const [startDate, setStartDate] = useState(todayISO())
+  const [emiAmount, setEmiAmount] = useState('')
+  const [notes, setNotes] = useState('')
+  const [error, setError] = useState<string | null>(null)
+
+  const resetForm = () => {
+    setName('')
+    setCategory('loan')
+    setAmount('')
+    setStartDate(todayISO())
+    setEmiAmount('')
+    setNotes('')
+    setError(null)
+  }
+
+  const openAdd = () => {
+    resetForm()
+    setOpen(true)
+  }
+
+  const amt = parseFloat(amount)
+  const canSave =
+    name.trim().length > 0 && Number.isFinite(amt) && amt > 0 && startDate !== ''
+
+  const save = () => {
+    try {
+      store.addDebt({
+        name: name.trim(),
+        category,
+        currency: CURRENCY,
+        originalAmount: amt,
+        startDate,
+        emiAmount: emiAmount.trim() === '' ? null : parseFloat(emiAmount),
+        notes: notes.trim(),
+      })
+      setOpen(false)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not add debt.')
+    }
+  }
+
+  return (
+    <>
+      <button className="btn primary" onClick={openAdd}>
+        + Add Debt
+      </button>
+      <Modal open={open} title="Add Debt" onClose={() => setOpen(false)}>
+        <div className="field">
+          <label htmlFor="debt-name">Name *</label>
+          <input
+            id="debt-name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="e.g. Home mortgage"
+          />
+        </div>
+
+        <div className="field">
+          <label htmlFor="debt-category">Category</label>
+          <select
+            id="debt-category"
+            value={category}
+            onChange={(e) => setCategory(e.target.value as DebtCategory)}
+          >
+            {(Object.keys(CATEGORY_LABEL) as DebtCategory[]).map((cat) => (
+              <option key={cat} value={cat}>
+                {CATEGORY_LABEL[cat]}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="field">
+          <label htmlFor="debt-amount">Original amount *</label>
+          <input
+            id="debt-amount"
+            type="number"
+            min="0"
+            step="0.01"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            placeholder="What was owed at the start"
+          />
+        </div>
+
+        <div className="field">
+          <label htmlFor="debt-start">Start date</label>
+          <input
+            id="debt-start"
+            type="date"
+            value={startDate}
+            onChange={(e) => setStartDate(e.target.value)}
+          />
+        </div>
+
+        <div className="field">
+          <label htmlFor="debt-emi">EMI amount (optional)</label>
+          <input
+            id="debt-emi"
+            type="number"
+            min="0"
+            step="0.01"
+            value={emiAmount}
+            onChange={(e) => setEmiAmount(e.target.value)}
+            placeholder="Leave empty if there is no EMI"
+          />
+        </div>
+
+        <div className="field">
+          <label htmlFor="debt-notes">Notes (optional)</label>
+          <textarea
+            id="debt-notes"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="e.g. account numbers, mortgage details, location…"
+          />
+        </div>
+
+        {error && <div className="error-banner">{error}</div>}
+
+        <div className="modal-actions">
+          <button className="btn ghost" onClick={() => setOpen(false)}>
+            Cancel
+          </button>
+          <button className="btn primary" onClick={save} disabled={!canSave}>
+            Add debt
+          </button>
+        </div>
+      </Modal>
+    </>
+  )
+}

@@ -13,8 +13,12 @@ interface Props {
 }
 
 export const AccountsPage = ({ store }: Props) => {
-  const { accounts, actions, templates } = store
+  const { accounts: allAccounts, actions, templates } = store
   const [confirmDelete, setConfirmDelete] = useState<Account | null>(null)
+
+  // Credit cards live in the Debts section under Investments & Debts; this
+  // page lists bank accounts only.
+  const accounts = allAccounts.filter((a) => a.accountType !== 'credit_card')
 
   const bal = useMemo(() => {
     const b: Record<string, number> = {}
@@ -37,7 +41,9 @@ export const AccountsPage = ({ store }: Props) => {
 
       {accounts.length === 0 ? (
         <p className="empty">
-          No accounts yet. Add a savings bank account to get started.
+          No bank accounts yet. Add a savings bank account to get started.
+          Credit cards are listed under Debts on the Investments &amp; Debts
+          page.
         </p>
       ) : (
         <ul className="account-list">
