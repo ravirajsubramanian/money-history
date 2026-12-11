@@ -18,6 +18,21 @@ Money moves through a set of accounts. The flow is:
 - Transfer to **PPF account** for investment from **Bank Account 1**
 - Pay rent from **Bank Account 2**
 - Pay house maintenance fee from **Bank Account 2**
+- Repay debts (mortgage loans, other loans) from **Bank Account 2**
+
+## Debts
+
+- Debts (mortgage loans and other loans, with or without EMIs) are tracked in
+  their own section; their outstanding balance reduces net worth.
+- Credit cards are **accounts**, not debts: they are listed in the Debts
+  section but keep their account properties (bills, payoffs via transfers).
+  The same card is never modelled as both.
+- Repaying a debt is **two manual steps** for one real-world event: record
+  the payment under Debts (part or full), and record the funding transfer
+  from **Bank Account 2** under Cash Flow. There is no automatic cross-check
+  yet, so both steps must be done.
+- Notes on a debt carry details like account numbers, mortgage details and
+  location.
 
 ## Actions
 

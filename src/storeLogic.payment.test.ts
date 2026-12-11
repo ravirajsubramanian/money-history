@@ -65,6 +65,7 @@ const storeWith = (accounts: Account[]): Store => ({
   actions: [],
   templates: [],
   investments: [],
+  debts: [],
 })
 
 describe('payment action balance effect', () => {
@@ -87,8 +88,8 @@ describe('payment action balance effect', () => {
     store.actions = [action]
 
     expect(accountBalance(account, store.actions)).toBe(35_000)
-    expect(netWorth(store.accounts, store.actions)).toBe(35_000)
-    expect(netWorthAsOf(store.accounts, store.actions, '2024-01-31')).toBe(35_000)
+    expect(netWorth(store)).toBe(35_000)
+    expect(netWorthAsOf(store, '2024-01-31')).toBe(35_000)
     expect(accountBalanceAsOf(account, store.actions, '2024-01-31')).toBe(35_000)
   })
 
@@ -111,7 +112,7 @@ describe('payment action balance effect', () => {
     store.actions = [action]
 
     expect(accountBalance(creditCard, store.actions)).toBe(-2_000)
-    expect(netWorth(store.accounts, store.actions)).toBe(-2_000)
+    expect(netWorth(store)).toBe(-2_000)
   })
 
   it('ignores a payment dated after the cutoff for historical snapshots', () => {
@@ -133,7 +134,7 @@ describe('payment action balance effect', () => {
     store.actions = [action]
 
     expect(accountBalanceAsOf(account, store.actions, '2024-01-31')).toBe(50_000)
-    expect(netWorthAsOf(store.accounts, store.actions, '2024-01-31')).toBe(50_000)
+    expect(netWorthAsOf(store, '2024-01-31')).toBe(50_000)
     expect(accountBalance(account, store.actions)).toBe(35_000)
   })
 })
@@ -306,7 +307,7 @@ describe('recurring payment templates', () => {
 
     const next = { ...store, actions: [action], templates }
     expect(accountBalance(store.accounts[0], next.actions)).toBe(35_000)
-    expect(netWorth(next.accounts, next.actions)).toBe(35_000)
+    expect(netWorth(next)).toBe(35_000)
 
     // The month is now paid, so no repeat is regenerated for it.
     expect(generatePendingRepeats(next, '2024-03')).toHaveLength(0)
@@ -360,6 +361,6 @@ describe('payments alongside other money movements', () => {
     // counts as an asset so net worth only drops by the payment.
     const account = store.accounts[0]
     expect(accountBalance(account, store.actions, store.investments)).toBe(70_000)
-    expect(netWorth(store.accounts, store.actions, store.investments)).toBe(90_000)
+    expect(netWorth(store)).toBe(90_000)
   })
 })

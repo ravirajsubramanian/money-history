@@ -67,6 +67,7 @@ const storeWith = (accounts: Account[]): Store => ({
   actions: [],
   templates: [],
   investments: [],
+  debts: [],
 })
 
 describe('addInvestment', () => {
@@ -166,7 +167,7 @@ describe('investment balances and net worth', () => {
 
   it('funding an FD leaves net worth unchanged', () => {
     // Bank drops by the principal, the investment adds it back.
-    expect(netWorth(accounts, [], investments)).toBe(30_000)
+    expect(netWorth({ accounts, actions: [], investments, debts: [] })).toBe(30_000)
   })
 
   it('an FD funded after the cutoff is ignored by the snapshot', () => {
@@ -176,14 +177,14 @@ describe('investment balances and net worth', () => {
     expect(accountBalanceAsOf(accounts[0], [], '2024-01-15', investments)).toBe(
       20_000,
     )
-    expect(netWorthAsOf(accounts, [], '2024-01-14', investments)).toBe(30_000)
-    expect(netWorthAsOf(accounts, [], '2024-01-15', investments)).toBe(30_000)
+    expect(netWorthAsOf({ accounts, actions: [], investments, debts: [] }, '2024-01-14')).toBe(30_000)
+    expect(netWorthAsOf({ accounts, actions: [], investments, debts: [] }, '2024-01-15')).toBe(30_000)
   })
 
   it('multiple FDs from the same account stack up', () => {
     const second = { ...inv, id: 'fd-2' }
     expect(accountBalance(accounts[0], [], [inv, second])).toBe(10_000)
-    expect(netWorth(accounts, [], [inv, second])).toBe(30_000)
+    expect(netWorth({ accounts, actions: [], investments: [inv, second], debts: [] })).toBe(30_000)
   })
 
   it('FDs funded from other accounts do not affect this one', () => {

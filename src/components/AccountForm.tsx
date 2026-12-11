@@ -82,6 +82,12 @@ export const AccountForm = ({ store }: Props) => {
               Stock broker
             </button>
           </div>
+          {accountType === 'credit_card' && (
+            <p className="muted small">
+              Credit cards are listed under Debts on the Investments &amp;
+              Debts page.
+            </p>
+          )}
         </div>
         <div className="field">
           <label htmlFor="acct-name">Account name *</label>

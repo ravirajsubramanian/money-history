@@ -71,7 +71,7 @@ const redeemPayload = (
 const storeWith = (
   accounts: Account[],
   investments: Store['investments'] = [],
-): Store => ({ accounts, actions: [], templates: [], investments })
+): Store => ({ accounts, actions: [], templates: [], investments, debts: [] })
 
 // A stock holding with one buy already applied.
 const stockWith = (buy: Partial<AddSecurityTransactionPayload> = {}) => {
@@ -150,7 +150,7 @@ describe('recordSecurityTransaction', () => {
     expect(accountBalance(base.accounts[0], [], withTx.investments)).toBe(
       10_000,
     )
-    expect(netWorth(base.accounts, [], withTx.investments)).toBe(11_000)
+    expect(netWorth({ ...base, investments: withTx.investments })).toBe(11_000)
   })
 
   it('redeems units into a bank account', () => {
@@ -176,7 +176,7 @@ describe('recordSecurityTransaction', () => {
     // Latest price wins: 5 units at the 120 NAV. The redeemed units sold
     // above the buy price, so net worth grew by the 20/unit difference.
     expect(investmentValue(withRedeem.investments[0])).toBe(600)
-    expect(netWorth(store.accounts, [], withRedeem.investments)).toBe(10_200)
+    expect(netWorth({ ...store, investments: withRedeem.investments })).toBe(10_200)
   })
 
   it('rejects a buy from a credit card', () => {
@@ -371,7 +371,7 @@ describe('securities in balances and net worth', () => {
     expect(currentUnitPrice(later)).toBe(150)
     expect(investmentValue(later)).toBe(1800)
     expect(
-      netWorth(store.accounts, [], [later]),
+      netWorth({ ...store, investments: [later] }),
     ).toBe(10_000 - 1000 + 1800)
   })
 
@@ -399,12 +399,18 @@ describe('securities in balances and net worth', () => {
     expect(accountBalanceAsOf(store.accounts[0], [], '2024-06-01', investments)).toBe(
       10_000,
     )
-    expect(netWorthAsOf(store.accounts, [], '2024-05-01', investments)).toBe(
-      10_000,
-    )
-    expect(netWorthAsOf(store.accounts, [], '2024-06-01', investments)).toBe(
-      10_000,
-    )
+    expect(
+      netWorthAsOf(
+        { accounts: store.accounts, actions: [], investments, debts: [] },
+        '2024-05-01',
+      ),
+    ).toBe(10_000)
+    expect(
+      netWorthAsOf(
+        { accounts: store.accounts, actions: [], investments, debts: [] },
+        '2024-06-01',
+      ),
+    ).toBe(10_000)
   })
 })
 

@@ -38,8 +38,15 @@ import {
   recordSecurityTransaction,
   removeSecurityTransaction,
   restoreSecurityTransaction,
+  addDebt,
+  validateAddDebt,
+  removeDebt,
+  restoreDebt,
+  addDebtPayment,
 } from './storeLogic'
 import type {
+  AddDebtPayload,
+  AddDebtPaymentPayload,
   AddInvestmentPayload,
   AddSecurityPayload,
   AddSecurityTransactionPayload,
@@ -64,6 +71,7 @@ const loadStore = (): Store => {
       actions: Array.isArray(parsed.actions) ? parsed.actions : [],
       templates: Array.isArray(parsed.templates) ? parsed.templates : [],
       investments: Array.isArray(parsed.investments) ? parsed.investments : [],
+      debts: Array.isArray(parsed.debts) ? parsed.debts : [],
     }
   } catch {
     return createEmptyStore()
@@ -245,6 +253,8 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
           deleted.item,
         ),
       }
+    } else if (deleted.kind === 'debt') {
+      store = { ...s, debts: restoreDebt(s, deleted.item, deleted.index) }
     } else {
       store = { ...s, templates: restorePendingRepeat(s, deleted.item) }
     }
@@ -445,6 +455,24 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
     [flush],
   )
 
+  const addDebtAction = useCallback(
+    (payload: AddDebtPayload) => {
+      validateAddDebt(stateRef.current.store, payload)
+      const debt = addDebt(stateRef.current.store, payload)
+      stateRef.current = {
+        store: {
+          ...stateRef.current.store,
+          debts: [...stateRef.current.store.debts, debt],
+        },
+        error: null,
+        viewedYearMonth: stateRef.current.viewedYearMonth,
+      }
+      flush()
+      return debt
+    },
+    [flush],
+  )
+
   const recordSecurityTransactionAction = useCallback(
     (investmentId: string, payload: AddSecurityTransactionPayload) => {
       try {
@@ -479,6 +507,25 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
     [flush],
   )
 
+  const removeDebtAction = useCallback(
+    (id: string) => {
+      const debts = stateRef.current.store.debts
+      const item = debts.find((d) => d.id === id)
+      const index = item ? debts.indexOf(item) : -1
+      deletedRef.current = item ? { kind: 'debt', item, index } : null
+      stateRef.current = {
+        store: {
+          ...stateRef.current.store,
+          debts: removeDebt(stateRef.current.store, id),
+        },
+        error: null,
+        viewedYearMonth: stateRef.current.viewedYearMonth,
+      }
+      flush()
+    },
+    [flush],
+  )
+
   const removeSecurityTransactionAction = useCallback(
     (investmentId: string, transactionId: string) => {
       const inv = stateRef.current.store.investments.find(
@@ -508,11 +555,32 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
     [flush],
   )
 
+  const addDebtPaymentAction = useCallback(
+    (debtId: string, payload: AddDebtPaymentPayload) => {
+      const payment = addDebtPayment(stateRef.current.store, debtId, payload)
+      const debts = stateRef.current.store.debts.map((d) =>
+        d.id === debtId ? { ...d, payments: [...d.payments, payment] } : d,
+      )
+      stateRef.current = {
+        store: {
+          ...stateRef.current.store,
+          debts,
+        },
+        error: null,
+        viewedYearMonth: stateRef.current.viewedYearMonth,
+      }
+      flush()
+      return payment
+    },
+    [flush],
+  )
+
   const store = stateRef.current.store
   const accounts = store.accounts
   const actions = store.actions
   const templates = store.templates
   const investments = store.investments
+  const debts = store.debts
 
   const { year: parsedYear, month: parsedMonth } = parseYearMonth(
     stateRef.current.viewedYearMonth || '0000-00',
@@ -526,7 +594,7 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       : { year: parsedYear, month: parsedMonth }
   const viewedYearMonth = `${year}-${String(month).padStart(2, '0')}`
   const pendingRepeats = generatePendingRepeats(store, viewedYearMonth)
-  const nw = netWorth(accounts, actions, investments)
+  const nw = netWorth(store)
 
   const objRef = useRef<StoreApi>(null!)
   if (!objRef.current) {
@@ -535,6 +603,7 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       actions,
       templates,
       investments,
+      debts,
       pendingRepeats,
       viewedYearMonth,
       netWorth: nw,
@@ -562,6 +631,9 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       addSecurity: addSecurityAction,
       recordSecurityTransaction: recordSecurityTransactionAction,
       removeSecurityTransaction: removeSecurityTransactionAction,
+      addDebt: addDebtAction,
+      removeDebt: removeDebtAction,
+      addDebtPayment: addDebtPaymentAction,
     }
   } else {
     const o = objRef.current
@@ -569,6 +641,7 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
     o.actions = actions
     o.templates = templates
     o.investments = investments
+    o.debts = debts
     o.pendingRepeats = pendingRepeats
     o.viewedYearMonth = viewedYearMonth
     o.netWorth = nw
