@@ -18,9 +18,9 @@ export type ActionType = 'salary' | 'transfer' | 'creditBill' | 'payment'
 
 // ---- Investments (separate entities from accounts) ----
 
-// Investments are assets tracked independently of bank accounts. The first
-// kind is the fixed deposit (emergency fund); more kinds may follow.
-export type InvestmentType = 'fixed_deposit'
+// Investments are assets tracked independently of bank accounts. The kinds
+// are fixed deposits (emergency fund) and bonds; more kinds may follow.
+export type InvestmentType = 'fixed_deposit' | 'bond'
 
 // How the interest on a fixed deposit is paid during the term.
 export type InterestPayout =
@@ -33,11 +33,15 @@ export type MaturityHandling =
   | 'reinvest_principal' // renew the principal; pay the interest out
   | 'credit_to_savings' // pay out the whole maturity amount to a savings account
 
-export interface Investment {
+interface InvestmentBase {
   id: string
   type: InvestmentType
   name: string
   currency: string
+}
+
+export interface FixedDepositInvestment extends InvestmentBase {
+  type: 'fixed_deposit'
   principal: number // amount invested, > 0
   fundingAccountId: string // bank account the investment was funded from
   brokerAccountId: string | null // optional broker account
@@ -47,6 +51,52 @@ export interface Investment {
   interestPayout: InterestPayout
   maturityHandling: MaturityHandling
 }
+
+// How often the coupon on a bond is paid. Informational and hint-only for
+// now: coupons are recorded explicitly, never auto-generated.
+export type CouponFrequency = 'yearly' | 'half_yearly' | 'quarterly'
+
+// What a bond transaction does:
+// - 'buy'      add face-value units (money leaves a bank account, or nothing
+//              moves at all when accountIdTo is '' for an initial entry)
+// - 'redeem'   remove units at maturity or early (money paid to a bank
+//              account at face value)
+// - 'coupon'   periodic interest received (no unit change; money paid to a
+//              bank account). Coupon amounts are user-entered — accrual is
+//              not modelled.
+export type BondKind = 'buy' | 'redeem' | 'coupon'
+
+export interface BondTransaction {
+  id: string
+  date: string // ISO YYYY-MM-DD
+  kind: BondKind
+  units: number // face-value units; > 0 for buy/redeem, 0 for coupon
+  unitPrice: number // buy price per unit; 0 for redeem/coupon in v1
+  // For a buy: the bank account the money came from ('' = no account).
+  // For redeem/coupon: the bank account the money went to.
+  accountIdTo: string
+  // Cash moved by this transaction, positive. Buy: units × unitPrice.
+  // Redeem: units × face value. Coupon: the interest received (entered by
+  // the user, so all cash movements stay explicit and verifiable). Balance
+  // computations read this field instead of re-deriving anything.
+  amount: number
+}
+
+// A bond holding: face-value units with a coupon rate and a maturity date,
+// like an FD with periodic interest. Value is units × face value; coupon
+// accrual is not modelled.
+export interface BondInvestment extends InvestmentBase {
+  type: 'bond'
+  faceValuePerUnit: number // e.g. 1000, > 0
+  couponRatePct: number // annual coupon %, 0 allowed
+  couponFrequency: CouponFrequency // informational + hint only
+  issueDate: string // ISO YYYY-MM-DD
+  maturityDate: string // ISO YYYY-MM-DD
+  issuer: string // e.g. company/govt name; informational
+  transactions: BondTransaction[]
+}
+
+export type Investment = FixedDepositInvestment | BondInvestment
 
 // ---- Debts (liabilities, separate entities from accounts) ----
 
@@ -161,6 +211,7 @@ export type DeletedRef =
   | { kind: 'template'; item: CashFlowTemplate }
   | { kind: 'repeat'; item: PendingRepeat }
   | { kind: 'investment'; item: Investment }
+  | { kind: 'bond_transaction'; investmentId: string; item: BondTransaction }
   | { kind: 'debt'; item: Debt; index: number }
 
 /** Public store API returned by useStore. Returned object identity is stable
@@ -195,6 +246,12 @@ export interface StoreApi {
   reset: () => void
   addInvestment: (payload: AddInvestmentPayload) => Investment
   removeInvestment: (id: string) => void
+  addBond: (payload: AddBondPayload) => BondInvestment
+  recordBondTransaction: (
+    investmentId: string,
+    payload: AddBondTransactionPayload,
+  ) => BondTransaction
+  removeBondTransaction: (investmentId: string, transactionId: string) => void
   addDebt: (payload: AddDebtPayload) => Debt
   removeDebt: (id: string) => void
   addDebtPayment: (
@@ -253,7 +310,7 @@ export interface AddDebtPaymentPayload {
 }
 
 export interface AddInvestmentPayload {
-  type: InvestmentType
+  type: 'fixed_deposit'
   name: string
   currency: string
   principal: number
@@ -264,4 +321,28 @@ export interface AddInvestmentPayload {
   interestRatePct: number | null
   interestPayout: InterestPayout
   maturityHandling: MaturityHandling
+}
+
+export interface AddBondPayload {
+  name: string
+  currency: string
+  issuer: string
+  faceValuePerUnit: number
+  couponRatePct: number
+  couponFrequency: CouponFrequency
+  issueDate: string
+  maturityDate: string
+  // Bank account the initial buy is funded from; '' = no account source.
+  fundingAccountId: string
+  initialUnits: number
+  initialUnitPrice: number
+}
+
+export interface AddBondTransactionPayload {
+  date: string
+  kind: BondKind
+  units: number // buy/redeem: face-value units > 0; coupon: ignored
+  unitPrice: number // buy: price per unit; redeem/coupon: ignored
+  accountIdTo: string // see BondTransaction.accountIdTo
+  amount: number // coupon only: interest received; buy/redeem: ignored
 }

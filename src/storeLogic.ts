@@ -5,14 +5,19 @@ import {
   ActionType,
   AddActionPayload,
   AddAccountPayload,
+  AddBondPayload,
+  AddBondTransactionPayload,
   AddDebtPayload,
   AddDebtPaymentPayload,
   AddInvestmentPayload,
   AddTemplatePayload,
+  BondInvestment,
+  BondTransaction,
   CashFlowTemplate,
   CashFlowTemplateStatus,
   Debt,
   DebtPayment,
+  FixedDepositInvestment,
   Investment,
   PendingRepeat,
   Store,
@@ -78,17 +83,26 @@ export const creditCardAccounts = (accounts: Account[]): Account[] =>
 const isOutflow = (a: Action): boolean =>
   a.type === 'transfer' || a.type === 'payment'
 
-// Sum of fixed deposits (and other funded investments) sourced from an
-// account. The principal left the bank account when the investment was made.
+// Sum of cash an investment took from an account (positive = money left the
+// account). For a fixed deposit this is the principal, taken once when the
+// investment was made. For a bond it is the net of its transactions: a buy
+// takes units × price out, a redeem or coupon pays into the account.
 const fundedFrom = (
   investments: Investment[],
   accountId: string,
   cutoffIso?: string,
 ): number =>
   investments.reduce((sum, inv) => {
-    if (inv.fundingAccountId !== accountId) return sum
-    if (cutoffIso && inv.startDate > cutoffIso) return sum
-    return sum + inv.principal
+    if (inv.type === 'fixed_deposit') {
+      if (inv.fundingAccountId !== accountId) return sum
+      if (cutoffIso && inv.startDate > cutoffIso) return sum
+      return sum + inv.principal
+    }
+    return inv.transactions.reduce((sub, t) => {
+      if (t.accountIdTo !== accountId) return sub
+      if (cutoffIso && t.date > cutoffIso) return sub
+      return sub + (t.kind === 'buy' ? t.amount : -t.amount)
+    }, 0)
   }, 0)
 
 // Compute the current balance of an account from its opening balance, actions
@@ -138,10 +152,48 @@ export const balances = (
     {} as Record<string, number>,
   )
 
+// ---- Bonds ----
+
+// Face-value units currently held: Σ buy units − Σ redeem units. Coupon
+// transactions never change units — they are pure income moved between the
+// bond and a bank account.
+export const bondUnits = (inv: BondInvestment): number =>
+  inv.transactions.reduce((sum, t) => {
+    if (t.kind === 'buy') return sum + t.units
+    if (t.kind === 'redeem') return sum - t.units
+    return sum
+  }, 0)
+
+// Face-value units held on or before the cutoff (inclusive).
+const bondUnitsAsOf = (inv: BondInvestment, cutoffIso: string): number =>
+  inv.transactions.reduce((sum, t) => {
+    if (t.date > cutoffIso) return sum
+    if (t.kind === 'buy') return sum + t.units
+    if (t.kind === 'redeem') return sum - t.units
+    return sum
+  }, 0)
+
+// The date a bond started counting towards net worth.
+export const investmentStartDate = (inv: Investment): string =>
+  inv.type === 'fixed_deposit' ? inv.startDate : inv.issueDate
+
 // Current value of an investment. For a fixed deposit this is simply the
-// principal; interest accrual is not modelled yet.
+// principal; interest accrual is not modelled yet. A bond is held at face
+// value (units × face value per unit); coupons are income, not value.
 export const investmentValue = (investment: Investment): number =>
-  investment.principal
+  investment.type === 'fixed_deposit'
+    ? investment.principal
+    : bondUnits(investment) * investment.faceValuePerUnit
+
+// Value of an investment on or before the cutoff, using only transactions
+// dated on or before it.
+export const investmentValueAsOf = (
+  investment: Investment,
+  cutoffIso: string,
+): number =>
+  investment.type === 'fixed_deposit'
+    ? investment.principal
+    : bondUnitsAsOf(investment, cutoffIso) * investment.faceValuePerUnit
 
 export const netWorth = ({ accounts, actions, investments, debts }: WorthSnapshot): number =>
   accounts.reduce((sum, a) => sum + accountBalance(a, actions, investments), 0) +
@@ -149,7 +201,8 @@ export const netWorth = ({ accounts, actions, investments, debts }: WorthSnapsho
   debts.reduce((sum, d) => sum + debtBalance(d), 0)
 
 // Net worth considering only actions dated on or before the cutoff (inclusive).
-// Debts count only if they existed by the cutoff, at their balance then.
+// Investments and debts count only if they existed by the cutoff, at their
+// value/balance then.
 export const netWorthAsOf = (
   { accounts, actions, investments, debts }: WorthSnapshot,
   cutoffIso: string,
@@ -159,8 +212,8 @@ export const netWorthAsOf = (
     0,
   ) +
   investments
-    .filter((inv) => inv.startDate <= cutoffIso)
-    .reduce((sum, inv) => sum + investmentValue(inv), 0) -
+    .filter((inv) => investmentStartDate(inv) <= cutoffIso)
+    .reduce((sum, inv) => sum + investmentValueAsOf(inv, cutoffIso), 0) -
   debts
     .filter((d) => d.startDate <= cutoffIso)
     .reduce((sum, d) => sum + debtBalanceAsOf(d, cutoffIso), 0)
@@ -308,10 +361,11 @@ export const removeAccount = (store: Store, id: string): Account[] =>
 
 // ---- Investments (pure helpers; the UI owns mutation timing) ----
 
+// Creates a fixed deposit. Bonds are created with addBond instead.
 export const addInvestment = (
   _store: Store,
   payload: AddInvestmentPayload,
-): Investment => ({
+): FixedDepositInvestment => ({
   id: newId(),
   type: payload.type,
   name: payload.name.trim(),
@@ -334,6 +388,223 @@ export const restoreInvestment = (
   store: Store,
   investment: Investment,
 ): Investment[] => [...store.investments, investment]
+
+// ---- Bonds ----
+
+// Creates a bond holding and records its initial buy in one call (same UX
+// pattern as funding an FD). The initial buy is dated on the issue date; its
+// amount is units × unit price, drawn from the funding account when one is
+// given.
+export const addBond = (_store: Store, payload: AddBondPayload): BondInvestment => ({
+  id: newId(),
+  type: 'bond',
+  name: payload.name.trim(),
+  currency: payload.currency,
+  faceValuePerUnit: payload.faceValuePerUnit,
+  couponRatePct: payload.couponRatePct,
+  couponFrequency: payload.couponFrequency,
+  issueDate: payload.issueDate,
+  maturityDate: payload.maturityDate,
+  issuer: payload.issuer.trim(),
+  transactions: [
+    {
+      id: newId(),
+      date: payload.issueDate,
+      kind: 'buy',
+      units: payload.initialUnits,
+      unitPrice: payload.initialUnitPrice,
+      accountIdTo: payload.fundingAccountId,
+      amount: payload.initialUnits * payload.initialUnitPrice,
+    },
+  ],
+})
+
+export const validateAddBond = (
+  store: Store,
+  payload: AddBondPayload,
+): void => {
+  if (!payload.name.trim()) {
+    throw new ValidationError('Bond name is required.')
+  }
+  if (
+    !Number.isFinite(payload.faceValuePerUnit) ||
+    payload.faceValuePerUnit <= 0
+  ) {
+    throw new ValidationError(
+      'Face value per unit must be greater than zero.',
+    )
+  }
+  if (
+    !Number.isFinite(payload.couponRatePct) ||
+    payload.couponRatePct < 0
+  ) {
+    throw new ValidationError('Coupon rate must be zero or greater.')
+  }
+  if (!payload.issueDate || !payload.maturityDate) {
+    throw new ValidationError('Issue date and maturity date are required.')
+  }
+  if (payload.maturityDate < payload.issueDate) {
+    throw new ValidationError(
+      'Maturity date must not be before the issue date.',
+    )
+  }
+  if (payload.fundingAccountId) {
+    const from = store.accounts.find(
+      (a) => a.id === payload.fundingAccountId,
+    )
+    if (!from) {
+      throw new ValidationError('Funding account does not exist.')
+    }
+    if (from.accountType !== 'savings') {
+      throw new ValidationError('Bonds must be funded from a bank account.')
+    }
+  }
+  if (!Number.isFinite(payload.initialUnits) || payload.initialUnits <= 0) {
+    throw new ValidationError('Initial units must be greater than zero.')
+  }
+  if (
+    !Number.isFinite(payload.initialUnitPrice) ||
+    payload.initialUnitPrice < 0
+  ) {
+    throw new ValidationError('Buy price must be zero or greater.')
+  }
+}
+
+// Validate a bond transaction against the holding and return the bond.
+// Redeem units are checked against the units held at the current end of the
+// transaction list — same caveat as any insertion-ordered ledger: a
+// back-dated redemption may not match the balance the user saw on that day.
+const bondFor = (store: Store, investmentId: string): BondInvestment => {
+  const inv = store.investments.find((i) => i.id === investmentId)
+  if (!inv || inv.type !== 'bond') {
+    throw new ValidationError('Bond does not exist.')
+  }
+  return inv
+}
+
+export const validateBondTransaction = (
+  store: Store,
+  investmentId: string,
+  payload: AddBondTransactionPayload,
+): BondInvestment => {
+  const inv = bondFor(store, investmentId)
+  if (!payload.date) {
+    throw new ValidationError('Date is required.')
+  }
+  const requireBankAccount = (id: string): void => {
+    const acct = store.accounts.find((a) => a.id === id)
+    if (!acct) {
+      throw new ValidationError('Account does not exist.')
+    }
+    if (acct.accountType !== 'savings') {
+      throw new ValidationError(
+        'Bond transactions must use a bank account.',
+      )
+    }
+  }
+  if (payload.kind === 'buy') {
+    if (!Number.isFinite(payload.units) || payload.units <= 0) {
+      throw new ValidationError('Units must be greater than zero.')
+    }
+    if (
+      !Number.isFinite(payload.unitPrice) ||
+      payload.unitPrice < 0
+    ) {
+      throw new ValidationError('Buy price must be zero or greater.')
+    }
+    if (payload.accountIdTo) requireBankAccount(payload.accountIdTo)
+    return inv
+  }
+  if (payload.kind === 'redeem') {
+    if (!Number.isFinite(payload.units) || payload.units <= 0) {
+      throw new ValidationError('Units must be greater than zero.')
+    }
+    if (payload.units > bondUnits(inv)) {
+      throw new ValidationError(
+        'Cannot redeem more units than are held.',
+      )
+    }
+    if (!payload.accountIdTo) {
+      throw new ValidationError(
+        'Choose the bank account the money is paid to.',
+      )
+    }
+    requireBankAccount(payload.accountIdTo)
+    return inv
+  }
+  // coupon
+  if (!Number.isFinite(payload.amount) || payload.amount <= 0) {
+    throw new ValidationError('Coupon amount must be greater than zero.')
+  }
+  if (!payload.accountIdTo) {
+    throw new ValidationError(
+      'Choose the bank account the coupon is paid to.',
+    )
+  }
+  requireBankAccount(payload.accountIdTo)
+  if (
+    payload.date < inv.issueDate ||
+    payload.date > inv.maturityDate
+  ) {
+    throw new ValidationError(
+      'Coupon date must be between the issue and maturity dates.',
+    )
+  }
+  return inv
+}
+
+// Record a buy, redeem or coupon on a bond. The cash amount is derived for
+// buys (units × unit price) and redeems (units × face value); coupons carry
+// the user-entered amount. Pure; the UI owns mutation timing.
+export const recordBondTransaction = (
+  store: Store,
+  investmentId: string,
+  payload: AddBondTransactionPayload,
+): BondTransaction => {
+  const inv = validateBondTransaction(store, investmentId, payload)
+  const amount =
+    payload.kind === 'buy'
+      ? payload.units * payload.unitPrice
+      : payload.kind === 'redeem'
+        ? payload.units * inv.faceValuePerUnit
+        : payload.amount
+  return {
+    id: newId(),
+    date: payload.date,
+    kind: payload.kind,
+    units: payload.kind === 'coupon' ? 0 : payload.units,
+    unitPrice: payload.kind === 'buy' ? payload.unitPrice : 0,
+    accountIdTo: payload.accountIdTo,
+    amount,
+  }
+}
+
+// Drop one transaction from a bond. Undo re-inserts it with
+// restoreBondTransaction.
+export const removeBondTransaction = (
+  store: Store,
+  investmentId: string,
+  transactionId: string,
+): Investment[] =>
+  store.investments.map((inv) =>
+    inv.id === investmentId && inv.type === 'bond'
+      ? {
+          ...inv,
+          transactions: inv.transactions.filter((t) => t.id !== transactionId),
+        }
+      : inv,
+  )
+
+export const restoreBondTransaction = (
+  store: Store,
+  investmentId: string,
+  transaction: BondTransaction,
+): Investment[] =>
+  store.investments.map((inv) =>
+    inv.id === investmentId && inv.type === 'bond'
+      ? { ...inv, transactions: [...inv.transactions, transaction] }
+      : inv,
+  )
 
 export const validateAddInvestment = (
   store: Store,

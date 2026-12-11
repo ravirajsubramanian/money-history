@@ -1,15 +1,23 @@
-// Investments & Debts: assets (starting with fixed deposits) and, later,
+// Investments & Debts: assets (fixed deposits and bonds) and, later,
 // liabilities. Investments are separate entities from accounts — an FD is
 // funded from a bank account but is not itself an account.
 import { useState } from 'react'
 import { Modal } from '../components/Modal'
 import { InvestmentForm } from '../components/InvestmentForm'
+import { BondForm } from '../components/BondForm'
+import { BondTransactionModal } from '../components/BondTransactionModal'
 import { DebtForm } from '../components/DebtForm'
 import { DebtPayModal } from '../components/DebtPayModal'
-import { debtBalance, accountBalance, creditCardAccounts } from '../storeLogic'
+import {
+  bondUnits,
+  debtBalance,
+  investmentValue,
+  accountBalance,
+  creditCardAccounts,
+} from '../storeLogic'
 import { formatCurrency, formatDate } from '../format'
 import { debtCategoryLabel } from '../components/labels'
-import type { Account, Debt, Investment } from '../types'
+import type { Account, BondInvestment, Debt, Investment } from '../types'
 
 interface Props {
   store: import('../useStore').StoreApi
@@ -26,12 +34,112 @@ const MATURITY_HANDLING_LABEL: Record<string, string> = {
   credit_to_savings: 'Credit to savings',
 }
 
+const COUPON_FREQUENCY_LABEL: Record<string, string> = {
+  yearly: 'yearly',
+  half_yearly: 'half-yearly',
+  quarterly: 'quarterly',
+}
+
+const InvestmentItem = ({
+  inv,
+  accountName,
+  onRecord,
+  onDelete,
+}: {
+  inv: Investment
+  accountName: (id: string | null) => string
+  onRecord: (bond: BondInvestment) => void
+  onDelete: (inv: Investment) => void
+}) => {
+  if (inv.type === 'bond') {
+    const units = bondUnits(inv)
+    return (
+      <li className="account-item">
+        <div>
+          <div className="account-item-name">
+            {inv.name} <span className="badge">Bond</span>
+          </div>
+          <div className="muted small">
+            {inv.issuer ? `${inv.issuer} · ` : ''}
+            {units} unit{units === 1 ? '' : 's'} held ·{' '}
+            {inv.couponRatePct}% p.a. {COUPON_FREQUENCY_LABEL[inv.couponFrequency]} ·{' '}
+            {inv.currency}
+          </div>
+          <div className="muted small">
+            Matures {formatDate(inv.maturityDate)}
+          </div>
+        </div>
+        <div className="account-item-right">
+          <div className="account-item-balance">
+            {formatCurrency(investmentValue(inv), inv.currency)}
+          </div>
+          <div className="account-item-actions">
+            <button
+              className="text-link"
+              onClick={() => onRecord(inv)}
+              aria-label={`Record transaction for ${inv.name}`}
+            >
+              Record
+            </button>
+            <button
+              className="text-link danger"
+              onClick={() => onDelete(inv)}
+              aria-label={`Delete ${inv.name}`}
+            >
+              Delete
+            </button>
+          </div>
+        </div>
+      </li>
+    )
+  }
+  return (
+    <li className="account-item">
+      <div>
+        <div className="account-item-name">{inv.name}</div>
+        <div className="muted small">
+          Fixed deposit · funded from {accountName(inv.fundingAccountId)}
+          {inv.brokerAccountId
+            ? ` · broker ${accountName(inv.brokerAccountId)}`
+            : ''}{' '}
+          · {inv.currency}
+        </div>
+        <div className="muted small">
+          {inv.interestRatePct !== null
+            ? `${inv.interestRatePct}% p.a. · `
+            : ''}
+          {INTEREST_PAYOUT_LABEL[inv.interestPayout]} · matures{' '}
+          {formatDate(inv.maturityDate)} ·{' '}
+          {MATURITY_HANDLING_LABEL[inv.maturityHandling]}
+        </div>
+      </div>
+      <div className="account-item-right">
+        <div className="account-item-balance">
+          {formatCurrency(inv.principal, inv.currency)}
+        </div>
+        <div className="account-item-actions">
+          <button
+            className="text-link danger"
+            onClick={() => onDelete(inv)}
+            aria-label={`Delete ${inv.name}`}
+          >
+            Delete
+          </button>
+        </div>
+      </div>
+    </li>
+  )
+}
+
 export const InvestmentsPage = ({ store }: Props) => {
   const { accounts, actions, templates, investments, debts } = store
   const [deleting, setDeleting] = useState<Investment | null>(null)
   const [deletingDebt, setDeletingDebt] = useState<Debt | null>(null)
   const [payingDebt, setPayingDebt] = useState<Debt | null>(null)
   const [deletingCard, setDeletingCard] = useState<Account | null>(null)
+  const [recordingBond, setRecordingBond] = useState<BondInvestment | null>(
+    null,
+  )
 
   // Credit cards are accounts (they carry bills and get paid off with
   // transfers) but they are debts, so they are listed in the Debts section.
@@ -52,53 +160,29 @@ export const InvestmentsPage = ({ store }: Props) => {
     <div className="page">
       <div className="page-head">
         <h1>Investments &amp; Debts</h1>
-        <InvestmentForm store={store} />
+        <div className="page-head-actions">
+          <InvestmentForm store={store} />
+          <BondForm store={store} />
+        </div>
       </div>
 
       <section className="widget">
         <h2 className="widget-title">Investments</h2>
         {investments.length === 0 ? (
           <p className="empty">
-            No investments yet. Fixed deposits (emergency fund) you create will
-            show up here.
+            No investments yet. Fixed deposits (emergency fund) and bonds you
+            create will show up here.
           </p>
         ) : (
           <ul className="account-list">
             {investments.map((inv) => (
-              <li key={inv.id} className="account-item">
-                <div>
-                  <div className="account-item-name">{inv.name}</div>
-                  <div className="muted small">
-                    Fixed deposit · funded from {accountName(inv.fundingAccountId)}
-                    {inv.brokerAccountId
-                      ? ` · broker ${accountName(inv.brokerAccountId)}`
-                      : ''}{' '}
-                    · {inv.currency}
-                  </div>
-                  <div className="muted small">
-                    {inv.interestRatePct !== null
-                      ? `${inv.interestRatePct}% p.a. · `
-                      : ''}
-                    {INTEREST_PAYOUT_LABEL[inv.interestPayout]} · matures{' '}
-                    {formatDate(inv.maturityDate)} ·{' '}
-                    {MATURITY_HANDLING_LABEL[inv.maturityHandling]}
-                  </div>
-                </div>
-                <div className="account-item-right">
-                  <div className="account-item-balance">
-                    {formatCurrency(inv.principal, inv.currency)}
-                  </div>
-                  <div className="account-item-actions">
-                    <button
-                      className="text-link danger"
-                      onClick={() => setDeleting(inv)}
-                      aria-label={`Delete ${inv.name}`}
-                    >
-                      Delete
-                    </button>
-                  </div>
-                </div>
-              </li>
+              <InvestmentItem
+                key={inv.id}
+                inv={inv}
+                accountName={accountName}
+                onRecord={setRecordingBond}
+                onDelete={setDeleting}
+              />
             ))}
           </ul>
         )}
@@ -282,6 +366,14 @@ export const InvestmentsPage = ({ store }: Props) => {
         </Modal>
       )}
 
+      {recordingBond && (
+        <BondTransactionModal
+          bond={recordingBond}
+          store={store}
+          onClose={() => setRecordingBond(null)}
+        />
+      )}
+
       {deleting && (
         <Modal
           open
@@ -289,8 +381,10 @@ export const InvestmentsPage = ({ store }: Props) => {
           onClose={() => setDeleting(null)}
         >
           <p>
-            The principal will go back to the funding bank account. You can undo
-            this for a few seconds afterwards.
+            {deleting.type === 'bond'
+              ? 'The bond and its transaction history will be removed.'
+              : 'The principal will go back to the funding bank account.'}{' '}
+            You can undo this for a few seconds afterwards.
           </p>
           <div className="modal-actions">
             <button
