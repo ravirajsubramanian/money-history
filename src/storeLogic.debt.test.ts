@@ -104,7 +104,7 @@ describe('validateAddDebt', () => {
   const store = storeWith()
 
   it('accepts a valid debt payload for every category', () => {
-    for (const category of ['credit_card', 'mortgage', 'loan'] as const) {
+    for (const category of ['mortgage', 'loan'] as const) {
       expect(() =>
         validateAddDebt(store, debtPayload({ category })),
       ).not.toThrow()
@@ -220,6 +220,49 @@ describe('validateAddDebtPayment / addDebtPayment', () => {
     ).toThrow(/fully paid/)
   })
 
+  it('rejects a payment dated before the debt started', () => {
+    expect(() =>
+      validateAddDebtPayment(
+        store,
+        debt.id,
+        payPayload({ date: '2023-12-31' }),
+      ),
+    ).toThrow(/before the debt started/)
+  })
+
+  it('classifies against the balance at the payment date, not today', () => {
+    // A July payment is recorded first, then an earlier June one is backdated.
+    const julyFull: Debt = {
+      ...debt,
+      payments: [
+        {
+          id: 'p1',
+          date: '2024-07-01',
+          amount: 100_000,
+          kind: 'full',
+          notes: '',
+        },
+      ],
+    }
+    const storeWithLater: Store = { ...store, debts: [julyFull] }
+    // By the June date the debt is still fully owed, so a June payment up to
+    // 100,000 is valid and a full one is still classified 'full'.
+    const backdated = addDebtPayment(storeWithLater, debt.id, {
+      date: '2024-06-01',
+      amount: 40_000,
+      notes: '',
+    })
+    expect(backdated.kind).toBe('part')
+    // Anything beyond what was owed at that date is rejected.
+    expect(() =>
+      validateAddDebtPayment(storeWithLater, debt.id, {
+        date: '2024-06-01',
+        amount: 100_001,
+        notes: '',
+      }),
+    ).toThrow(/outstanding balance/)
+  })
+
   it('a payment that clears the balance is a full payment', () => {
     const payment = addDebtPayment(store, debt.id, payPayload({ amount: 100_000 }))
     expect(payment.kind).toBe('full')
@@ -235,41 +278,45 @@ describe('validateAddDebtPayment / addDebtPayment', () => {
 describe('debts and net worth', () => {
   const accounts = [bank('bank-1', 30_000)]
   const debt = addDebt(createEmptyStore(), debtPayload())
+  const worth = (debts: Debt[]) => ({ accounts, actions: [], investments: [], debts })
 
   it('an outstanding debt reduces net worth', () => {
-    expect(netWorth(accounts, [], [], [debt])).toBe(30_000 - 100_000)
+    expect(netWorth(worth([debt]))).toBe(30_000 - 100_000)
   })
 
   it('part payments reduce the debt and raise net worth', () => {
     const paid = withPayment(debt, 10_000)
-    expect(netWorth(accounts, [], [], [paid])).toBe(30_000 - 90_000)
+    expect(netWorth(worth([paid]))).toBe(30_000 - 90_000)
   })
 
   it('a cleared debt no longer reduces net worth', () => {
     const cleared = withPayment(debt, 100_000)
-    expect(netWorth(accounts, [], [], [cleared])).toBe(30_000)
+    expect(netWorth(worth([cleared]))).toBe(30_000)
   })
 
   it('a snapshot ignores debts that started after the cutoff', () => {
-    expect(netWorthAsOf(accounts, [], '2023-12-31', [], [debt])).toBe(30_000)
-    expect(netWorthAsOf(accounts, [], '2024-01-01', [], [debt])).toBe(
+    expect(netWorthAsOf(worth([debt]), '2023-12-31')).toBe(30_000)
+    expect(netWorthAsOf(worth([debt]), '2024-01-01')).toBe(
       30_000 - 100_000,
     )
   })
 
   it('a snapshot reconstructs the balance at the cutoff from payments', () => {
     const paid = withPayment(debt, 10_000, '2024-06-01')
-    expect(netWorthAsOf(accounts, [], '2024-05-31', [], [paid])).toBe(
+    expect(netWorthAsOf(worth([paid]), '2024-05-31')).toBe(
       30_000 - 100_000,
     )
-    expect(netWorthAsOf(accounts, [], '2024-06-01', [], [paid])).toBe(
+    expect(netWorthAsOf(worth([paid]), '2024-06-01')).toBe(
       30_000 - 90_000,
     )
   })
 
-  it('existing net worth calls without debts are unaffected', () => {
-    expect(netWorth(accounts, [])).toBe(30_000)
-    expect(netWorthAsOf(accounts, [], '2024-01-01')).toBe(30_000)
+  it('the snapshot input is required, so a debt can never be silently omitted', () => {
+    // netWorth takes one named snapshot object; TypeScript enforces all four
+    // lists, so this call would not compile without `debts`.
+    expect(netWorth({ accounts, actions: [], investments: [], debts: [] })).toBe(
+      30_000,
+    )
   })
 })
 

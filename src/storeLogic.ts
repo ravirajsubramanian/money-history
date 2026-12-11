@@ -16,6 +16,7 @@ import {
   Investment,
   PendingRepeat,
   Store,
+  WorthSnapshot,
 } from './types'
 
 // Re-exported for backwards compatibility; the canonical home is types.ts.
@@ -61,6 +62,16 @@ export const parseYearMonth = (iso: string): { year: number; month: number } => 
 export const yearMonthOf = (iso: string): string => iso.slice(0, 7)
 
 // ---- Balance computations ----
+
+// Bank (savings) accounts — everything that is not a credit card. Credit
+// cards are debts and are listed in the Debts section, so every page that
+// shows "accounts" defers to this helper instead of re-filtering.
+export const bankAccounts = (accounts: Account[]): Account[] =>
+  accounts.filter((a) => a.accountType !== 'credit_card')
+
+// Credit-card accounts, for the Debts section.
+export const creditCardAccounts = (accounts: Account[]): Account[] =>
+  accounts.filter((a) => a.accountType === 'credit_card')
 
 // True when an action takes money OUT of an account: moving it to another
 // account (transfer) or paying an external payee (payment).
@@ -132,12 +143,7 @@ export const balances = (
 export const investmentValue = (investment: Investment): number =>
   investment.principal
 
-export const netWorth = (
-  accounts: Account[],
-  actions: Action[],
-  investments: Investment[] = [],
-  debts: Debt[] = [],
-): number =>
+export const netWorth = ({ accounts, actions, investments, debts }: WorthSnapshot): number =>
   accounts.reduce((sum, a) => sum + accountBalance(a, actions, investments), 0) +
   investments.reduce((sum, inv) => sum + investmentValue(inv), 0) -
   debts.reduce((sum, d) => sum + debtBalance(d), 0)
@@ -145,11 +151,8 @@ export const netWorth = (
 // Net worth considering only actions dated on or before the cutoff (inclusive).
 // Debts count only if they existed by the cutoff, at their balance then.
 export const netWorthAsOf = (
-  accounts: Account[],
-  actions: Action[],
+  { accounts, actions, investments, debts }: WorthSnapshot,
   cutoffIso: string,
-  investments: Investment[] = [],
-  debts: Debt[] = [],
 ): number =>
   accounts.reduce(
     (sum, a) => sum + accountBalanceAsOf(a, actions, cutoffIso, investments),
@@ -478,22 +481,31 @@ export const validateAddDebtPayment = (
   if (!payload.date) {
     throw new ValidationError('Payment date is required.')
   }
-  const balance = debtBalance(debt)
-  if (balance <= 0) {
+  // Payments are dated, and the balance at the payment date (not today) is
+  // what an overpayment / already-cleared check should use: manual entry
+  // often lags, so a payment may be recorded after a later-dated one.
+  if (payload.date < debt.startDate) {
     throw new ValidationError(
-      'This debt is already fully paid off.',
+      'Payment date cannot be before the debt started.',
     )
   }
-  if (payload.amount > balance) {
+  const balanceAt =
+    debt.originalAmount - debtPaidAsOf(debt, payload.date)
+  if (balanceAt <= 0) {
+    throw new ValidationError(
+      'This debt was already fully paid off by that date.',
+    )
+  }
+  if (payload.amount > balanceAt) {
     throw new ValidationError(
       'Payment cannot be more than the outstanding balance.',
     )
   }
 }
 
-// Record a part or full payment against a debt. The kind is derived from the
-// amount: a payment that clears the outstanding balance is 'full'. Pure; the
-// UI owns mutation timing.
+// Record a part or full payment against a debt. The kind is derived against
+// the outstanding balance AT THE PAYMENT DATE: a payment that clears the
+// balance then is 'full'. Pure; the UI owns mutation timing.
 export const addDebtPayment = (
   store: Store,
   debtId: string,
@@ -501,8 +513,9 @@ export const addDebtPayment = (
 ): DebtPayment => {
   validateAddDebtPayment(store, debtId, payload)
   const debt = store.debts.find((d) => d.id === debtId)!
-  const kind: DebtPayment['kind'] =
-    payload.amount >= debtBalance(debt) ? 'full' : 'part'
+  const balanceAt =
+    debt.originalAmount - debtPaidAsOf(debt, payload.date)
+  const kind: DebtPayment['kind'] = payload.amount >= balanceAt ? 'full' : 'part'
   return {
     id: newId(),
     date: payload.date,

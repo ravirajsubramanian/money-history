@@ -30,7 +30,7 @@ export const NetWorth = ({ accounts, actions, investments = [], debts = [] }: Pr
   }, [])
 
   const nw = useMemo(
-    () => netWorth(accounts, actions, investments, debts),
+    () => netWorth({ accounts, actions, investments, debts }),
     [accounts, actions, investments, debts],
   )
 
@@ -41,7 +41,7 @@ export const NetWorth = ({ accounts, actions, investments = [], debts = [] }: Pr
     const cutoff = isoOf(endOfLastMonth)
     return {
       prevEnd: cutoff,
-      delta: nw - netWorthAsOf(accounts, actions, cutoff, investments, debts),
+      delta: nw - netWorthAsOf({ accounts, actions, investments, debts }, cutoff),
     }
     // monthKey forces a fresh snapshot when the calendar month rolls over.
   }, [accounts, actions, investments, debts, nw, monthKey])

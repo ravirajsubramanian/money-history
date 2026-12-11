@@ -6,7 +6,7 @@ import { Modal } from '../components/Modal'
 import { InvestmentForm } from '../components/InvestmentForm'
 import { DebtForm } from '../components/DebtForm'
 import { DebtPayModal } from '../components/DebtPayModal'
-import { debtBalance, accountBalance } from '../storeLogic'
+import { debtBalance, accountBalance, creditCardAccounts } from '../storeLogic'
 import { formatCurrency, formatDate } from '../format'
 import { debtCategoryLabel } from '../components/labels'
 import type { Account, Debt, Investment } from '../types'
@@ -27,7 +27,7 @@ const MATURITY_HANDLING_LABEL: Record<string, string> = {
 }
 
 export const InvestmentsPage = ({ store }: Props) => {
-  const { accounts, actions, investments, debts } = store
+  const { accounts, actions, templates, investments, debts } = store
   const [deleting, setDeleting] = useState<Investment | null>(null)
   const [deletingDebt, setDeletingDebt] = useState<Debt | null>(null)
   const [payingDebt, setPayingDebt] = useState<Debt | null>(null)
@@ -35,7 +35,15 @@ export const InvestmentsPage = ({ store }: Props) => {
 
   // Credit cards are accounts (they carry bills and get paid off with
   // transfers) but they are debts, so they are listed in the Debts section.
-  const creditCards = accounts.filter((a) => a.accountType === 'credit_card')
+  const creditCards = creditCardAccounts(accounts)
+
+  // A card with linked actions or templates cannot be deleted (the store
+  // refuses silently), so the button is disabled and explained up front.
+  const cardLinkedCount = (id: string): number =>
+    actions.filter((a) => a.accountIdFrom === id || a.accountIdTo === id)
+      .length +
+    templates.filter((t) => t.accountIdFrom === id || t.accountIdTo === id)
+      .length
 
   const accountName = (id: string | null): string =>
     (id && accounts.find((a) => a.id === id)?.name) || '—'
@@ -179,13 +187,22 @@ export const InvestmentsPage = ({ store }: Props) => {
                     {formatCurrency(accountBalance(a, actions), a.currency)}
                   </div>
                   <div className="account-item-actions">
-                    <button
-                      className="text-link danger"
-                      onClick={() => setDeletingCard(a)}
-                      aria-label={`Delete ${a.name}`}
-                    >
-                      Delete
-                    </button>
+                    {cardLinkedCount(a.id) > 0 ? (
+                      <span
+                        className="muted small"
+                        title="Delete its linked actions or templates first"
+                      >
+                        Linked — cannot delete
+                      </span>
+                    ) : (
+                      <button
+                        className="text-link danger"
+                        onClick={() => setDeletingCard(a)}
+                        aria-label={`Delete ${a.name}`}
+                      >
+                        Delete
+                      </button>
+                    )}
                   </div>
                 </div>
               </li>

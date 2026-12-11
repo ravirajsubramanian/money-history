@@ -17,6 +17,7 @@ export const DebtPayModal = ({ debt, onClose, onConfirm }: Props) => {
   const [value, setValue] = useState(() => balance.toString())
   const [date, setDate] = useState(todayISO())
   const [notes, setNotes] = useState('')
+  const [error, setError] = useState<string | null>(null)
 
   const amount = parseFloat(value)
   const canConfirm =
@@ -43,6 +44,10 @@ export const DebtPayModal = ({ debt, onClose, onConfirm }: Props) => {
             ? 'This clears the debt in full.'
             : 'Enter a smaller amount to make a part payment.'}
         </p>
+        <p className="muted small">
+          Reminder: the bank transfer that funds this payment is recorded
+          separately, under Cash Flow.
+        </p>
       </div>
       <div className="field">
         <label htmlFor="debt-pay-date">Payment date</label>
@@ -62,11 +67,26 @@ export const DebtPayModal = ({ debt, onClose, onConfirm }: Props) => {
           placeholder="e.g. paid via net banking"
         />
       </div>
+      {error && <div className="error-banner">{error}</div>}
       <div className="modal-actions">
         <button className="btn ghost" onClick={onClose}>
           Cancel
         </button>
-        <button className="btn primary" disabled={!canConfirm} onClick={() => onConfirm(amount, date, notes)}>
+        <button
+          className="btn primary"
+          disabled={!canConfirm}
+          onClick={() => {
+            // Validation failures (e.g. an overpayment recorded against a
+            // backdated balance) surface in the modal instead of throwing.
+            try {
+              onConfirm(amount, date, notes)
+            } catch (e) {
+              setError(
+                e instanceof Error ? e.message : 'Could not record payment.',
+              )
+            }
+          }}
+        >
           {isFull ? 'Pay in full' : 'Pay part'}
         </button>
       </div>

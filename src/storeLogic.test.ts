@@ -109,7 +109,7 @@ describe('balances + netWorth', () => {
     const bal = balances([accA, accB], [salary])
     expect(bal['acc-1']).toBe(1000)
     expect(bal['acc-2']).toBe(0)
-    expect(netWorth([accA, accB], [salary])).toBe(1000)
+    expect(netWorth({ accounts: [accA, accB], actions: [salary], investments: [], debts: [] })).toBe(1000)
   })
 })
 

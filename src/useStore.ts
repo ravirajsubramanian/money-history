@@ -496,7 +496,7 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       : { year: parsedYear, month: parsedMonth }
   const viewedYearMonth = `${year}-${String(month).padStart(2, '0')}`
   const pendingRepeats = generatePendingRepeats(store, viewedYearMonth)
-  const nw = netWorth(accounts, actions, investments, debts)
+  const nw = netWorth(store)
 
   const objRef = useRef<StoreApi>(null!)
   if (!objRef.current) {

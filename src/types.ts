@@ -50,10 +50,11 @@ export interface Investment {
 
 // ---- Debts (liabilities, separate entities from accounts) ----
 
-// The kind of debt. Credit cards are also modelled as accounts (they carry
-// bills and get paid off with transfers); this category exists for cards and
-// loans tracked as plain liabilities.
-export type DebtCategory = 'credit_card' | 'mortgage' | 'loan'
+// The kind of debt. Credit cards are modelled as accounts (they carry bills
+// and get paid off with transfers) and are listed in the Debts section, so a
+// separate 'credit_card' debt category is deliberately absent — modelling the
+// same card twice would subtract the liability from net worth twice.
+export type DebtCategory = 'mortgage' | 'loan'
 
 // A part or full repayment of a debt. Recorded so the debt's outstanding
 // balance can be reconstructed at any point in time (historical reports).
@@ -72,7 +73,9 @@ export interface Debt {
   currency: string
   originalAmount: number // what was owed at the start, > 0
   startDate: string // ISO YYYY-MM-DD
-  emiAmount: number | null // fixed monthly instalment, or null = no EMI
+  emiAmount: number | null // fixed monthly instalment, or null = no EMI.
+  // Informational only for now: recorded and displayed, not used in any
+  // computation (EMIs are not auto-deducted yet).
   notes: string // free-form: account numbers, mortgage details, location…
   payments: DebtPayment[]
 }
@@ -137,6 +140,16 @@ export interface Store {
   accounts: Account[]
   actions: Action[]
   templates: CashFlowTemplate[]
+  investments: Investment[]
+  debts: Debt[]
+}
+
+/** The lists net worth is computed from. A named snapshot object (rather than
+** parallel positional parameters) so a caller can never silently omit one of
+** the inputs and get a wrong number. */
+export interface WorthSnapshot {
+  accounts: Account[]
+  actions: Action[]
   investments: Investment[]
   debts: Debt[]
 }

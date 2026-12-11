@@ -1,5 +1,6 @@
-// Add a new debt (liability). Categories: credit cards, mortgage loans and
-// other (non-mortgage) loans, with or without EMIs.
+// Add a new debt (liability): a mortgage loan or another (non-mortgage) loan,
+// with or without EMIs. Credit cards are accounts, listed in the Debts
+// section, so they are deliberately not a debt category.
 import { useState } from 'react'
 import { Modal } from './Modal'
 import type { StoreApi } from '../useStore'
@@ -12,7 +13,6 @@ interface Props {
 }
 
 const CATEGORY_LABEL: Record<DebtCategory, string> = {
-  credit_card: 'Credit card',
   mortgage: 'Mortgage loan',
   loan: 'Other loan',
 }

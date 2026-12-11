@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { StoreApi } from '../useStore'
-import { accountBalance } from '../storeLogic'
+import { accountBalance, bankAccounts } from '../storeLogic'
 import { AccountForm } from '../components/AccountForm'
 import { Modal } from '../components/Modal'
 import { formatCurrency } from '../format'
@@ -18,7 +18,7 @@ export const AccountsPage = ({ store }: Props) => {
 
   // Credit cards live in the Debts section under Investments & Debts; this
   // page lists bank accounts only.
-  const accounts = allAccounts.filter((a) => a.accountType !== 'credit_card')
+  const accounts = bankAccounts(allAccounts)
 
   const bal = useMemo(() => {
     const b: Record<string, number> = {}

@@ -52,7 +52,7 @@ const seedBank = (store: StoreApi) => {
 
 const addDebtViaStore = (
   store: StoreApi,
-  over: { name?: string; category?: 'credit_card' | 'mortgage' | 'loan' } = {},
+  over: { name?: string; category?: 'mortgage' | 'loan' } = {},
 ) => {
   let debtId = ''
   act(() => {
@@ -79,7 +79,7 @@ const openAndFillDebt = (
     notes = 'SBI home branch',
   }: {
     name?: string
-    category?: 'credit_card' | 'mortgage' | 'loan'
+    category?: 'mortgage' | 'loan'
     amount?: string
     emi?: string
     notes?: string
@@ -182,10 +182,10 @@ describe('debt store flow', () => {
 
     // At the end of May the full 100,000 was still owed; by end of June the
     // payment counts.
-    expect(netWorthAsOf(store.accounts, store.actions, '2024-05-31', store.investments, store.debts)).toBe(
+    expect(netWorthAsOf({ accounts: store.accounts, actions: store.actions, investments: store.investments, debts: store.debts }, '2024-05-31')).toBe(
       10_000 - 100_000,
     )
-    expect(netWorthAsOf(store.accounts, store.actions, '2024-06-30', store.investments, store.debts)).toBe(
+    expect(netWorthAsOf({ accounts: store.accounts, actions: store.actions, investments: store.investments, debts: store.debts }, '2024-06-30')).toBe(
       10_000 - 90_000,
     )
   })
@@ -345,6 +345,18 @@ describe('credit cards in the debts section', () => {
     const card = store.accounts.find((a) => a.accountType === 'credit_card')!
     expect(card.accountType).toBe('credit_card')
     expect(store.netWorth).toBe(10_000 - 2500)
+  })
+
+  it('does not offer delete for a linked credit card', () => {
+    const store = mount((s) => <InvestmentsPage store={s} />, { router: true })
+    seedCard(store) // the card has a linked bill
+
+    // The delete button is replaced by an explanation instead of silently
+    // refusing the delete.
+    expect(
+      screen.queryByRole('button', { name: 'Delete Amazon Pay ICICI' }),
+    ).not.toBeInTheDocument()
+    expect(screen.getByText('Linked — cannot delete')).toBeInTheDocument()
   })
 
   it('hides credit cards from the Accounts page', () => {

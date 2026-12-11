@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { StoreApi } from '../useStore'
-import { accountBalance, generatePendingRepeats } from '../storeLogic'
+import { accountBalance, bankAccounts, generatePendingRepeats } from '../storeLogic'
 import { NetWorth } from '../components/NetWorth'
 import { AccountForm } from '../components/AccountForm'
 import { Tip } from '../components/Tip'
@@ -41,7 +41,7 @@ export const HomePage = ({ store }: Props) => {
   const { accounts: allAccounts, actions } = store
   // Credit cards are debts, shown under Investments & Debts; the dashboard
   // account list shows bank accounts only.
-  const accounts = allAccounts.filter((a) => a.accountType !== 'credit_card')
+  const accounts = bankAccounts(allAccounts)
   const bal = useMemo(() => {
     const b: Record<string, number> = {}
     for (const a of accounts) b[a.id] = accountBalance(a, actions)
