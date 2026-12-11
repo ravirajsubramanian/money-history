@@ -12,6 +12,7 @@ import { Modal } from '../components/Modal'
 import { ActionItem } from '../components/ActionItem'
 import { PendingRepeatItem } from '../components/PendingRepeatItem'
 import { Tip } from '../components/Tip'
+import { pendingLabel } from '../components/labels'
 import { formatCurrency, yearMonthLabel } from '../format'
 import { parseYearMonth } from '../storeLogic'
 
@@ -33,7 +34,11 @@ const currentYearMonth = (): string => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
 }
 
-type TypeFilter = 'all' | 'salary' | 'transfer' | 'creditBill'
+// Templates sort by whatever names them: a salary's source or a payment's payee.
+const templateSortKey = (t: CashFlowTemplate): string =>
+  t.sourceLabel || t.payee || ''
+
+type TypeFilter = 'all' | 'salary' | 'transfer' | 'creditBill' | 'payment'
 
 export const CashFlowPage = ({ store }: Props) => {
   const { accounts, actions, templates, pendingRepeats, viewedYearMonth, advanceMonth } = store
@@ -59,6 +64,7 @@ export const CashFlowPage = ({ store }: Props) => {
       if (q) {
         const haystack = [
           a.sourceLabel,
+          a.payee,
           a.notes,
           a.date,
           accountName(a.accountIdFrom),
@@ -103,11 +109,14 @@ export const CashFlowPage = ({ store }: Props) => {
         const income = subtotalByCurrency((a) => a.type === 'salary')
         const moved = subtotalByCurrency((a) => a.type === 'transfer')
         const billed = subtotalByCurrency((a) => a.type === 'creditBill')
-        return { ym, items: sorted, income, moved, billed }
+        const paid = subtotalByCurrency((a) => a.type === 'payment')
+        return { ym, items: sorted, income, moved, billed, paid }
       })
   }, [filtered])
 
-  const sortedTemplates = [...templates].sort((a, b) => a.sourceLabel.localeCompare(b.sourceLabel))
+  const sortedTemplates = [...templates].sort((a, b) =>
+    templateSortKey(a).localeCompare(templateSortKey(b)),
+  )
 
   const go = (delta: number) => {
     const { year, month } = parseViewed(viewedYearMonth)
@@ -193,7 +202,7 @@ export const CashFlowPage = ({ store }: Props) => {
       <section className="history-section">
         <div className="filter-bar">
           <div className="segmented" role="group" aria-label="Filter by type">
-            {(['all', 'salary', 'transfer', 'creditBill'] as TypeFilter[]).map((t) => (
+            {(['all', 'salary', 'transfer', 'creditBill', 'payment'] as TypeFilter[]).map((t) => (
               <button
                 key={t}
                 type="button"
@@ -206,7 +215,9 @@ export const CashFlowPage = ({ store }: Props) => {
                     ? 'Income'
                     : t === 'transfer'
                       ? 'Transfers'
-                      : 'Card bills'}
+                      : t === 'payment'
+                        ? 'Payments'
+                        : 'Card bills'}
               </button>
             ))}
           </div>
@@ -250,7 +261,8 @@ export const CashFlowPage = ({ store }: Props) => {
                   {g.income.length > 0 && (<>{g.income.map(([cur, amt]) => <span key={cur}>Income {formatCurrency(amt, cur)}{' '}</span>)}</>)}
                   {g.moved.length > 0 && (<>{g.moved.map(([cur, amt]) => <span key={cur}>Moved {formatCurrency(amt, cur)}{' '}</span>)}</>)}
                   {g.billed.length > 0 && (<>{g.billed.map(([cur, amt]) => <span key={cur}>Billed {formatCurrency(amt, cur)}{' '}</span>)}</>)}
-                  {g.income.length === 0 && g.moved.length === 0 && g.billed.length === 0 && <>{g.items.length} action{g.items.length === 1 ? '' : 's'}</>}
+                  {g.paid.length > 0 && (<>{g.paid.map(([cur, amt]) => <span key={cur}>Paid {formatCurrency(amt, cur)}{' '}</span>)}</>)}
+                  {g.income.length === 0 && g.moved.length === 0 && g.billed.length === 0 && g.paid.length === 0 && <>{g.items.length} action{g.items.length === 1 ? '' : 's'}</>}
                 </span>
               </div>
               <ul className="action-list">
@@ -327,7 +339,9 @@ export const CashFlowPage = ({ store }: Props) => {
       {deletingTemplate != null && (
         <Modal
           open
-          title={`Delete template – ${deletingTemplate.sourceLabel || 'Template'}?`}
+          title={`Delete template – ${
+            deletingTemplate.sourceLabel || pendingLabel(deletingTemplate, accounts) || 'Template'
+          }?`}
           onClose={() => setDeletingTemplate(null)}
         >
           <p>

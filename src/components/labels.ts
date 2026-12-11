@@ -13,6 +13,9 @@ export const actionLabel = (action: Action, accounts: Account[]): string => {
     const to = accounts.find((a) => a.id === action.accountIdTo)
     return `Card bill${to ? ` – ${to.name}` : ''}`
   }
+  if (action.type === 'payment') {
+    return `Paid ${action.payee || 'external payee'}`
+  }
   const from = accounts.find((a) => a.id === action.accountIdFrom)
   const to = accounts.find((a) => a.id === action.accountIdTo)
   return `Transfer${from ? ` from ${from.name}` : ''}${to ? ` to ${to.name}` : ''}`
@@ -26,6 +29,9 @@ export const pendingLabel = (
   if (p.type === 'creditBill') {
     const to = accounts.find((a) => a.id === p.accountIdTo)
     return `Card bill${to ? ` – ${to.name}` : ''}`
+  }
+  if (p.type === 'payment') {
+    return `Paid ${p.payee || 'external payee'}`
   }
   const from = accounts.find((a) => a.id === p.accountIdFrom)
   const to = accounts.find((a) => a.id === p.accountIdTo)
@@ -44,6 +50,10 @@ export const pendingDetail = (
   if (p.type === 'creditBill') {
     const to = accounts.find((a) => a.id === p.accountIdTo)
     return `Bill for ${to ? to.name : 'credit card'}`
+  }
+  if (p.type === 'payment') {
+    const from = accounts.find((a) => a.id === p.accountIdFrom)
+    return `${from ? from.name : 'Account'} → ${p.payee || 'external payee'}`
   }
   const from = accounts.find((a) => a.id === p.accountIdFrom)
   const to = accounts.find((a) => a.id === p.accountIdTo)

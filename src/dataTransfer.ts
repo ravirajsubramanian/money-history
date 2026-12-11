@@ -46,7 +46,7 @@ export const buildCsv = (store: Store): string => {
     const acct = store.accounts.find((a) => a.id === id)
     return acct ? acct.name : id
   }
-  const header = 'date,type,amount,currency,from,to,source,notes,status'
+  const header = 'date,type,amount,currency,from,to,source,payee,notes,status'
   const rows = store.actions.map((a) =>
     [
       a.date,
@@ -56,6 +56,7 @@ export const buildCsv = (store: Store): string => {
       csvEscape(nameOf(a.accountIdFrom)),
       csvEscape(nameOf(a.accountIdTo)),
       csvEscape(a.sourceLabel),
+      csvEscape(a.payee ?? ''),
       csvEscape(a.notes),
       a.status,
     ].join(','),
@@ -110,8 +111,30 @@ export const parseStoreJson = (text: string): ImportResult => {
     accounts.map((a) => (a as { id: unknown }).id as string),
   )
 
-  const accountRefOk = (v: unknown) =>
-    v === null || (typeof v === 'string' && accountIds.has(v))
+  const accountRefOk = (v: unknown, type?: unknown) =>
+    v === null ||
+    // A payment to an external payee has no destination account: the payee is
+    // free text, not an account.
+    (v === '' && type === 'payment') ||
+    (typeof v === 'string' && accountIds.has(v))
+
+  // A payment names its payee as free text and must have a real source account
+  // (the money leaves it) with no destination account.
+  const paymentOk = (v: {
+    type?: unknown
+    accountIdFrom?: unknown
+    accountIdTo?: unknown
+    payee?: unknown
+  }) => {
+    if (v.type !== 'payment') return true
+    return (
+      typeof v.payee === 'string' &&
+      v.payee.trim() !== '' &&
+      typeof v.accountIdFrom === 'string' &&
+      accountIds.has(v.accountIdFrom) &&
+      v.accountIdTo === ''
+    )
+  }
 
   // Map account id -> accountType so we can enforce that credit bills target a
   // credit-card account — the same rule the app enforces when recording one —
@@ -144,8 +167,9 @@ export const parseStoreJson = (text: string): ImportResult => {
       typeof (a as { id?: unknown }).id === 'string' &&
       amountOk((a as { amount?: unknown }).amount, (a as { type?: unknown }).type) &&
       creditBillTargetOk(a as { type?: unknown; accountIdTo?: unknown }) &&
-      accountRefOk((a as { accountIdTo?: unknown }).accountIdTo) &&
-      accountRefOk((a as { accountIdFrom?: unknown }).accountIdFrom),
+      paymentOk(a as { type?: unknown; accountIdFrom?: unknown; accountIdTo?: unknown; payee?: unknown }) &&
+      accountRefOk((a as { accountIdTo?: unknown }).accountIdTo, (a as { type?: unknown }).type) &&
+      accountRefOk((a as { accountIdFrom?: unknown }).accountIdFrom, (a as { type?: unknown }).type),
   )
   if (!actionOk) {
     return { ok: false, error: 'One or more actions is malformed.' }
@@ -158,8 +182,9 @@ export const parseStoreJson = (text: string): ImportResult => {
       typeof (t as { id?: unknown }).id === 'string' &&
       amountOk((t as { amount?: unknown }).amount, (t as { type?: unknown }).type) &&
       creditBillTargetOk(t as { type?: unknown; accountIdTo?: unknown }) &&
-      accountRefOk((t as { accountIdTo?: unknown }).accountIdTo) &&
-      accountRefOk((t as { accountIdFrom?: unknown }).accountIdFrom),
+      paymentOk(t as { type?: unknown; accountIdFrom?: unknown; accountIdTo?: unknown; payee?: unknown }) &&
+      accountRefOk((t as { accountIdTo?: unknown }).accountIdTo, (t as { type?: unknown }).type) &&
+      accountRefOk((t as { accountIdFrom?: unknown }).accountIdFrom, (t as { type?: unknown }).type),
   )
   if (!templateOk) {
     return { ok: false, error: 'One or more templates is malformed.' }

@@ -13,6 +13,7 @@ export interface TemplateFormValues {
   accountIdFrom: string
   accountIdTo: string
   sourceLabel: string
+  payee: string
   notes: string
 }
 
@@ -24,6 +25,7 @@ export const emptyTemplateValues: TemplateFormValues = {
   accountIdFrom: '',
   accountIdTo: '',
   sourceLabel: '',
+  payee: '',
   notes: '',
 }
 
@@ -35,6 +37,7 @@ export const valuesFromTemplate = (t: CashFlowTemplate): TemplateFormValues => (
   accountIdFrom: t.accountIdFrom ?? '',
   accountIdTo: t.accountIdTo,
   sourceLabel: t.sourceLabel,
+  payee: t.payee ?? '',
   notes: t.notes,
 })
 
@@ -45,9 +48,13 @@ export const toPayload = (
   dayOfMonth: Number(values.dayOfMonth),
   amount: parseFloat(values.amount),
   currency: values.currency,
-  accountIdFrom: values.type === 'transfer' ? values.accountIdFrom || null : null,
-  accountIdTo: values.accountIdTo,
+  accountIdFrom:
+    values.type === 'transfer' || values.type === 'payment'
+      ? values.accountIdFrom || null
+      : null,
+  accountIdTo: values.type === 'payment' ? '' : values.accountIdTo,
   sourceLabel: values.sourceLabel.trim(),
+  payee: values.type === 'payment' ? values.payee.trim() : '',
   notes: values.notes,
 })
 
@@ -107,6 +114,13 @@ export const TemplateFields = ({ values, onChange, accounts }: Props) => {
           >
             Credit card bill
           </button>
+          <button
+            type="button"
+            className={`segmented-btn ${values.type === 'payment' ? 'active' : ''}`}
+            onClick={() => changeType('payment')}
+          >
+            Pay external payee
+          </button>
         </div>
       </div>
 
@@ -139,7 +153,39 @@ export const TemplateFields = ({ values, onChange, accounts }: Props) => {
         )}
       </div>
 
-      {values.type === 'creditBill' ? (
+      {values.type === 'payment' ? (
+        <>
+          <div className="field">
+            <label htmlFor="tf-pay-from">Paid from</label>
+            <select
+              id="tf-pay-from"
+              value={values.accountIdFrom}
+              onChange={(e) => onChange({ accountIdFrom: e.target.value })}
+            >
+              <option value="">Select…</option>
+              {/* A payment can be paid from a bank account or a credit card. */}
+              {accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="tf-payee">Payee *</label>
+            <input
+              id="tf-payee"
+              value={values.payee}
+              onChange={(e) => onChange({ payee: e.target.value })}
+              placeholder="e.g. Landlord, Society association"
+            />
+            <p className="muted small">
+              Payees are not tracked as accounts — only the name recorded on
+              each payment.
+            </p>
+          </div>
+        </>
+      ) : values.type === 'creditBill' ? (
         <div className="field">
           <label htmlFor="tf-card">Credit card</label>
           <select

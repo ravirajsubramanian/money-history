@@ -51,6 +51,11 @@ export const yearMonthOf = (iso: string): string => iso.slice(0, 7)
 
 // ---- Balance computations ----
 
+// True when an action takes money OUT of an account: moving it to another
+// account (transfer) or paying an external payee (payment).
+const isOutflow = (a: Action): boolean =>
+  a.type === 'transfer' || a.type === 'payment'
+
 // Sum of fixed deposits (and other funded investments) sourced from an
 // account. The principal left the bank account when the investment was made.
 const fundedFrom = (
@@ -74,7 +79,7 @@ export const accountBalance = (
   let balance = account.openingBalance
   for (const a of actions) {
     if (a.accountIdTo === account.id) balance += a.amount
-    if (a.accountIdFrom === account.id && a.type === 'transfer') balance -= a.amount
+    if (a.accountIdFrom === account.id && isOutflow(a)) balance -= a.amount
   }
   return balance - fundedFrom(investments, account.id)
 }
@@ -93,7 +98,7 @@ export const accountBalanceAsOf = (
   for (const a of actions) {
     if (a.date > cutoffIso) continue
     if (a.accountIdTo === account.id) balance += a.amount
-    if (a.accountIdFrom === account.id && a.type === 'transfer') balance -= a.amount
+    if (a.accountIdFrom === account.id && isOutflow(a)) balance -= a.amount
   }
   return balance - fundedFrom(investments, account.id, cutoffIso)
 }
@@ -169,6 +174,7 @@ export const addAction = (_store: Store, payload: AddActionPayload): Action => (
   accountIdFrom: payload.accountIdFrom,
   accountIdTo: payload.accountIdTo,
   sourceLabel: payload.sourceLabel,
+  payee: (payload.payee ?? '').trim(),
   notes: payload.notes,
   status: payload.status ?? 'manual',
 })
@@ -193,6 +199,7 @@ export const updateAction = (
           accountIdFrom: payload.accountIdFrom,
           accountIdTo: payload.accountIdTo,
           sourceLabel: payload.sourceLabel,
+          payee: (payload.payee ?? '').trim(),
           notes: payload.notes,
         }
       : a,
@@ -399,6 +406,29 @@ export const validateAddAction = (
     }
     return
   }
+  if (payload.type === 'payment') {
+    // Money leaves a real account (bank account or credit card) and goes to an
+    // external payee that is not modelled as an account — only its name is
+    // captured, on the transaction itself.
+    if (!isValidAmountFor(payload.type, payload.amount)) {
+      throw new ValidationError('Amount must be greater than zero.')
+    }
+    if (!(payload.payee ?? '').trim()) {
+      throw new ValidationError('Payee name is required.')
+    }
+    if (!payload.accountIdFrom) {
+      throw new ValidationError('Choose the account to pay from.')
+    }
+    if (!store.accounts.some((a) => a.id === payload.accountIdFrom)) {
+      throw new ValidationError('Source account does not exist.')
+    }
+    if (payload.accountIdTo) {
+      throw new ValidationError(
+        'A payment to an external payee has no destination account.',
+      )
+    }
+    return
+  }
   if (!isValidAmountFor(payload.type, payload.amount)) {
     throw new ValidationError('Amount must be greater than zero.')
   }
@@ -432,6 +462,7 @@ export const validateAddTemplate = (
       accountIdFrom: payload.accountIdFrom,
       accountIdTo: payload.accountIdTo,
       sourceLabel: payload.sourceLabel,
+      payee: payload.payee,
       notes: payload.notes,
       status: 'auto',
     },
@@ -456,6 +487,7 @@ export const createTemplate = (
   accountIdFrom: payload.accountIdFrom,
   accountIdTo: payload.accountIdTo,
   sourceLabel: payload.sourceLabel,
+  payee: (payload.payee ?? '').trim(),
   notes: payload.notes,
   dayOfMonth: payload.dayOfMonth,
   status: 'active',
@@ -483,6 +515,7 @@ export const updateTemplate = (
           accountIdFrom: payload.accountIdFrom,
           accountIdTo: payload.accountIdTo,
           sourceLabel: payload.sourceLabel,
+          payee: (payload.payee ?? '').trim(),
           notes: payload.notes,
           dayOfMonth: payload.dayOfMonth,
         }
@@ -539,6 +572,7 @@ export const generatePendingRepeats = (
         accountIdFrom: t.accountIdFrom,
         accountIdTo: t.accountIdTo,
         sourceLabel: t.sourceLabel,
+        payee: t.payee ?? '',
         notes: t.notes,
         templateId: t.id,
         status: 'auto' as ActionStatus,
@@ -561,6 +595,7 @@ export const markAsPaid = (
     accountIdFrom: repeat.accountIdFrom,
     accountIdTo: repeat.accountIdTo,
     sourceLabel: repeat.sourceLabel,
+    payee: repeat.payee ?? '',
     notes: repeat.notes,
     status: 'repeated',
     templateId: repeat.templateId,

@@ -19,11 +19,13 @@ export const EditActionModal = ({ action, accounts, onClose, onSave }: Props) =>
   const [sourceLabel, setSourceLabel] = useState(action.sourceLabel)
   const [accountIdTo, setAccountIdTo] = useState(action.accountIdTo)
   const [accountIdFrom, setAccountIdFrom] = useState(action.accountIdFrom ?? '')
+  const [payee, setPayee] = useState(action.payee ?? '')
   const [notes, setNotes] = useState(action.notes)
   const [error, setError] = useState<string | null>(null)
 
   const isTransfer = action.type === 'transfer'
   const isCreditBill = action.type === 'creditBill'
+  const isPayment = action.type === 'payment'
   // Credit-card bills are negative amounts; other actions must be positive.
   const hasAmount = isValidAmountFor(action.type, parseFloat(amount))
 
@@ -38,9 +40,11 @@ export const EditActionModal = ({ action, accounts, onClose, onSave }: Props) =>
         date,
         amount: parseFloat(amount),
         currency: action.currency,
-        accountIdFrom: isTransfer ? accountIdFrom || null : null,
-        accountIdTo,
+        accountIdFrom:
+          isTransfer || isPayment ? accountIdFrom || null : null,
+        accountIdTo: isPayment ? '' : accountIdTo,
         sourceLabel: sourceLabel.trim(),
+        payee: isPayment ? payee.trim() : '',
         notes,
         status: action.status,
       })
@@ -82,7 +86,34 @@ export const EditActionModal = ({ action, accounts, onClose, onSave }: Props) =>
         )}
       </div>
 
-      {isCreditBill ? (
+      {isPayment ? (
+        <>
+          <div className="field">
+            <label htmlFor="ea-pay-from">Paid from</label>
+            <select
+              id="ea-pay-from"
+              value={accountIdFrom}
+              onChange={(e) => setAccountIdFrom(e.target.value)}
+            >
+              <option value="">Select…</option>
+              {accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="ea-payee">Payee *</label>
+            <input
+              id="ea-payee"
+              value={payee}
+              onChange={(e) => setPayee(e.target.value)}
+              placeholder="e.g. Landlord"
+            />
+          </div>
+        </>
+      ) : isCreditBill ? (
         <div className="field">
           <label htmlFor="ea-card">Credit card</label>
           <select
@@ -191,7 +222,12 @@ export const EditActionModal = ({ action, accounts, onClose, onSave }: Props) =>
         <button
           className="btn primary"
           onClick={save}
-          disabled={!hasAmount || !accountIdTo}
+          disabled={
+            !hasAmount ||
+            (isPayment
+              ? !accountIdFrom || !payee.trim()
+              : !accountIdTo)
+          }
         >
           Save changes
         </button>

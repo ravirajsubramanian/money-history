@@ -19,6 +19,7 @@ export const CashFlowForm = ({ store }: Props) => {
   const [sourceLabel, setSourceLabel] = useState('')
   const [accountIdTo, setAccountIdTo] = useState('')
   const [accountIdFrom, setAccountIdFrom] = useState('')
+  const [payee, setPayee] = useState('')
   const [notes, setNotes] = useState('')
   const [error, setError] = useState<string | null>(null)
 
@@ -30,6 +31,7 @@ export const CashFlowForm = ({ store }: Props) => {
     setSourceLabel('')
     setAccountIdTo('')
     setAccountIdFrom('')
+    setPayee('')
     setNotes('')
     setError(null)
   }
@@ -49,6 +51,7 @@ export const CashFlowForm = ({ store }: Props) => {
     if (next === type) return
     setType(next)
     setAccountIdFrom('')
+    setPayee('')
     const keepsCard =
       next === 'creditBill' &&
       store.accounts.some(
@@ -72,6 +75,16 @@ export const CashFlowForm = ({ store }: Props) => {
     return [...seen].sort()
   }, [store.actions])
 
+  // External payees named on past payments, offered as autocomplete
+  // suggestions. Payees are free text — nothing is tracked as an entity.
+  const recentPayees = useMemo(() => {
+    const seen = new Set<string>()
+    for (const a of store.actions) {
+      if (a.type === 'payment' && a.payee) seen.add(a.payee)
+    }
+    return [...seen].sort()
+  }, [store.actions])
+
   // Live preview of how this action will change account balances.
   const amt = parseFloat(amount)
   const isCreditBill = type === 'creditBill'
@@ -87,6 +100,17 @@ export const CashFlowForm = ({ store }: Props) => {
       lines.push(
         `${to.name} will become ${formatCurrency(projected, to.currency)}`,
       )
+    }
+    if (type === 'payment') {
+      // Money leaves the paying account, so it is the one that shrinks.
+      const from = accounts.find((a) => a.id === accountIdFrom)
+      if (from) {
+        const projected = accountBalance(from, store.actions) - amt
+        lines.push(
+          `${from.name} will become ${formatCurrency(projected, from.currency)}`,
+        )
+      }
+      return lines.length > 0 ? lines.join(' · ') : null
     }
     if (type === 'transfer') {
       // Only show a transfer preview when both accounts are chosen and they
@@ -106,14 +130,17 @@ export const CashFlowForm = ({ store }: Props) => {
 
   const save = () => {
     try {
+      const isPayment = type === 'payment'
       store.addAction({
         type,
         date,
         amount: parseFloat(amount),
         currency,
-        accountIdFrom: type === 'transfer' ? accountIdFrom || null : null,
-        accountIdTo,
+        accountIdFrom:
+          type === 'transfer' || isPayment ? accountIdFrom || null : null,
+        accountIdTo: isPayment ? '' : accountIdTo,
         sourceLabel: sourceLabel.trim(),
+        payee: isPayment ? payee.trim() : '',
         notes,
       })
       resetForm()
@@ -122,6 +149,12 @@ export const CashFlowForm = ({ store }: Props) => {
       setError(e instanceof Error ? e.message : 'Could not record action.')
     }
   }
+
+  // A payment needs both the paying account and a payee name before it can be
+  // recorded; the amount sign rule lives in isValidAmountFor.
+  const canRecord =
+    hasAmount &&
+    (type !== 'payment' || (!!accountIdFrom && !!payee.trim()))
 
   return (
     <>
@@ -153,6 +186,13 @@ export const CashFlowForm = ({ store }: Props) => {
             >
               Credit card bill
             </button>
+            <button
+              type="button"
+              className={`segmented-btn ${type === 'payment' ? 'active' : ''}`}
+              onClick={() => changeType('payment')}
+            >
+              Pay external payee
+            </button>
           </div>
         </div>
 
@@ -179,7 +219,44 @@ export const CashFlowForm = ({ store }: Props) => {
           )}
         </div>
 
-        {type === 'creditBill' ? (
+        {type === 'payment' ? (
+          <>
+            <div className="field">
+              <label htmlFor="cf-pay-from">Paid from</label>
+              <select
+                id="cf-pay-from"
+                value={accountIdFrom}
+                onChange={(e) => setAccountIdFrom(e.target.value)}
+              >
+                <option value="">Select…</option>
+                {accounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="cf-payee">Payee *</label>
+              <input
+                id="cf-payee"
+                value={payee}
+                onChange={(e) => setPayee(e.target.value)}
+                placeholder="e.g. Landlord, Society association, Wife"
+                list="cf-payee-suggestions"
+              />
+              <datalist id="cf-payee-suggestions">
+                {recentPayees.map((p) => (
+                  <option key={p} value={p} />
+                ))}
+              </datalist>
+              <p className="muted small">
+                Payees are not tracked as accounts — only the name recorded on
+                this transaction.
+              </p>
+            </div>
+          </>
+        ) : type === 'creditBill' ? (
           <div className="field">
             <label htmlFor="cf-card">Credit card</label>
             <select id="cf-card" value={accountIdTo} onChange={(e) => setAccountIdTo(e.target.value)}>
@@ -271,7 +348,7 @@ export const CashFlowForm = ({ store }: Props) => {
           <button className="btn ghost" onClick={() => setOpen(false)}>
             Cancel
           </button>
-          <button className="btn primary" onClick={save} disabled={!hasAmount}>
+          <button className="btn primary" onClick={save} disabled={!canRecord}>
             Record
           </button>
         </div>

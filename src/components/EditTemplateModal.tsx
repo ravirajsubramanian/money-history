@@ -7,6 +7,7 @@ import {
   hasValidAmount,
   type TemplateFormValues,
 } from './TemplateFields'
+import { pendingLabel } from './labels'
 import type { Account, AddTemplatePayload, CashFlowTemplate } from '../types'
 
 interface Props {
@@ -15,6 +16,11 @@ interface Props {
   onClose: () => void
   onSave: (payload: AddTemplatePayload) => void
 }
+
+// A template's human-readable name: its salary source, payment payee, or
+// a generic fallback for anything else.
+const templateName = (t: CashFlowTemplate): string =>
+  t.sourceLabel || pendingLabel(t, []) || 'Template'
 
 // Modal for editing an existing recurring template. Saving replaces the
 // template's fields, so every future pending repeat uses the new values.
@@ -33,7 +39,7 @@ export const EditTemplateModal = ({ template, accounts, onClose, onSave }: Props
   }
 
   return (
-    <Modal open title={`Edit template – ${template.sourceLabel || 'Template'}`} onClose={onClose}>
+    <Modal open title={`Edit template – ${templateName(template)}`} onClose={onClose}>
       <p className="muted small">
         Changes apply to all future recurring payments. Months already marked paid are
         unaffected.

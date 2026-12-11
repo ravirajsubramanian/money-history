@@ -11,7 +11,10 @@ export interface Account {
   openingBalance: number
 }
 
-export type ActionType = 'salary' | 'transfer' | 'creditBill'
+// 'payment' pays an EXTERNAL payee (landlord, society association, a family
+// member, …). Payees are not accounts: only the name captured on the
+// transaction is stored, so there is nothing to keep in sync.
+export type ActionType = 'salary' | 'transfer' | 'creditBill' | 'payment'
 
 // ---- Investments (separate entities from accounts) ----
 
@@ -56,8 +59,9 @@ export interface Action {
   amount: number
   currency: string
   accountIdFrom: string | null // null for salary (external source)
-  accountIdTo: string
+  accountIdTo: string // '' for a payment (the payee is external, not an account)
   sourceLabel: string // e.g. "Acme Corp" for salary, or "From X to Y" for transfer
+  payee?: string // external payee name, only meaningful for type 'payment'
   notes: string
   status: ActionStatus
   templateId?: string | null // originating template, for repeated actions
@@ -73,8 +77,9 @@ export interface CashFlowTemplate {
   amount: number
   currency: string
   accountIdFrom: string | null
-  accountIdTo: string
+  accountIdTo: string // '' for a payment
   sourceLabel: string
+  payee?: string // external payee name, for type 'payment'
   notes: string
   dayOfMonth: number // 1..31 recurring anchor
   status: CashFlowTemplateStatus // per-month include/exclude
@@ -91,8 +96,9 @@ export interface PendingRepeat {
   amount: number
   currency: string
   accountIdFrom: string | null
-  accountIdTo: string
+  accountIdTo: string // '' for a payment
   sourceLabel: string
+  payee?: string // external payee name, for type 'payment'
   notes: string
   templateId: string
   status: ActionStatus // 'auto' while pending
@@ -127,17 +133,7 @@ export interface StoreApi {
   refresh: () => void
   addAccount: (payload: AddAccountPayload) => Account
   removeAccount: (id: string) => void
-  addAction: (payload: {
-    type: ActionType
-    date: string
-    amount: number
-    currency: string
-    accountIdFrom: string | null
-    accountIdTo: string
-    sourceLabel: string
-    notes: string
-    status?: ActionStatus
-  }) => Action
+  addAction: (payload: AddActionPayload) => Action
   removeAction: (id: string) => void
   updateAction: (id: string, payload: AddActionPayload) => void
   moveAccount: (id: string, direction: 'up' | 'down') => void
@@ -171,8 +167,9 @@ export interface AddActionPayload {
   amount: number
   currency: string
   accountIdFrom: string | null
-  accountIdTo: string
+  accountIdTo: string // '' for a payment to an external payee
   sourceLabel: string
+  payee?: string // external payee name, for type 'payment'
   notes: string
   status?: ActionStatus
 }
@@ -183,8 +180,9 @@ export interface AddTemplatePayload {
   amount: number
   currency: string
   accountIdFrom: string | null
-  accountIdTo: string
+  accountIdTo: string // '' for a payment to an external payee
   sourceLabel: string
+  payee?: string // external payee name, for type 'payment'
   notes: string
 }
 

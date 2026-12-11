@@ -299,6 +299,7 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
           accountIdFrom: repeat.accountIdFrom,
           accountIdTo: repeat.accountIdTo,
           sourceLabel: repeat.sourceLabel,
+          payee: repeat.payee,
           notes: repeat.notes,
           status: 'auto',
         })
