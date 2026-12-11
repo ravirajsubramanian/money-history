@@ -10,8 +10,12 @@ import {
   CashFlowTemplate,
   CashFlowTemplateStatus,
   Investment,
+  SecurityInvestment,
+  SecurityTransaction,
   PendingRepeat,
   Store,
+  AddSecurityPayload,
+  AddSecurityTransactionPayload,
 } from './types'
 
 // Re-exported for backwards compatibility; the canonical home is types.ts.
@@ -62,18 +66,31 @@ export const yearMonthOf = (iso: string): string => iso.slice(0, 7)
 const isOutflow = (a: Action): boolean =>
   a.type === 'transfer' || a.type === 'payment'
 
-// Sum of fixed deposits (and other funded investments) sourced from an
-// account. The principal left the bank account when the investment was made.
-const fundedFrom = (
+// Sum of the money that left an account for investments and the money that
+// came back from them: fixed-deposit principal (funding) and securities
+// transactions (buys draw from a bank/broker account, redeems pay into one).
+const investmentFlow = (
   investments: Investment[],
   accountId: string,
   cutoffIso?: string,
-): number =>
-  investments.reduce((sum, inv) => {
-    if (inv.fundingAccountId !== accountId) return sum
-    if (cutoffIso && inv.startDate > cutoffIso) return sum
-    return sum + inv.principal
-  }, 0)
+): number => {
+  let flow = 0
+  for (const inv of investments) {
+    if (inv.type === 'fixed_deposit') {
+      if (inv.fundingAccountId !== accountId) continue
+      if (cutoffIso && inv.startDate > cutoffIso) continue
+      flow += inv.principal
+      continue
+    }
+    for (const tx of inv.transactions) {
+      if (cutoffIso && tx.date > cutoffIso) continue
+      const amount = tx.units * tx.unitPrice
+      if (tx.kind === 'buy' && tx.accountIdFrom === accountId) flow += amount
+      if (tx.kind === 'redeem' && tx.accountIdTo === accountId) flow -= amount
+    }
+  }
+  return flow
+}
 
 // Compute the current balance of an account from its opening balance, actions
 // and the principal of any investments funded from it.
@@ -87,7 +104,7 @@ export const accountBalance = (
     if (a.accountIdTo === account.id) balance += a.amount
     if (a.accountIdFrom === account.id && isOutflow(a)) balance -= a.amount
   }
-  return balance - fundedFrom(investments, account.id)
+  return balance - investmentFlow(investments, account.id)
 }
 
 // Compute the balance of an account considering only actions dated on or
@@ -106,7 +123,7 @@ export const accountBalanceAsOf = (
     if (a.accountIdTo === account.id) balance += a.amount
     if (a.accountIdFrom === account.id && isOutflow(a)) balance -= a.amount
   }
-  return balance - fundedFrom(investments, account.id, cutoffIso)
+  return balance - investmentFlow(investments, account.id, cutoffIso)
 }
 
 export const balances = (
@@ -123,9 +140,35 @@ export const balances = (
   )
 
 // Current value of an investment. For a fixed deposit this is simply the
-// principal; interest accrual is not modelled yet.
-export const investmentValue = (investment: Investment): number =>
-  investment.principal
+// principal; interest accrual is not modelled yet. For a security it is the
+// units held times the most recently recorded price/NAV.
+export const investmentValue = (investment: Investment): number => {
+  if (investment.type === 'fixed_deposit') return investment.principal
+  const units = securityUnits(investment)
+  if (units === 0) return 0
+  return units * currentUnitPrice(investment)
+}
+
+// Total units held by a security (buys minus redeems).
+export const securityUnits = (inv: SecurityInvestment): number =>
+  inv.transactions.reduce(
+    (sum, tx) => sum + (tx.kind === 'buy' ? tx.units : -tx.units),
+    0,
+  )
+
+// The most recently recorded price/NAV of a security, by transaction date
+// (latest insertion wins a same-day tie). 0 when there are no transactions.
+export const currentUnitPrice = (inv: SecurityInvestment): number => {
+  let price = 0
+  let latest = ''
+  for (const tx of inv.transactions) {
+    if (tx.date >= latest) {
+      latest = tx.date
+      price = tx.unitPrice
+    }
+  }
+  return price
+}
 
 export const netWorth = (
   accounts: Account[],
@@ -146,9 +189,17 @@ export const netWorthAsOf = (
     (sum, a) => sum + accountBalanceAsOf(a, actions, cutoffIso, investments),
     0,
   ) +
-  investments
-    .filter((inv) => inv.startDate <= cutoffIso)
-    .reduce((sum, inv) => sum + investmentValue(inv), 0)
+  investments.reduce((sum, inv) => {
+    if (inv.type === 'fixed_deposit') {
+      return inv.startDate <= cutoffIso ? sum + investmentValue(inv) : sum
+    }
+    // A security is valued from the transactions dated on or before the cutoff.
+    const asOf: SecurityInvestment = {
+      ...inv,
+      transactions: inv.transactions.filter((tx) => tx.date <= cutoffIso),
+    }
+    return sum + investmentValue(asOf)
+  }, 0)
 
 // Returns the net worth for a single account.
 export const netWorthFor = (
@@ -313,6 +364,126 @@ export const addInvestment = (
 
 export const removeInvestment = (store: Store, id: string): Investment[] =>
   store.investments.filter((inv) => inv.id !== id)
+
+// ---- Stocks & mutual funds (securities) ----
+
+// A security is created with just a name; its units and cash flows are added
+// one transaction at a time.
+export const addSecurity = (
+  _store: Store,
+  payload: AddSecurityPayload,
+): Investment => ({
+  id: newId(),
+  type: payload.type,
+  name: payload.name.trim(),
+  currency: payload.currency,
+  transactions: [],
+})
+
+export const validateAddSecurity = (
+  _store: Store,
+  payload: AddSecurityPayload,
+): void => {
+  if (!payload.name.trim()) {
+    throw new ValidationError('Name is required.')
+  }
+}
+
+// Record a buy or redeem against a security. Buys may carry no account at all
+// (an existing holding entered without any money transaction); redeems must
+// name the account the money lands in.
+export const recordSecurityTransaction = (
+  store: Store,
+  investmentId: string,
+  payload: AddSecurityTransactionPayload,
+): SecurityTransaction => {
+  const inv = store.investments.find((i) => i.id === investmentId)
+  if (!inv || inv.type === 'fixed_deposit') {
+    throw new ValidationError('Investment does not exist.')
+  }
+  validateSecurityTransaction(store, inv, payload)
+  return {
+    id: newId(),
+    date: payload.date,
+    kind: payload.kind,
+    units: payload.units,
+    unitPrice: payload.unitPrice,
+    accountIdFrom: payload.kind === 'buy' ? payload.accountIdFrom : null,
+    accountIdTo: payload.kind === 'redeem' ? payload.accountIdTo : EXTERNAL_TARGET,
+  }
+}
+
+export const validateSecurityTransaction = (
+  store: Store,
+  inv: SecurityInvestment,
+  payload: AddSecurityTransactionPayload,
+): void => {
+  if (!payload.date) {
+    throw new ValidationError('Date is required.')
+  }
+  if (
+    !Number.isFinite(payload.units) ||
+    payload.units <= 0 ||
+    !Number.isFinite(payload.unitPrice) ||
+    payload.unitPrice <= 0
+  ) {
+    throw new ValidationError('Units and price must be greater than zero.')
+  }
+  // Only cash accounts can move money for a security transaction.
+  const isCashAccount = (id: string): boolean => {
+    const acct = store.accounts.find((a) => a.id === id)
+    return !!acct && (acct.accountType === 'savings' || acct.accountType === 'broker')
+  }
+  if (payload.kind === 'buy') {
+    if (
+      payload.accountIdFrom !== null &&
+      !isCashAccount(payload.accountIdFrom)
+    ) {
+      throw new ValidationError(
+        'A buy must draw from a bank or broker account, or have no transaction.',
+      )
+    }
+    return
+  }
+  if (!isCashAccount(payload.accountIdTo)) {
+    throw new ValidationError(
+      'A redeem must pay into a bank or broker account.',
+    )
+  }
+  const held = securityUnits(inv)
+  if (payload.units > held) {
+    throw new ValidationError(
+      `Cannot redeem more than the ${held} units held.`,
+    )
+  }
+}
+
+// Drop one transaction from a security; returns the remaining investments.
+export const removeSecurityTransaction = (
+  store: Store,
+  investmentId: string,
+  transactionId: string,
+): Investment[] =>
+  store.investments.map((inv) =>
+    inv.id === investmentId && inv.type !== 'fixed_deposit'
+      ? {
+          ...inv,
+          transactions: inv.transactions.filter((tx) => tx.id !== transactionId),
+        }
+      : inv,
+  )
+
+// Undo support: re-insert a deleted transaction into its security.
+export const restoreSecurityTransaction = (
+  store: Store,
+  investmentId: string,
+  transaction: SecurityTransaction,
+): Investment[] =>
+  store.investments.map((inv) =>
+    inv.id === investmentId && inv.type !== 'fixed_deposit'
+      ? { ...inv, transactions: [...inv.transactions, transaction] }
+      : inv,
+  )
 
 // Undo support: re-insert a previously deleted investment.
 export const restoreInvestment = (

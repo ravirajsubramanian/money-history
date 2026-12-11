@@ -1,6 +1,6 @@
 // Core data types for Money History
 
-export type AccountType = 'savings' | 'credit_card'
+export type AccountType = 'savings' | 'credit_card' | 'broker'
 
 export interface Account {
   id: string
@@ -19,8 +19,24 @@ export type ActionType = 'salary' | 'transfer' | 'creditBill' | 'payment'
 // ---- Investments (separate entities from accounts) ----
 
 // Investments are assets tracked independently of bank accounts. The first
-// kind is the fixed deposit (emergency fund); more kinds may follow.
-export type InvestmentType = 'fixed_deposit'
+// kind is the fixed deposit (emergency fund); stocks and mutual funds are
+// unit-based securities with per-transaction prices/NAV.
+export type InvestmentType = 'fixed_deposit' | 'stock' | 'mutual_fund'
+
+// What a securities transaction does to the holding: 'buy' adds units (money
+// leaves a bank or broker account, or nothing moves at all for an initial
+// entry); 'redeem' removes units and pays out to a bank or broker account.
+export type SecurityKind = 'buy' | 'redeem'
+
+export interface SecurityTransaction {
+  id: string
+  date: string // ISO YYYY-MM-DD
+  kind: SecurityKind
+  units: number // > 0
+  unitPrice: number // share price or NAV, > 0; extra charges are ignored
+  accountIdFrom: string | null // buy: bank/broker the money came from; null = no transaction
+  accountIdTo: string // redeem: bank/broker the money went to; '' for a buy
+}
 
 // How the interest on a fixed deposit is paid during the term.
 export type InterestPayout =
@@ -33,11 +49,15 @@ export type MaturityHandling =
   | 'reinvest_principal' // renew the principal; pay the interest out
   | 'credit_to_savings' // pay out the whole maturity amount to a savings account
 
-export interface Investment {
+interface InvestmentBase {
   id: string
   type: InvestmentType
   name: string
   currency: string
+}
+
+export interface FixedDepositInvestment extends InvestmentBase {
+  type: 'fixed_deposit'
   principal: number // amount invested, > 0
   fundingAccountId: string // bank account the investment was funded from
   brokerAccountId: string | null // optional broker account
@@ -47,6 +67,14 @@ export interface Investment {
   interestPayout: InterestPayout
   maturityHandling: MaturityHandling
 }
+
+// A stock or mutual-fund holding: value comes entirely from its transactions.
+export interface SecurityInvestment extends InvestmentBase {
+  type: 'stock' | 'mutual_fund'
+  transactions: SecurityTransaction[]
+}
+
+export type Investment = FixedDepositInvestment | SecurityInvestment
 
 // repeatStatus bookkeeping. Only used for bookkeeping; balance / net-worth /
 // delete consumers read type, amount and account ids and ignore this field.
@@ -118,6 +146,7 @@ export type DeletedRef =
   | { kind: 'template'; item: CashFlowTemplate }
   | { kind: 'repeat'; item: PendingRepeat }
   | { kind: 'investment'; item: Investment }
+  | { kind: 'transaction'; investmentId: string; item: SecurityTransaction }
 
 /** Public store API returned by useStore. Returned object identity is stable
 ** across renders; its data fields are mutated in place on updates. */
@@ -150,6 +179,15 @@ export interface StoreApi {
   reset: () => void
   addInvestment: (payload: AddInvestmentPayload) => Investment
   removeInvestment: (id: string) => void
+  addSecurity: (payload: AddSecurityPayload) => Investment
+  recordSecurityTransaction: (
+    investmentId: string,
+    payload: AddSecurityTransactionPayload,
+  ) => SecurityTransaction | null
+  removeSecurityTransaction: (
+    investmentId: string,
+    transactionId: string,
+  ) => void
 }
 
 export interface AddAccountPayload {
@@ -185,8 +223,10 @@ export interface AddTemplatePayload {
   notes: string
 }
 
+// Fixed-deposit payloads only; stocks and mutual funds are created with
+// addSecurity and then transacted one buy/redeem at a time.
 export interface AddInvestmentPayload {
-  type: InvestmentType
+  type: 'fixed_deposit'
   name: string
   currency: string
   principal: number
@@ -197,4 +237,19 @@ export interface AddInvestmentPayload {
   interestRatePct: number | null
   interestPayout: InterestPayout
   maturityHandling: MaturityHandling
+}
+
+export interface AddSecurityPayload {
+  type: 'stock' | 'mutual_fund'
+  name: string
+  currency: string
+}
+
+export interface AddSecurityTransactionPayload {
+  date: string // ISO YYYY-MM-DD
+  kind: SecurityKind
+  units: number // > 0
+  unitPrice: number // share price or NAV, > 0
+  accountIdFrom: string | null // buy: bank/broker, or null for no transaction
+  accountIdTo: string // redeem: bank/broker; '' for a buy
 }

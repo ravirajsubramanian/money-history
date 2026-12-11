@@ -318,6 +318,21 @@ body {
   gap: 8px;
 }
 
+/* Securities transactions listed inside an investment item */
+.tx-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tx-item {
+  border-left: 2px solid var(--border);
+  padding-left: 8px;
+}
+
 /* Pending repeats — not yet paid */
 .pending-section {
   background: var(--card);

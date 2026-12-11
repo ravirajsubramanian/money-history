@@ -32,9 +32,16 @@ import {
   validateAddInvestment,
   removeInvestment,
   restoreInvestment,
+  addSecurity,
+  validateAddSecurity,
+  recordSecurityTransaction,
+  removeSecurityTransaction,
+  restoreSecurityTransaction,
 } from './storeLogic'
 import type {
   AddInvestmentPayload,
+  AddSecurityPayload,
+  AddSecurityTransactionPayload,
   AddTemplatePayload,
   CashFlowTemplateStatus,
   PendingRepeat,
@@ -228,6 +235,15 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       store = { ...s, templates: restoreTemplate(s, deleted.item) }
     } else if (deleted.kind === 'investment') {
       store = { ...s, investments: restoreInvestment(s, deleted.item) }
+    } else if (deleted.kind === 'transaction') {
+      store = {
+        ...s,
+        investments: restoreSecurityTransaction(
+          s,
+          deleted.investmentId,
+          deleted.item,
+        ),
+      }
     } else {
       store = { ...s, templates: restorePendingRepeat(s, deleted.item) }
     }
@@ -410,6 +426,87 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
     [flush],
   )
 
+  const addSecurityAction = useCallback(
+    (payload: AddSecurityPayload) => {
+      validateAddSecurity(stateRef.current.store, payload)
+      const investment = addSecurity(stateRef.current.store, payload)
+      stateRef.current = {
+        store: {
+          ...stateRef.current.store,
+          investments: [...stateRef.current.store.investments, investment],
+        },
+        error: null,
+        viewedYearMonth: stateRef.current.viewedYearMonth,
+      }
+      flush()
+      return investment
+    },
+    [flush],
+  )
+
+  const recordSecurityTransactionAction = useCallback(
+    (investmentId: string, payload: AddSecurityTransactionPayload) => {
+      try {
+        const transaction = recordSecurityTransaction(
+          stateRef.current.store,
+          investmentId,
+          payload,
+        )
+        stateRef.current = {
+          store: {
+            ...stateRef.current.store,
+            investments: stateRef.current.store.investments.map((inv) =>
+              inv.id === investmentId && inv.type !== 'fixed_deposit'
+                ? { ...inv, transactions: [...inv.transactions, transaction] }
+                : inv,
+            ),
+          },
+          error: null,
+          viewedYearMonth: stateRef.current.viewedYearMonth,
+        }
+        flush()
+        return transaction
+      } catch (e) {
+        stateRef.current = {
+          ...stateRef.current,
+          error: e instanceof Error ? e.message : 'Could not record transaction.',
+        }
+        flush()
+        return null
+      }
+    },
+    [flush],
+  )
+
+  const removeSecurityTransactionAction = useCallback(
+    (investmentId: string, transactionId: string) => {
+      const inv = stateRef.current.store.investments.find(
+        (i) => i.id === investmentId,
+      )
+      const tx =
+        inv && inv.type !== 'fixed_deposit'
+          ? inv.transactions.find((t) => t.id === transactionId)
+          : undefined
+      deletedRef.current = tx
+        ? { kind: 'transaction', investmentId, item: tx }
+        : null
+      stateRef.current = {
+        store: {
+          ...stateRef.current.store,
+          investments: removeSecurityTransaction(
+            stateRef.current.store,
+            investmentId,
+            transactionId,
+          ),
+        },
+        error: null,
+        viewedYearMonth: stateRef.current.viewedYearMonth,
+      }
+      flush()
+    },
+    [flush],
+  )
+
   const store = stateRef.current.store
   const accounts = store.accounts
   const actions = store.actions
@@ -461,6 +558,9 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       reset: resetStore,
       addInvestment: addInvestmentAction,
       removeInvestment: removeInvestmentAction,
+      addSecurity: addSecurityAction,
+      recordSecurityTransaction: recordSecurityTransactionAction,
+      removeSecurityTransaction: removeSecurityTransactionAction,
     }
   } else {
     const o = objRef.current

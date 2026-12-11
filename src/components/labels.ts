@@ -2,8 +2,11 @@
 import type { Action, Account, ActionType, PendingRepeat, CashFlowTemplate } from '../types'
 
 // Human-readable name for an account kind.
-export const accountTypeLabel = (accountType: string): string =>
-  accountType === 'credit_card' ? 'Credit card' : 'Savings'
+export const accountTypeLabel = (accountType: string): string => {
+  if (accountType === 'credit_card') return 'Credit card'
+  if (accountType === 'broker') return 'Stock broker'
+  return 'Savings'
+}
 
 export const actionLabel = (action: Action, accounts: Account[]): string => {
   if (action.type === 'salary') {

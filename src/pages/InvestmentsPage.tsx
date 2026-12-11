@@ -1,11 +1,18 @@
-// Investments & Debts: assets (starting with fixed deposits) and, later,
-// liabilities. Investments are separate entities from accounts — an FD is
-// funded from a bank account but is not itself an account.
+// Investments & Debts: assets (fixed deposits, stocks and mutual funds) and,
+// later, liabilities. Investments are separate entities from accounts — an FD
+// is funded from a bank account but is not itself an account; a security holds
+// units transacted at recorded prices/NAV.
 import { useState } from 'react'
 import { Modal } from '../components/Modal'
 import { InvestmentForm } from '../components/InvestmentForm'
+import { SecurityTxForm } from '../components/SecurityTxForm'
 import { formatCurrency, formatDate } from '../format'
-import type { Investment } from '../types'
+import {
+  currentUnitPrice,
+  investmentValue,
+  securityUnits,
+} from '../storeLogic'
+import type { Investment, SecurityInvestment, SecurityTransaction } from '../types'
 
 interface Props {
   store: import('../useStore').StoreApi
@@ -22,9 +29,18 @@ const MATURITY_HANDLING_LABEL: Record<string, string> = {
   credit_to_savings: 'Credit to savings',
 }
 
+const SECURITY_KIND_LABEL: Record<string, string> = {
+  stock: 'Stocks',
+  mutual_fund: 'Mutual funds',
+}
+
 export const InvestmentsPage = ({ store }: Props) => {
   const { accounts, investments } = store
   const [deleting, setDeleting] = useState<Investment | null>(null)
+  const [deletingTx, setDeletingTx] = useState<{
+    investment: SecurityInvestment
+    tx: SecurityTransaction
+  } | null>(null)
 
   const accountName = (id: string | null): string =>
     (id && accounts.find((a) => a.id === id)?.name) || '—'
@@ -40,8 +56,8 @@ export const InvestmentsPage = ({ store }: Props) => {
         <h2 className="widget-title">Investments</h2>
         {investments.length === 0 ? (
           <p className="empty">
-            No investments yet. Fixed deposits (emergency fund) you create will
-            show up here.
+            No investments yet. Fixed deposits (emergency fund), stocks and
+            mutual funds you add will show up here.
           </p>
         ) : (
           <ul className="account-list">
@@ -49,25 +65,67 @@ export const InvestmentsPage = ({ store }: Props) => {
               <li key={inv.id} className="account-item">
                 <div>
                   <div className="account-item-name">{inv.name}</div>
-                  <div className="muted small">
-                    Fixed deposit · funded from {accountName(inv.fundingAccountId)}
-                    {inv.brokerAccountId
-                      ? ` · broker ${accountName(inv.brokerAccountId)}`
-                      : ''}{' '}
-                    · {inv.currency}
-                  </div>
-                  <div className="muted small">
-                    {inv.interestRatePct !== null
-                      ? `${inv.interestRatePct}% p.a. · `
-                      : ''}
-                    {INTEREST_PAYOUT_LABEL[inv.interestPayout]} · matures{' '}
-                    {formatDate(inv.maturityDate)} ·{' '}
-                    {MATURITY_HANDLING_LABEL[inv.maturityHandling]}
-                  </div>
+                  {inv.type === 'fixed_deposit' ? (
+                    <>
+                      <div className="muted small">
+                        Fixed deposit · funded from{' '}
+                        {accountName(inv.fundingAccountId)}
+                        {inv.brokerAccountId
+                          ? ` · broker ${accountName(inv.brokerAccountId)}`
+                          : ''}{' '}
+                        · {inv.currency}
+                      </div>
+                      <div className="muted small">
+                        {inv.interestRatePct !== null
+                          ? `${inv.interestRatePct}% p.a. · `
+                          : ''}
+                        {INTEREST_PAYOUT_LABEL[inv.interestPayout]} · matures{' '}
+                        {formatDate(inv.maturityDate)} ·{' '}
+                        {MATURITY_HANDLING_LABEL[inv.maturityHandling]}
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="muted small">
+                        {SECURITY_KIND_LABEL[inv.type]} ·{' '}
+                        {securityUnits(inv)} units · latest{' '}
+                        {inv.type === 'mutual_fund' ? 'NAV' : 'price'}{' '}
+                        {currentUnitPrice(inv)} · {inv.currency}
+                      </div>
+                      {inv.transactions.length > 0 && (
+                        <ul className="tx-list">
+                          {[...inv.transactions]
+                            .sort((a, b) => a.date.localeCompare(b.date))
+                            .map((tx) => (
+                              <li key={tx.id} className="tx-item muted small">
+                                {formatDate(tx.date)} ·{' '}
+                                {tx.kind === 'buy' ? 'Bought' : 'Redeemed'}{' '}
+                                {tx.units} @ {tx.unitPrice} ·{' '}
+                                {tx.kind === 'buy'
+                                  ? tx.accountIdFrom
+                                    ? `from ${accountName(tx.accountIdFrom)}`
+                                    : 'no transaction'
+                                  : `into ${accountName(tx.accountIdTo)}`}{' '}
+                                <button
+                                  className="text-link danger"
+                                  onClick={() =>
+                                    setDeletingTx({ investment: inv, tx })
+                                  }
+                                  aria-label={`Delete transaction of ${formatDate(tx.date)} for ${inv.name}`}
+                                >
+                                  Delete
+                                </button>
+                              </li>
+                            ))}
+                        </ul>
+                      )}
+                      <SecurityTxForm store={store} investment={inv} />
+                    </>
+                  )}
                 </div>
                 <div className="account-item-right">
                   <div className="account-item-balance">
-                    {formatCurrency(inv.principal, inv.currency)}
+                    {formatCurrency(investmentValue(inv), inv.currency)}
                   </div>
                   <div className="account-item-actions">
                     <button
@@ -100,8 +158,10 @@ export const InvestmentsPage = ({ store }: Props) => {
           onClose={() => setDeleting(null)}
         >
           <p>
-            The principal will go back to the funding bank account. You can undo
-            this for a few seconds afterwards.
+            {deleting.type === 'fixed_deposit'
+              ? 'The principal will go back to the funding bank account. '
+              : 'The holding and all its transactions will be removed. '}
+            You can undo this for a few seconds afterwards.
           </p>
           <div className="modal-actions">
             <button
@@ -118,6 +178,40 @@ export const InvestmentsPage = ({ store }: Props) => {
               }}
             >
               Delete investment
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {deletingTx && (
+        <Modal
+          open
+          title="Delete transaction?"
+          onClose={() => setDeletingTx(null)}
+        >
+          <p>
+            This removes the {deletingTx.tx.kind === 'buy' ? 'buy' : 'redeem'}{' '}
+            of {deletingTx.tx.units} units and reverses its effect on account
+            balances. You can undo this for a few seconds afterwards.
+          </p>
+          <div className="modal-actions">
+            <button
+              className="btn ghost"
+              onClick={() => setDeletingTx(null)}
+            >
+              Cancel
+            </button>
+            <button
+              className="btn primary"
+              onClick={() => {
+                store.removeSecurityTransaction(
+                  deletingTx.investment.id,
+                  deletingTx.tx.id,
+                )
+                setDeletingTx(null)
+              }}
+            >
+              Delete transaction
             </button>
           </div>
         </Modal>
