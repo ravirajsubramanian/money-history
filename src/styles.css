@@ -734,18 +734,6 @@ body {
   background: #eef3ff;
 }
 
-/* Data panel */
-.data-buttons {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-top: 8px;
-}
-
-.hidden-input {
-  display: none;
-}
-
 /* Live balance preview in the record-action form */
 .form-preview {
   background: #eef7ee;
