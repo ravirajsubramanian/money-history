@@ -20,6 +20,14 @@ export const formatDate = (iso: string): string => {
   }
 }
 
+// Formats unit counts / share quantities as a plain number. Eight fractional
+// digits keep genuine small values like 0.00004 visible while trimming
+// floating-point artifacts (0.30000000000000004 → "0.3"); Intl drops the
+// trailing zeros. Display-only: integer paise is not enforced on stored
+// amounts.
+export const formatUnits = (units: number): string =>
+  new Intl.NumberFormat('en-IN', { maximumFractionDigits: 8 }).format(units)
+
 export const todayISO = (): string => {
   return new Date().toISOString().slice(0, 10)
 }

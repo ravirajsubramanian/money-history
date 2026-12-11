@@ -19,7 +19,7 @@ import {
 import type {
   Account,
   AddInvestmentPayload,
-  Investment,
+  FixedDepositInvestment,
   Store,
 } from './types'
 
@@ -54,10 +54,13 @@ const fdPayload = (
   ...over,
 })
 
-const fd = (over: Partial<Investment> = {}): Investment => ({
-  ...addInvestment(createEmptyStore(), fdPayload()),
-  ...over,
-}) as Investment
+const fd = (
+  over: Partial<FixedDepositInvestment> = {},
+): FixedDepositInvestment =>
+  ({
+    ...addInvestment(createEmptyStore(), fdPayload()),
+    ...over,
+  }) as FixedDepositInvestment
 
 const storeWith = (accounts: Account[]): Store => ({
   accounts,
@@ -70,7 +73,10 @@ const storeWith = (accounts: Account[]): Store => ({
 describe('addInvestment', () => {
   it('constructs a fixed deposit from the payload', () => {
     const store = storeWith([bank('bank-1')])
-    const inv = addInvestment(store, fdPayload({ brokerAccountId: 'bank-2' }))
+    const inv = addInvestment(
+      store,
+      fdPayload({ brokerAccountId: 'bank-2' }),
+    ) as FixedDepositInvestment
     expect(inv.type).toBe('fixed_deposit')
     expect(inv.name).toBe('Emergency Fund FD')
     expect(inv.principal).toBe(10_000)

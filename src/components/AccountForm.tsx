@@ -73,6 +73,14 @@ export const AccountForm = ({ store }: Props) => {
             >
               Credit card
             </button>
+            <button
+              type="button"
+              className={`segmented-btn ${accountType === 'broker' ? 'active' : ''}`}
+              aria-pressed={accountType === 'broker'}
+              onClick={() => setAccountType('broker')}
+            >
+              Stock broker
+            </button>
           </div>
           {accountType === 'credit_card' && (
             <p className="muted small">

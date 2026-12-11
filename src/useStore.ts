@@ -32,6 +32,12 @@ import {
   validateAddInvestment,
   removeInvestment,
   restoreInvestment,
+  addSecurity,
+  validateAddSecurity,
+  appendSecurityTransaction,
+  recordSecurityTransaction,
+  removeSecurityTransaction,
+  restoreSecurityTransaction,
   addDebt,
   validateAddDebt,
   removeDebt,
@@ -42,6 +48,8 @@ import type {
   AddDebtPayload,
   AddDebtPaymentPayload,
   AddInvestmentPayload,
+  AddSecurityPayload,
+  AddSecurityTransactionPayload,
   AddTemplatePayload,
   CashFlowTemplateStatus,
   PendingRepeat,
@@ -225,8 +233,36 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
   const undoDeleteAction = useCallback(() => {
     const deleted = deletedRef.current
     if (!deleted) return
-    deletedRef.current = null
     const s = stateRef.current.store
+    if (deleted.kind === 'transaction') {
+      // Restoring can re-enable a redeem that a later transaction already
+      // cleared; validate before consuming the undo item so the user can
+      // still act on it instead of ending up with an invalid holding.
+      try {
+        const investments = restoreSecurityTransaction(
+          s,
+          deleted.investmentId,
+          deleted.item,
+          deleted.index,
+        )
+        deletedRef.current = null
+        stateRef.current = {
+          store: { ...s, investments },
+          error: null,
+          viewedYearMonth: stateRef.current.viewedYearMonth,
+        }
+        flush()
+      } catch (e) {
+        stateRef.current = {
+          ...stateRef.current,
+          store: s,
+          error: e instanceof Error ? e.message : 'Could not undo the transaction.',
+        }
+        flush()
+      }
+      return
+    }
+    deletedRef.current = null
     let store = s
     if (deleted.kind === 'action') {
       store = { ...s, actions: restoreAction(s, deleted.item) }
@@ -420,6 +456,24 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
     [flush],
   )
 
+  const addSecurityAction = useCallback(
+    (payload: AddSecurityPayload) => {
+      validateAddSecurity(stateRef.current.store, payload)
+      const investment = addSecurity(stateRef.current.store, payload)
+      stateRef.current = {
+        store: {
+          ...stateRef.current.store,
+          investments: [...stateRef.current.store.investments, investment],
+        },
+        error: null,
+        viewedYearMonth: stateRef.current.viewedYearMonth,
+      }
+      flush()
+      return investment
+    },
+    [flush],
+  )
+
   const addDebtAction = useCallback(
     (payload: AddDebtPayload) => {
       validateAddDebt(stateRef.current.store, payload)
@@ -438,6 +492,40 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
     [flush],
   )
 
+  const recordSecurityTransactionAction = useCallback(
+    (investmentId: string, payload: AddSecurityTransactionPayload) => {
+      try {
+        const transaction = recordSecurityTransaction(
+          stateRef.current.store,
+          investmentId,
+          payload,
+        )
+        stateRef.current = {
+          store: {
+            ...stateRef.current.store,
+            investments: appendSecurityTransaction(
+              stateRef.current.store,
+              investmentId,
+              transaction,
+            ),
+          },
+          error: null,
+          viewedYearMonth: stateRef.current.viewedYearMonth,
+        }
+        flush()
+        return transaction
+      } catch (e) {
+        stateRef.current = {
+          ...stateRef.current,
+          error: e instanceof Error ? e.message : 'Could not record transaction.',
+        }
+        flush()
+        return null
+      }
+    },
+    [flush],
+  )
+
   const removeDebtAction = useCallback(
     (id: string) => {
       const debts = stateRef.current.store.debts
@@ -448,6 +536,38 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
         store: {
           ...stateRef.current.store,
           debts: removeDebt(stateRef.current.store, id),
+        },
+        error: null,
+        viewedYearMonth: stateRef.current.viewedYearMonth,
+      }
+      flush()
+    },
+    [flush],
+  )
+
+  const removeSecurityTransactionAction = useCallback(
+    (investmentId: string, transactionId: string) => {
+      const inv = stateRef.current.store.investments.find(
+        (i) => i.id === investmentId,
+      )
+      const tx =
+        inv && inv.type !== 'fixed_deposit'
+          ? inv.transactions.find((t) => t.id === transactionId)
+          : undefined
+      const txIndex = tx && inv && inv.type !== 'fixed_deposit'
+        ? inv.transactions.indexOf(tx)
+        : -1
+      deletedRef.current = tx
+        ? { kind: 'transaction', investmentId, index: txIndex, item: tx }
+        : null
+      stateRef.current = {
+        store: {
+          ...stateRef.current.store,
+          investments: removeSecurityTransaction(
+            stateRef.current.store,
+            investmentId,
+            transactionId,
+          ),
         },
         error: null,
         viewedYearMonth: stateRef.current.viewedYearMonth,
@@ -530,6 +650,9 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       reset: resetStore,
       addInvestment: addInvestmentAction,
       removeInvestment: removeInvestmentAction,
+      addSecurity: addSecurityAction,
+      recordSecurityTransaction: recordSecurityTransactionAction,
+      removeSecurityTransaction: removeSecurityTransactionAction,
       addDebt: addDebtAction,
       removeDebt: removeDebtAction,
       addDebtPayment: addDebtPaymentAction,

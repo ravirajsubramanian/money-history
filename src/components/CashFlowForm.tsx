@@ -66,6 +66,11 @@ export const CashFlowForm = ({ store }: Props) => {
   // Salary deposits and transfer sources are bank accounts; credit cards are
   // debt accounts, so they're offered only as a bill's target / payoff's dest.
   const bankAccounts = accounts.filter((a) => a.accountType === 'savings')
+  // Transfers can also move money between a bank account and a stock broker
+  // account (top up the broker, or pull cash back out).
+  const transferAccounts = accounts.filter(
+    (a) => a.accountType === 'savings' || a.accountType === 'broker',
+  )
 
   // Distinct salary sources seen before, offered as autocomplete suggestions.
   const recentSources = useMemo(() => {
@@ -266,7 +271,7 @@ export const CashFlowForm = ({ store }: Props) => {
               <label htmlFor="cf-from">From</label>
               <select id="cf-from" value={accountIdFrom} onChange={(e) => setAccountIdFrom(e.target.value)}>
                 <option value="">Select…</option>
-                {bankAccounts.map((a) => (
+                {transferAccounts.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.name}
                   </option>
