@@ -55,6 +55,7 @@ const storeWith = (accounts: Account[]): Store => ({
   actions: [],
   templates: [],
   investments: [],
+  debts: [],
 })
 
 describe('addAccount with credit_card type', () => {
@@ -173,7 +174,7 @@ describe('credit-card balances', () => {
   it('netWorth includes card debt', () => {
     const action = addAction(createEmptyStore(), bill())
     // 5000 bank + (-2500 card debt)
-    expect(netWorth(accounts, [action])).toBe(2500)
+    expect(netWorth({ accounts, actions: [action], investments: [], debts: [] })).toBe(2500)
   })
 
   it('supports multiple credit cards independently', () => {
@@ -184,7 +185,7 @@ describe('credit-card balances', () => {
     expect(accountBalance(withTwo[1], [bill2])).toBe(0)
     expect(accountBalance(withTwo[2], [bill1])).toBe(0)
     expect(accountBalance(withTwo[2], [bill2])).toBe(-800)
-    expect(netWorth(withTwo, [bill1, bill2])).toBe(5000 - 2500 - 800)
+    expect(netWorth({ accounts: withTwo, actions: [bill1, bill2], investments: [], debts: [] })).toBe(5000 - 2500 - 800)
   })
 })
 

@@ -55,7 +55,7 @@ describe('accountBalanceAsOf / netWorthAsOf', () => {
       transfer('t1', '2024-01-20', 30, 'a', 'a'),
     ]
     expect(accountBalanceAsOf(accounts[0], actions, '2024-01-31')).toBe(150)
-    expect(netWorthAsOf(accounts, actions, '2024-01-31')).toBe(150)
+    expect(netWorthAsOf({ accounts, actions, investments: [], debts: [] }, '2024-01-31')).toBe(150)
     // Cutoff is inclusive.
     expect(accountBalanceAsOf(accounts[0], actions, '2024-01-15')).toBe(150)
   })
@@ -64,7 +64,7 @@ describe('accountBalanceAsOf / netWorthAsOf', () => {
 describe('updateAction', () => {
   it('replaces the editable fields, keeping id/type-status bookkeeping', () => {
     const action = salary('s1', '2024-01-15', 50, 'a')
-    const store: Store = { accounts: [account('a')], actions: [action], templates: [], investments: [] }
+    const store: Store = { accounts: [account('a')], actions: [action], templates: [], investments: [], debts: [] }
     const updated = updateAction(store, 's1', {
       type: 'salary',
       date: '2024-01-16',
@@ -90,6 +90,7 @@ describe('moveAccount', () => {
     actions: [],
     templates: [],
     investments: [],
+  debts: [],
   }
 
   it('swaps with the neighbour up and down', () => {
@@ -106,13 +107,13 @@ describe('moveAccount', () => {
 describe('undo restore helpers', () => {
   it('restoreAction re-adds the deleted action', () => {
     const action = salary('s1', '2024-01-15', 50, 'a')
-    const store: Store = { accounts: [account('a')], actions: [], templates: [], investments: [] }
+    const store: Store = { accounts: [account('a')], actions: [], templates: [], investments: [], debts: [] }
     expect(restoreAction(store, action)).toEqual([action])
   })
 
   it('restoreAccount re-adds the deleted account', () => {
     const acct = account('a', 10)
-    const store: Store = { accounts: [], actions: [], templates: [], investments: [] }
+    const store: Store = { accounts: [], actions: [], templates: [], investments: [], debts: [] }
     expect(restoreAccount(store, acct)).toEqual([acct])
   })
 
@@ -131,7 +132,7 @@ describe('undo restore helpers', () => {
       lastRepeatDate: null,
       dismissedMonths: [],
     }
-    const store: Store = { accounts: [], actions: [], templates: [], investments: [] }
+    const store: Store = { accounts: [], actions: [], templates: [], investments: [], debts: [] }
     expect(restoreTemplate(store, template)).toEqual([template])
   })
 
@@ -169,6 +170,7 @@ describe('undo restore helpers', () => {
         },
       ],
       investments: [],
+  debts: [],
     }
     const templates = restorePendingRepeat(store, repeat)
     expect(templates[0].dismissedMonths).toEqual(['2024-02'])

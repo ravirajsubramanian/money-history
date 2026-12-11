@@ -30,6 +30,12 @@ types (donations, SIPs) are planned down the road — see [`AGENTS.md`](./AGENTS
   credit cards; reorder
   them; see linked-action counts and jump to an account's activity. Deleting an
   account that's referenced by an action is blocked.
+- **Debts** — track mortgage loans and other loans (with or without EMIs)
+  with free-form notes; make part or full payments at any time, with dates,
+  so historical net worth can be reconstructed. Outstanding balances reduce
+  net worth. Credit cards are listed in the Debts section too. Repaying a
+  debt is two manual steps — record the payment under Debts, and the funding
+  transfer from Bank Account 2 under Cash Flow.
 - **Undo** — every delete (action, account, template, dismissed payment) shows
   an undo toast for a few seconds; deleting accounts/templates also asks for
   confirmation first.
