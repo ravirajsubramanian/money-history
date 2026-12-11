@@ -2,6 +2,7 @@
 // The form values are strings (form-friendly); callers convert to/from
 // AddTemplatePayload.
 import type { Account, ActionType, AddTemplatePayload, CashFlowTemplate } from '../types'
+import { isValidAmountFor } from '../storeLogic'
 import { CURRENCY } from '../config'
 
 export interface TemplateFormValues {
@@ -52,10 +53,9 @@ export const toPayload = (
 
 export const hasValidAmount = (values: TemplateFormValues): boolean => {
   if (!values.amount) return false
-  const n = parseFloat(values.amount)
   // A credit-card bill template carries a negative amount; everything else
   // must be positive.
-  return values.type === 'creditBill' ? n < 0 : n > 0
+  return isValidAmountFor(values.type, parseFloat(values.amount))
 }
 
 interface Props {
@@ -65,6 +65,22 @@ interface Props {
 }
 
 export const TemplateFields = ({ values, onChange, accounts }: Props) => {
+  // Switching action type drops the account selection, which is type-specific.
+  // An existing credit-card destination is kept when switching to the bill
+  // type (the only valid target there); any other retained destination is
+  // cleared so a stale account can't linger as an invalid target. A no-op
+  // click on the already-active type is ignored so the current selection is
+  // never wiped by accident.
+  const changeType = (next: ActionType) => {
+    if (next === values.type) return
+    const keepsCard =
+      next === 'creditBill' &&
+      accounts.some(
+        (a) => a.id === values.accountIdTo && a.accountType === 'credit_card',
+      )
+    onChange(keepsCard ? { type: next } : { type: next, accountIdTo: '' })
+  }
+
   return (
     <>
       <div className="field">
@@ -73,21 +89,21 @@ export const TemplateFields = ({ values, onChange, accounts }: Props) => {
           <button
             type="button"
             className={`segmented-btn ${values.type === 'salary' ? 'active' : ''}`}
-            onClick={() => onChange({ type: 'salary' })}
+            onClick={() => changeType('salary')}
           >
             Income (salary)
           </button>
           <button
             type="button"
             className={`segmented-btn ${values.type === 'transfer' ? 'active' : ''}`}
-            onClick={() => onChange({ type: 'transfer' })}
+            onClick={() => changeType('transfer')}
           >
             Transfer
           </button>
           <button
             type="button"
             className={`segmented-btn ${values.type === 'creditBill' ? 'active' : ''}`}
-            onClick={() => onChange({ type: 'creditBill' })}
+            onClick={() => changeType('creditBill')}
           >
             Credit card bill
           </button>
@@ -160,11 +176,16 @@ export const TemplateFields = ({ values, onChange, accounts }: Props) => {
               onChange={(e) => onChange({ accountIdTo: e.target.value })}
             >
               <option value="">Select…</option>
-              {accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
+              {/* Salary deposits go to bank accounts; keep the current account
+                  as an option even if it's a card so editing an imported
+                  template never blanks out its value. */}
+              {accounts
+                .filter((a) => a.accountType === 'savings' || a.id === values.accountIdTo)
+                .map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
             </select>
           </div>
         </>
@@ -178,11 +199,16 @@ export const TemplateFields = ({ values, onChange, accounts }: Props) => {
               onChange={(e) => onChange({ accountIdFrom: e.target.value })}
             >
               <option value="">Select…</option>
-              {accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
+              {/* Transfer sources are bank accounts; keep the current account
+                  as an option even if it's a card so editing an imported
+                  template never blanks out its value. */}
+              {accounts
+                .filter((a) => a.accountType === 'savings' || a.id === values.accountIdFrom)
+                .map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
             </select>
           </div>
           <div>

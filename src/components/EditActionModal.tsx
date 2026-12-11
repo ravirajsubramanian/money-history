@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { Modal } from './Modal'
 import { actionLabel } from './labels'
+import { isValidAmountFor } from '../storeLogic'
 import type { Account, Action, AddActionPayload } from '../types'
 
 interface Props {
@@ -24,9 +25,7 @@ export const EditActionModal = ({ action, accounts, onClose, onSave }: Props) =>
   const isTransfer = action.type === 'transfer'
   const isCreditBill = action.type === 'creditBill'
   // Credit-card bills are negative amounts; other actions must be positive.
-  const hasAmount =
-    Boolean(amount) &&
-    (isCreditBill ? parseFloat(amount) < 0 : parseFloat(amount) > 0)
+  const hasAmount = isValidAmountFor(action.type, parseFloat(amount))
 
   const save = () => {
     if (!date) {
@@ -111,11 +110,16 @@ export const EditActionModal = ({ action, accounts, onClose, onSave }: Props) =>
               onChange={(e) => setAccountIdFrom(e.target.value)}
             >
               <option value="">Select…</option>
-              {accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
+              {/* Transfer sources are bank accounts; keep the current account
+                  as an option even if it's a card so editing an imported
+                  record never blanks out its value. */}
+              {accounts
+                .filter((a) => a.accountType === 'savings' || a.id === accountIdFrom)
+                .map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
             </select>
           </div>
           <div>
@@ -153,11 +157,16 @@ export const EditActionModal = ({ action, accounts, onClose, onSave }: Props) =>
               onChange={(e) => setAccountIdTo(e.target.value)}
             >
               <option value="">Select…</option>
-              {accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
+              {/* Salary deposits go to bank accounts; keep the current account
+                  as an option even if it's a card so editing an imported
+                  record never blanks out its value. */}
+              {accounts
+                .filter((a) => a.accountType === 'savings' || a.id === accountIdTo)
+                .map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
             </select>
           </div>
         </>

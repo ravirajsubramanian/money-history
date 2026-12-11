@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Modal } from './Modal'
 import { pendingLabel } from './labels'
+import { isValidAmountFor } from '../storeLogic'
 import type { PendingRepeat } from '../types'
 
 interface Props {
@@ -15,6 +16,10 @@ export const MarkPaidModal = ({ repeat, onClose, onConfirm }: Props) => {
   const [value, setValue] = useState<string>(() => repeat.amount.toString())
   // A credit-card bill repeat is paid as a negative amount; others positive.
   const isCreditBill = repeat.type === 'creditBill'
+  const amount = parseFloat(value)
+  // Disable the confirm button until the amount is valid for this repeat's
+  // type, instead of silently doing nothing on click.
+  const canConfirm = isValidAmountFor(repeat.type, amount)
 
   return (
     <Modal open title={`Mark as paid – ${pendingLabel(repeat, [])}`} onClose={onClose}>
@@ -42,9 +47,8 @@ export const MarkPaidModal = ({ repeat, onClose, onConfirm }: Props) => {
         </button>
         <button
           className="btn primary"
+          disabled={!canConfirm}
           onClick={() => {
-            const amount = parseFloat(value)
-            if (!(isCreditBill ? amount < 0 : amount > 0)) return
             onConfirm(amount)
           }}
         >

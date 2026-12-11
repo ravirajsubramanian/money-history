@@ -1,7 +1,8 @@
 // Export / import helpers for the whole store, plus CSV export for cash flow.
 // Pure functions — the UI handles file download/upload.
 
-import type { Store } from './types'
+import { isValidAmountFor } from './storeLogic'
+import type { ActionType, Store } from './types'
 
 const download = (filename: string, text: string, mime: string) => {
   const blob = new Blob([text], { type: mime })
@@ -105,11 +106,29 @@ export const parseStoreJson = (text: string): ImportResult => {
   const accountRefOk = (v: unknown) =>
     v === null || (typeof v === 'string' && accountIds.has(v))
 
+  // Map account id -> accountType so we can enforce that credit bills target a
+  // credit-card account — the same rule the app enforces when recording one —
+  // so a hand-edited backup can't smuggle in a bill against a savings account.
+  const accountTypeById = new Map<string, unknown>()
+  for (const a of accounts) {
+    const acct = a as { id?: unknown; accountType?: unknown }
+    if (typeof acct.id === 'string') {
+      accountTypeById.set(acct.id, acct.accountType)
+    }
+  }
+
+  const creditBillTargetOk = (v: { type?: unknown; accountIdTo?: unknown }) => {
+    if (v.type !== 'creditBill') return true
+    const toId = v.accountIdTo
+    return (
+      typeof toId === 'string' && accountTypeById.get(toId) === 'credit_card'
+    )
+  }
+
   // Amounts must be positive — except credit-card bills, which are recorded
   // as negative amounts (the bill drives the card's balance into debt).
   const amountOk = (v: unknown, type: unknown) =>
-    typeof v === 'number' &&
-    (type === 'creditBill' ? v < 0 : v > 0)
+    typeof v === 'number' && isValidAmountFor(type as ActionType, v)
 
   const actionOk = actions.every(
     (a) =>
@@ -117,6 +136,7 @@ export const parseStoreJson = (text: string): ImportResult => {
       typeof a === 'object' &&
       typeof (a as { id?: unknown }).id === 'string' &&
       amountOk((a as { amount?: unknown }).amount, (a as { type?: unknown }).type) &&
+      creditBillTargetOk(a as { type?: unknown; accountIdTo?: unknown }) &&
       accountRefOk((a as { accountIdTo?: unknown }).accountIdTo) &&
       accountRefOk((a as { accountIdFrom?: unknown }).accountIdFrom),
   )
@@ -130,6 +150,7 @@ export const parseStoreJson = (text: string): ImportResult => {
       typeof t === 'object' &&
       typeof (t as { id?: unknown }).id === 'string' &&
       amountOk((t as { amount?: unknown }).amount, (t as { type?: unknown }).type) &&
+      creditBillTargetOk(t as { type?: unknown; accountIdTo?: unknown }) &&
       accountRefOk((t as { accountIdTo?: unknown }).accountIdTo) &&
       accountRefOk((t as { accountIdFrom?: unknown }).accountIdFrom),
   )

@@ -25,17 +25,17 @@ export const TemplateItem = ({ template, accounts, onEdit, onToggleStatus, onDel
         <button
           className={`text-link ${active ? 'danger' : 'primary'}`}
           onClick={onToggleStatus}
-          aria-label={active ? `Pause ${template.sourceLabel}` : `Resume ${template.sourceLabel}`}
+          aria-label={active ? `Pause ${label}` : `Resume ${label}`}
         >
           {active ? 'Pause' : 'Resume'}
         </button>
-        <button className="text-link" onClick={onEdit} aria-label={`Edit template ${template.sourceLabel}`}>
+        <button className="text-link" onClick={onEdit} aria-label={`Edit template ${label}`}>
           Edit
         </button>
         <button
           className="text-link danger"
           onClick={onDelete}
-          aria-label={`Delete template ${template.sourceLabel}`}
+          aria-label={`Delete template ${label}`}
         >
           Delete
         </button>

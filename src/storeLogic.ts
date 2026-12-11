@@ -2,6 +2,7 @@ import {
   Account,
   Action,
   ActionStatus,
+  ActionType,
   AddActionPayload,
   AddAccountPayload,
   AddTemplatePayload,
@@ -256,6 +257,19 @@ export const removeTemplate = (store: Store, id: string): CashFlowTemplate[] =>
 // Error types for validation failures.
 export class ValidationError extends Error {}
 
+// Single source of truth for the amount-sign rule: a credit-card bill is a
+// NEGATIVE amount (the bill drives the card's balance into debt); every other
+// action type carries a POSITIVE amount. The amount must also be finite — an
+// unparseable (NaN) or non-finite value (e.g. Infinity from a hand-edited
+// backup) is never valid. The record/edit/mark-paid forms, template validation
+// and the JSON import validator all defer to this predicate so the rule lives
+// in exactly one place.
+export const isValidAmountFor = (
+  type: ActionType,
+  amount: number,
+): boolean =>
+  Number.isFinite(amount) && (type === 'creditBill' ? amount < 0 : amount > 0)
+
 export const validateAddAction = (
   store: Store,
   payload: AddActionPayload,
@@ -264,7 +278,7 @@ export const validateAddAction = (
     // A credit-card bill is recorded as a NEGATIVE amount on the card: the
     // bill makes the card's balance go down (into debt). Paying it off is a
     // regular transfer into the card, which pushes the balance back up.
-    if (!(payload.amount < 0)) {
+    if (!isValidAmountFor(payload.type, payload.amount)) {
       throw new ValidationError(
         'A credit card bill must be a negative amount (e.g. -2500).',
       )
@@ -280,7 +294,7 @@ export const validateAddAction = (
     }
     return
   }
-  if (!(payload.amount > 0)) {
+  if (!isValidAmountFor(payload.type, payload.amount)) {
     throw new ValidationError('Amount must be greater than zero.')
   }
   if (!store.accounts.some((a) => a.id === payload.accountIdTo)) {

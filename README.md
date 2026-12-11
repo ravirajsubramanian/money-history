@@ -21,7 +21,7 @@ to wife/parents) are planned down the road — see [`AGENTS.md`](./AGENTS.md).
   single account; edit or delete any recorded action (deletes are undoable).
   Pending repeats from recurring templates can be marked paid, adjusted for the
   month, or dismissed, with month navigation and a jump-to-this-month control.
-- **Accounts (`/accounts`)** — add, edit, and delete bank accounts and
+- **Accounts (`/accounts`)** — add and delete bank accounts and
   credit cards; reorder
   them; see linked-action counts and jump to an account's activity. Deleting an
   account that's referenced by an action is blocked.
