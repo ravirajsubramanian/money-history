@@ -45,7 +45,10 @@ export const toPayload = (
   dayOfMonth: Number(values.dayOfMonth),
   amount: parseFloat(values.amount),
   currency: values.currency,
-  accountIdFrom: values.type === 'transfer' ? values.accountIdFrom || null : null,
+  accountIdFrom:
+    values.type === 'transfer' || values.type === 'fixedDeposit'
+      ? values.accountIdFrom || null
+      : null,
   accountIdTo: values.accountIdTo,
   sourceLabel: values.sourceLabel.trim(),
   notes: values.notes,
@@ -67,18 +70,23 @@ interface Props {
 export const TemplateFields = ({ values, onChange, accounts }: Props) => {
   // Switching action type drops the account selection, which is type-specific.
   // An existing credit-card destination is kept when switching to the bill
-  // type (the only valid target there); any other retained destination is
+  // type (the only valid target there), and an existing fixed-deposit
+  // destination when switching to the FD type; any other retained destination is
   // cleared so a stale account can't linger as an invalid target. A no-op
   // click on the already-active type is ignored so the current selection is
   // never wiped by accident.
   const changeType = (next: ActionType) => {
     if (next === values.type) return
-    const keepsCard =
-      next === 'creditBill' &&
-      accounts.some(
-        (a) => a.id === values.accountIdTo && a.accountType === 'credit_card',
-      )
-    onChange(keepsCard ? { type: next } : { type: next, accountIdTo: '' })
+    const keepsTo =
+      (next === 'creditBill' &&
+        accounts.some(
+          (a) => a.id === values.accountIdTo && a.accountType === 'credit_card',
+        )) ||
+      (next === 'fixedDeposit' &&
+        accounts.some(
+          (a) => a.id === values.accountIdTo && a.accountType === 'fixed_deposit',
+        ))
+    onChange(keepsTo ? { type: next } : { type: next, accountIdTo: '' })
   }
 
   return (
@@ -106,6 +114,13 @@ export const TemplateFields = ({ values, onChange, accounts }: Props) => {
             onClick={() => changeType('creditBill')}
           >
             Credit card bill
+          </button>
+          <button
+            type="button"
+            className={`segmented-btn ${values.type === 'fixedDeposit' ? 'active' : ''}`}
+            onClick={() => changeType('fixedDeposit')}
+          >
+            Fixed deposit
           </button>
         </div>
       </div>
@@ -139,7 +154,47 @@ export const TemplateFields = ({ values, onChange, accounts }: Props) => {
         )}
       </div>
 
-      {values.type === 'creditBill' ? (
+      {values.type === 'fixedDeposit' ? (
+        <div className="field two-col">
+          <div>
+            <label htmlFor="tf-fd-from">From (bank account)</label>
+            <select
+              id="tf-fd-from"
+              value={values.accountIdFrom}
+              onChange={(e) => onChange({ accountIdFrom: e.target.value })}
+            >
+              <option value="">Select…</option>
+              {/* FD sources are bank accounts; keep the current account as an
+                  option even if it's a card so editing an imported template
+                  never blanks out its value. */}
+              {accounts
+                .filter((a) => a.accountType === 'savings' || a.id === values.accountIdFrom)
+                .map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="tf-fd-to">Fixed deposit</label>
+            <select
+              id="tf-fd-to"
+              value={values.accountIdTo}
+              onChange={(e) => onChange({ accountIdTo: e.target.value })}
+            >
+              <option value="">Select…</option>
+              {accounts
+                .filter((a) => a.accountType === 'fixed_deposit' || a.id === values.accountIdTo)
+                .map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+            </select>
+          </div>
+        </div>
+      ) : values.type === 'creditBill' ? (
         <div className="field">
           <label htmlFor="tf-card">Credit card</label>
           <select

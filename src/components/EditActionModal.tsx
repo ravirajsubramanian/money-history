@@ -24,6 +24,7 @@ export const EditActionModal = ({ action, accounts, onClose, onSave }: Props) =>
 
   const isTransfer = action.type === 'transfer'
   const isCreditBill = action.type === 'creditBill'
+  const isFixedDeposit = action.type === 'fixedDeposit'
   // Credit-card bills are negative amounts; other actions must be positive.
   const hasAmount = isValidAmountFor(action.type, parseFloat(amount))
 
@@ -38,7 +39,8 @@ export const EditActionModal = ({ action, accounts, onClose, onSave }: Props) =>
         date,
         amount: parseFloat(amount),
         currency: action.currency,
-        accountIdFrom: isTransfer ? accountIdFrom || null : null,
+        accountIdFrom:
+          isTransfer || isFixedDeposit ? accountIdFrom || null : null,
         accountIdTo,
         sourceLabel: sourceLabel.trim(),
         notes,
@@ -82,7 +84,47 @@ export const EditActionModal = ({ action, accounts, onClose, onSave }: Props) =>
         )}
       </div>
 
-      {isCreditBill ? (
+      {isFixedDeposit ? (
+        <div className="field two-col">
+          <div>
+            <label htmlFor="ea-fd-from">From (bank account)</label>
+            <select
+              id="ea-fd-from"
+              value={accountIdFrom}
+              onChange={(e) => setAccountIdFrom(e.target.value)}
+            >
+              <option value="">Select…</option>
+              {/* FD sources are bank accounts; keep the current account as an
+                  option even if it's a card so editing an imported record
+                  never blanks out its value. */}
+              {accounts
+                .filter((a) => a.accountType === 'savings' || a.id === accountIdFrom)
+                .map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="ea-fd-to">Fixed deposit</label>
+            <select
+              id="ea-fd-to"
+              value={accountIdTo}
+              onChange={(e) => setAccountIdTo(e.target.value)}
+            >
+              <option value="">Select…</option>
+              {accounts
+                .filter((a) => a.accountType === 'fixed_deposit' || a.id === accountIdTo)
+                .map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+            </select>
+          </div>
+        </div>
+      ) : isCreditBill ? (
         <div className="field">
           <label htmlFor="ea-card">Credit card</label>
           <select

@@ -56,7 +56,8 @@ export const accountBalance = (
   let balance = account.openingBalance
   for (const a of actions) {
     if (a.accountIdTo === account.id) balance += a.amount
-    if (a.accountIdFrom === account.id && a.type === 'transfer') balance -= a.amount
+    if (a.accountIdFrom === account.id && (a.type === 'transfer' || a.type === 'fixedDeposit'))
+      balance -= a.amount
   }
   return balance
 }
@@ -73,7 +74,8 @@ export const accountBalanceAsOf = (
   for (const a of actions) {
     if (a.date > cutoffIso) continue
     if (a.accountIdTo === account.id) balance += a.amount
-    if (a.accountIdFrom === account.id && a.type === 'transfer') balance -= a.amount
+    if (a.accountIdFrom === account.id && (a.type === 'transfer' || a.type === 'fixedDeposit'))
+      balance -= a.amount
   }
   return balance
 }
@@ -309,6 +311,35 @@ export const validateAddAction = (
     }
     if (!store.accounts.some((a) => a.id === payload.accountIdFrom)) {
       throw new ValidationError('Source account does not exist.')
+    }
+  }
+  if (payload.type === 'fixedDeposit') {
+    // An FD creation moves money from a bank account into a fixed deposit.
+    if (
+      !payload.accountIdFrom ||
+      payload.accountIdFrom === payload.accountIdTo
+    ) {
+      throw new ValidationError(
+        'Fixed deposit requires two different accounts.',
+      )
+    }
+    const from = store.accounts.find((a) => a.id === payload.accountIdFrom)
+    if (!from) {
+      throw new ValidationError('Source account does not exist.')
+    }
+    if (from.accountType !== 'savings') {
+      throw new ValidationError(
+        'Fixed deposits must be created from a bank account.',
+      )
+    }
+    const to = store.accounts.find((a) => a.id === payload.accountIdTo)
+    if (!to) {
+      throw new ValidationError('Destination account does not exist.')
+    }
+    if (to.accountType !== 'fixed_deposit') {
+      throw new ValidationError(
+        'Fixed deposits must target a fixed deposit account.',
+      )
     }
   }
 }

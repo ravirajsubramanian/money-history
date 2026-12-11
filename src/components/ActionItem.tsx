@@ -11,7 +11,7 @@ interface Props {
 
 export const ActionItem = ({ action, accounts, onEdit, onDelete }: Props) => {
   const cls =
-    action.type === 'creditBill'
+    action.type === 'creditBill' || action.type === 'fixedDeposit'
       ? 'action-out'
       : action.type === 'transfer'
         ? 'action-transfer'
@@ -33,7 +33,9 @@ export const ActionItem = ({ action, accounts, onEdit, onDelete }: Props) => {
             formatCurrency(action.amount, action.currency)
           ) : (
             <>
-              {action.type === 'transfer' ? '·' : '+'}
+              {action.type === 'transfer' || action.type === 'fixedDeposit'
+                ? '·'
+                : '+'}
               {formatCurrency(action.amount, action.currency)}
             </>
           )}

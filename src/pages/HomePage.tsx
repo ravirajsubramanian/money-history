@@ -6,6 +6,7 @@ import { AccountForm } from '../components/AccountForm'
 import { DataPanel } from '../components/DataPanel'
 import { Tip } from '../components/Tip'
 import { formatCurrency } from '../format'
+import { accountTypeLabel } from '../components/labels'
 
 interface Props {
   store: StoreApi
@@ -33,11 +34,13 @@ export const HomePage = ({ store }: Props) => {
     let income = 0
     let transferred = 0
     let billed = 0
+    let invested = 0
     for (const a of actions) {
       if (!a.date.startsWith(ym)) continue
       if (a.type === 'salary') income += a.amount
       else if (a.type === 'transfer') transferred += a.amount
       else if (a.type === 'creditBill') billed += a.amount
+      else if (a.type === 'fixedDeposit') invested += a.amount
     }
     // Pending repeats for the current calendar month, derived independently of
     // the shared viewedYearMonth that Cash Flow tracks.
@@ -45,7 +48,7 @@ export const HomePage = ({ store }: Props) => {
       { accounts, actions, templates: store.templates },
       ym,
     ).length
-    return { income, transferred, billed, pending }
+    return { income, transferred, billed, invested, pending }
   }, [actions, accounts, store.templates, ym])
 
   const totalBalance = useMemo(
@@ -76,6 +79,14 @@ export const HomePage = ({ store }: Props) => {
               <span className="muted">·</span>
               <span>
                 <strong>{formatCurrency(month.billed)}</strong> card billed
+              </span>
+            </>
+          )}
+          {month.invested !== 0 && (
+            <>
+              <span className="muted">·</span>
+              <span>
+                <strong>{formatCurrency(month.invested)}</strong> into fixed deposits
               </span>
             </>
           )}
@@ -114,7 +125,7 @@ export const HomePage = ({ store }: Props) => {
                       {a.bank ? <span className="muted"> · {a.bank}</span> : null}
                     </div>
                     <div className="muted small">
-                      {a.accountType === 'credit_card' ? 'Credit card' : 'Savings'} ·{' '}
+                      {accountTypeLabel(a.accountType)} ·{' '}
                       {a.currency}
                     </div>
                   </div>

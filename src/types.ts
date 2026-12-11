@@ -1,6 +1,6 @@
 // Core data types for Money History
 
-export type AccountType = 'savings' | 'credit_card'
+export type AccountType = 'savings' | 'credit_card' | 'fixed_deposit'
 
 export interface Account {
   id: string
@@ -11,7 +11,7 @@ export interface Account {
   openingBalance: number
 }
 
-export type ActionType = 'salary' | 'transfer' | 'creditBill'
+export type ActionType = 'salary' | 'transfer' | 'creditBill' | 'fixedDeposit'
 
 // repeatStatus bookkeeping. Only used for bookkeeping; balance / net-worth /
 // delete consumers read type, amount and account ids and ignore this field.
