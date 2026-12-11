@@ -34,6 +34,7 @@ import {
   restoreInvestment,
   addSecurity,
   validateAddSecurity,
+  appendSecurityTransaction,
   recordSecurityTransaction,
   removeSecurityTransaction,
   restoreSecurityTransaction,
@@ -455,10 +456,10 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
         stateRef.current = {
           store: {
             ...stateRef.current.store,
-            investments: stateRef.current.store.investments.map((inv) =>
-              inv.id === investmentId && inv.type !== 'fixed_deposit'
-                ? { ...inv, transactions: [...inv.transactions, transaction] }
-                : inv,
+            investments: appendSecurityTransaction(
+              stateRef.current.store,
+              investmentId,
+              transaction,
             ),
           },
           error: null,

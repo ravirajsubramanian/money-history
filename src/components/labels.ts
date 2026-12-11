@@ -8,6 +8,13 @@ export const accountTypeLabel = (accountType: string): string => {
   return 'Savings'
 }
 
+// Human-readable names for the unit-based investment kinds (stocks and
+// mutual funds). Shared by the investment form and the investments page.
+export const SECURITY_KIND_LABEL: Record<'stock' | 'mutual_fund', string> = {
+  stock: 'Stocks',
+  mutual_fund: 'Mutual funds',
+}
+
 export const actionLabel = (action: Action, accounts: Account[]): string => {
   if (action.type === 'salary') {
     return action.sourceLabel || 'Income'

@@ -9,6 +9,7 @@ import {
   accountBalance,
   accountBalanceAsOf,
   addSecurity,
+  appendSecurityTransaction,
   createEmptyStore,
   currentUnitPrice,
   investmentValue,
@@ -216,6 +217,45 @@ describe('recordSecurityTransaction', () => {
     expect(() =>
       recordSecurityTransaction(store, inv.id, redeemPayload({ units: 11 })),
     ).toThrow(/more than the 10 units held/)
+  })
+
+  it('tolerates floating-point noise when redeeming everything', () => {
+    // 0.1 + 0.2 = 0.30000000000000004; redeeming the exact sum must not be
+    // rejected by the epsilon-free comparison.
+    const base = storeWith([account('bank-1')])
+    const inv = addSecurity(base, {
+      type: 'mutual_fund',
+      name: 'Fractional',
+      currency: 'INR',
+    }) as SecurityInvestment
+    const seed = storeWith(base.accounts, [inv])
+    let store = seed
+    for (const units of [0.1, 0.2]) {
+      const tx = recordSecurityTransaction(store, inv.id, buyPayload({
+        units,
+        unitPrice: 20,
+      }))
+      store = {
+        ...store,
+        investments: appendSecurityTransaction(store, inv.id, tx),
+      }
+    }
+    const held = securityUnits(
+      store.investments[0] as SecurityInvestment,
+    )
+    expect(held).not.toBe(0.3) // float noise is real…
+    expect(() =>
+      recordSecurityTransaction(store, inv.id, redeemPayload({
+        units: held,
+        unitPrice: 20,
+      })),
+    ).not.toThrow()
+    expect(() =>
+      recordSecurityTransaction(store, inv.id, redeemPayload({
+        units: held + 1,
+        unitPrice: 20,
+      })),
+    ).toThrow(ValidationError)
   })
 
   it('rejects non-positive units or price', () => {

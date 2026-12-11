@@ -69,6 +69,10 @@ const isOutflow = (a: Action): boolean =>
 // Sum of the money that left an account for investments and the money that
 // came back from them: fixed-deposit principal (funding) and securities
 // transactions (buys draw from a bank/broker account, redeems pay into one).
+//
+// NOTE: security transactions affect account balances and net worth, but they
+// are deliberately NOT cash-flow Actions — they do not appear in monthly
+// spend/income summaries. Portfolio moves are not income or expenses.
 const investmentFlow = (
   investments: Investment[],
   accountId: string,
@@ -451,12 +455,28 @@ export const validateSecurityTransaction = (
     )
   }
   const held = securityUnits(inv)
-  if (payload.units > held) {
+  // Compare with a small epsilon so a redeem of units that were bought as a
+  // sum of fractional buys (e.g. 0.1 + 0.2 = 0.30000000000000004) is not
+  // rejected by floating-point noise.
+  if (payload.units > held + 1e-9) {
     throw new ValidationError(
       `Cannot redeem more than the ${held} units held.`,
     )
   }
 }
+
+// Append a transaction to a security holding (used when recording a new
+// transaction and when undoing a deleted one).
+export const appendSecurityTransaction = (
+  store: Store,
+  investmentId: string,
+  transaction: SecurityTransaction,
+): Investment[] =>
+  store.investments.map((inv) =>
+    inv.id === investmentId && inv.type !== 'fixed_deposit'
+      ? { ...inv, transactions: [...inv.transactions, transaction] }
+      : inv,
+  )
 
 // Drop one transaction from a security; returns the remaining investments.
 export const removeSecurityTransaction = (
@@ -478,12 +498,7 @@ export const restoreSecurityTransaction = (
   store: Store,
   investmentId: string,
   transaction: SecurityTransaction,
-): Investment[] =>
-  store.investments.map((inv) =>
-    inv.id === investmentId && inv.type !== 'fixed_deposit'
-      ? { ...inv, transactions: [...inv.transactions, transaction] }
-      : inv,
-  )
+): Investment[] => appendSecurityTransaction(store, investmentId, transaction)
 
 // Undo support: re-insert a previously deleted investment.
 export const restoreInvestment = (

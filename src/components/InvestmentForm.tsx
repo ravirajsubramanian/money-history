@@ -6,6 +6,7 @@ import { Modal } from './Modal'
 import type { StoreApi } from '../useStore'
 import { CURRENCY } from '../config'
 import { todayISO } from '../format'
+import { SECURITY_KIND_LABEL } from './labels'
 import type { InterestPayout, MaturityHandling } from '../types'
 
 interface Props {
@@ -16,8 +17,7 @@ type InvestmentKind = 'fixed_deposit' | 'stock' | 'mutual_fund'
 
 const KIND_LABEL: Record<InvestmentKind, string> = {
   fixed_deposit: 'Fixed deposit',
-  stock: 'Stocks',
-  mutual_fund: 'Mutual funds',
+  ...SECURITY_KIND_LABEL,
 }
 
 const INTEREST_PAYOUT_LABEL: Record<InterestPayout, string> = {

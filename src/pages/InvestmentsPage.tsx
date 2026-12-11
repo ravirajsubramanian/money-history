@@ -6,7 +6,8 @@ import { useState } from 'react'
 import { Modal } from '../components/Modal'
 import { InvestmentForm } from '../components/InvestmentForm'
 import { SecurityTxForm } from '../components/SecurityTxForm'
-import { formatCurrency, formatDate } from '../format'
+import { formatCurrency, formatDate, formatUnits } from '../format'
+import { SECURITY_KIND_LABEL } from '../components/labels'
 import {
   currentUnitPrice,
   investmentValue,
@@ -27,11 +28,6 @@ const MATURITY_HANDLING_LABEL: Record<string, string> = {
   reinvest_all: 'Renew principal + interest',
   reinvest_principal: 'Renew principal alone',
   credit_to_savings: 'Credit to savings',
-}
-
-const SECURITY_KIND_LABEL: Record<string, string> = {
-  stock: 'Stocks',
-  mutual_fund: 'Mutual funds',
 }
 
 export const InvestmentsPage = ({ store }: Props) => {
@@ -88,9 +84,10 @@ export const InvestmentsPage = ({ store }: Props) => {
                     <>
                       <div className="muted small">
                         {SECURITY_KIND_LABEL[inv.type]} ·{' '}
-                        {securityUnits(inv)} units · latest{' '}
+                        {formatUnits(securityUnits(inv))} units · latest{' '}
                         {inv.type === 'mutual_fund' ? 'NAV' : 'price'}{' '}
-                        {currentUnitPrice(inv)} · {inv.currency}
+                        {formatCurrency(currentUnitPrice(inv), inv.currency)} ·{' '}
+                        {inv.currency}
                       </div>
                       {inv.transactions.length > 0 && (
                         <ul className="tx-list">
@@ -100,7 +97,8 @@ export const InvestmentsPage = ({ store }: Props) => {
                               <li key={tx.id} className="tx-item muted small">
                                 {formatDate(tx.date)} ·{' '}
                                 {tx.kind === 'buy' ? 'Bought' : 'Redeemed'}{' '}
-                                {tx.units} @ {tx.unitPrice} ·{' '}
+                                {formatUnits(tx.units)} @{' '}
+                                {formatCurrency(tx.unitPrice, inv.currency)} ·{' '}
                                 {tx.kind === 'buy'
                                   ? tx.accountIdFrom
                                     ? `from ${accountName(tx.accountIdFrom)}`
@@ -190,9 +188,12 @@ export const InvestmentsPage = ({ store }: Props) => {
           onClose={() => setDeletingTx(null)}
         >
           <p>
-            This removes the {deletingTx.tx.kind === 'buy' ? 'buy' : 'redeem'}{' '}
-            of {deletingTx.tx.units} units and reverses its effect on account
-            balances. You can undo this for a few seconds afterwards.
+            {deletingTx.tx.kind === 'buy'
+              ? deletingTx.tx.accountIdFrom
+                ? 'This removes the buy, puts its money back into the account it was drawn from, and undoes its effect on the holding. '
+                : 'This removes the buy and its units. No account was involved. '
+              : 'This removes the redeem and its units, and takes the money back out of the account it was paid into. '}
+            You can undo this for a few seconds afterwards.
           </p>
           <div className="modal-actions">
             <button

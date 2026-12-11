@@ -69,6 +69,8 @@ export interface FixedDepositInvestment extends InvestmentBase {
 }
 
 // A stock or mutual-fund holding: value comes entirely from its transactions.
+// Currency lives on the holding itself (one currency per security); buys and
+// redeems do not carry a per-transaction currency.
 export interface SecurityInvestment extends InvestmentBase {
   type: 'stock' | 'mutual_fund'
   transactions: SecurityTransaction[]

@@ -20,6 +20,12 @@ export const formatDate = (iso: string): string => {
   }
 }
 
+// Formats unit counts / share quantities as a plain number, trimming
+// floating-point noise (0.1 + 0.2 = 0.30000000000000004). Display-only:
+// integer paise is not enforced on stored amounts.
+export const formatUnits = (units: number): string =>
+  new Intl.NumberFormat('en-IN', { maximumFractionDigits: 4 }).format(units)
+
 export const todayISO = (): string => {
   return new Date().toISOString().slice(0, 10)
 }
