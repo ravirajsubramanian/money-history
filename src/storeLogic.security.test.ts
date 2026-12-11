@@ -12,6 +12,7 @@ import {
   appendSecurityTransaction,
   createEmptyStore,
   currentUnitPrice,
+  hasLinkedRecords,
   investmentValue,
   netWorth,
   netWorthAsOf,
@@ -219,9 +220,10 @@ describe('recordSecurityTransaction', () => {
     ).toThrow(/more than the 10 units held/)
   })
 
-  it('tolerates floating-point noise when redeeming everything', () => {
-    // 0.1 + 0.2 = 0.30000000000000004; redeeming the exact sum must not be
-    // rejected by the epsilon-free comparison.
+  it('tolerates floating-point noise when redeeming a partial holding', () => {
+    // Buy 0.3, redeem 0.1: the remaining holding is 0.19999999999999998.
+    // Redeeming 0.2 must succeed — without the epsilon, 0.2 > held and the
+    // redeem would be wrongly rejected.
     const base = storeWith([account('bank-1')])
     const inv = addSecurity(base, {
       type: 'mutual_fund',
@@ -229,32 +231,39 @@ describe('recordSecurityTransaction', () => {
       currency: 'INR',
     }) as SecurityInvestment
     const seed = storeWith(base.accounts, [inv])
-    let store = seed
-    for (const units of [0.1, 0.2]) {
-      const tx = recordSecurityTransaction(store, inv.id, buyPayload({
-        units,
-        unitPrice: 20,
-      }))
-      store = {
-        ...store,
-        investments: appendSecurityTransaction(store, inv.id, tx),
-      }
-    }
-    const held = securityUnits(
-      store.investments[0] as SecurityInvestment,
-    )
-    expect(held).not.toBe(0.3) // float noise is real…
-    expect(() =>
-      recordSecurityTransaction(store, inv.id, redeemPayload({
-        units: held,
+    const afterBuy = appendSecurityTransaction(
+      seed,
+      inv.id,
+      recordSecurityTransaction(seed, inv.id, buyPayload({
+        units: 0.3,
         unitPrice: 20,
       })),
+    )
+    const storeAfterBuy = { ...seed, investments: afterBuy }
+    const afterRedeem = appendSecurityTransaction(
+      storeAfterBuy,
+      inv.id,
+      recordSecurityTransaction(storeAfterBuy, inv.id, redeemPayload({
+        units: 0.1,
+        unitPrice: 20,
+      })),
+    )
+    const storeAfterRedeem = { ...seed, investments: afterRedeem }
+    const held = securityUnits(afterRedeem[0] as SecurityInvestment)
+    expect(held).toBe(0.19999999999999998) // float noise is real…
+    expect(() =>
+      recordSecurityTransaction(
+        storeAfterRedeem,
+        inv.id,
+        redeemPayload({ units: 0.2, unitPrice: 20 }),
+      ),
     ).not.toThrow()
     expect(() =>
-      recordSecurityTransaction(store, inv.id, redeemPayload({
-        units: held + 1,
-        unitPrice: 20,
-      })),
+      recordSecurityTransaction(
+        storeAfterRedeem,
+        inv.id,
+        redeemPayload({ units: 1, unitPrice: 20 }),
+      ),
     ).toThrow(ValidationError)
   })
 
@@ -294,6 +303,49 @@ describe('recordSecurityTransaction', () => {
         buyPayload(),
       ),
     ).toThrow(/does not exist/)
+  })
+})
+
+describe('account deletion guard', () => {
+  it('blocks deleting an account referenced by a security transaction', () => {
+    const { store } = stockWith()
+    // The buy draws from bank-1, so bank-1 is referenced.
+    expect(hasLinkedRecords(store, 'bank-1')).toBe(true)
+    // An unreferenced account is still deletable.
+    expect(hasLinkedRecords(store, 'bank-9')).toBe(false)
+  })
+
+  it('blocks deleting a broker account used as a buy source', () => {
+    const { base, inv } = emptySecurity([account('broker-1', 'broker', 5_000)])
+    expect(hasLinkedRecords(base, 'broker-1')).toBe(false)
+    const tx = recordSecurityTransaction(
+      base,
+      inv.id,
+      buyPayload({ accountIdFrom: 'broker-1' }),
+    )
+    const seeded = { ...base, investments: [{ ...(inv as SecurityInvestment), transactions: [tx] }] }
+    expect(hasLinkedRecords(seeded, 'broker-1')).toBe(true)
+  })
+
+  it('blocks deleting an FD funding account', () => {
+    const base = storeWith([account('bank-1')])
+    const fd: Store['investments'] = [
+      {
+        id: 'fd-1',
+        type: 'fixed_deposit',
+        name: 'FD',
+        currency: 'INR',
+        principal: 1000,
+        fundingAccountId: 'bank-1',
+        brokerAccountId: null,
+        startDate: '2024-01-01',
+        maturityDate: '2029-01-01',
+        interestRatePct: null,
+        interestPayout: 'on_maturity',
+        maturityHandling: 'reinvest_all',
+      },
+    ]
+    expect(hasLinkedRecords({ ...base, investments: fd }, 'bank-1')).toBe(true)
   })
 })
 

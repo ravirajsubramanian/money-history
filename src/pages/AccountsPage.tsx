@@ -13,7 +13,7 @@ interface Props {
 }
 
 export const AccountsPage = ({ store }: Props) => {
-  const { accounts, actions, templates } = store
+  const { accounts, actions, templates, investments } = store
   const [confirmDelete, setConfirmDelete] = useState<Account | null>(null)
 
   const bal = useMemo(() => {
@@ -26,7 +26,23 @@ export const AccountsPage = ({ store }: Props) => {
     actions.filter((a) => a.accountIdFrom === id || a.accountIdTo === id).length +
     templates.filter((t) => t.accountIdFrom === id || t.accountIdTo === id).length
 
-  const deleteBlocked = (id: string) => linkedCount(id) > 0
+  // Investments (FD funding and security buy/redeem transactions) also tie
+  // money to an account and block deletion.
+  const investmentRefCount = (id: string) =>
+    investments.reduce((sum, inv) => {
+      if (inv.type === 'fixed_deposit') {
+        return sum + (inv.fundingAccountId === id || inv.brokerAccountId === id ? 1 : 0)
+      }
+      return (
+        sum +
+        inv.transactions.filter(
+          (tx) => tx.accountIdFrom === id || tx.accountIdTo === id,
+        ).length
+      )
+    }, 0)
+
+  const deleteBlocked = (id: string) =>
+    linkedCount(id) > 0 || investmentRefCount(id) > 0
 
   return (
     <div className="page">
@@ -86,7 +102,7 @@ export const AccountsPage = ({ store }: Props) => {
                   {deleteBlocked(a.id) ? (
                     <span
                       className="muted small"
-                      title="Delete its linked actions or templates first"
+                      title="Delete its linked actions, templates or investments first"
                     >
                       Linked — cannot delete
                     </span>

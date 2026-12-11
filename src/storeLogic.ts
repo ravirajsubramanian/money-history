@@ -544,15 +544,22 @@ export const validateAddInvestment = (
   }
 }
 
-// True if any action or template still references this account. Used to guard
-// deletion right before it happens (e.g. an Undo-restored action may have
-// re-created a link since the delete button was shown).
+// True if any action, template or investment still references this account.
+// Used to guard deletion right before it happens (e.g. an Undo-restored action
+// may have re-created a link since the delete button was shown).
 export const hasLinkedRecords = (store: Store, id: string): boolean =>
   store.actions.some(
     (a) => a.accountIdFrom === id || a.accountIdTo === id,
   ) ||
   store.templates.some(
     (t) => t.accountIdFrom === id || t.accountIdTo === id,
+  ) ||
+  store.investments.some((inv) =>
+    inv.type === 'fixed_deposit'
+      ? inv.fundingAccountId === id || inv.brokerAccountId === id
+      : inv.transactions.some(
+          (tx) => tx.accountIdFrom === id || tx.accountIdTo === id,
+        ),
   )
 
 export const removeTemplate = (store: Store, id: string): CashFlowTemplate[] =>

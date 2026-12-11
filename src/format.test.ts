@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { formatCurrency, formatDate, todayISO } from './format'
+import { formatCurrency, formatDate, formatUnits, todayISO } from './format'
 
 describe('formatCurrency', () => {
   it('formats INR using en-IN locale', () => {
@@ -12,6 +12,18 @@ describe('formatCurrency', () => {
   it('round-trips through Intl without throwing', () => {
     expect(() => formatCurrency(0)).not.toThrow()
     expect(formatCurrency(12.5)).toContain('.')
+  })
+})
+
+describe('formatUnits', () => {
+  it('keeps genuine small values visible', () => {
+    expect(formatUnits(0.00004)).toBe('0.00004')
+  })
+
+  it('trims floating-point artifacts without trailing zeros', () => {
+    expect(formatUnits(0.30000000000000004)).toBe('0.3')
+    expect(formatUnits(123.45678900000001)).toBe('123.456789')
+    expect(formatUnits(10)).toBe('10')
   })
 })
 
