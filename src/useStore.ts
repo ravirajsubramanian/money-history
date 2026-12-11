@@ -38,6 +38,13 @@ import {
   validateBondTransaction,
   removeBondTransaction,
   restoreBondTransaction,
+  addGold,
+  validateAddGold,
+  addGoldItem,
+  updateGoldItem,
+  sellGoldItem,
+  removeGoldItem,
+  restoreGoldItem,
   addSecurity,
   validateAddSecurity,
   appendSecurityTransaction,
@@ -55,13 +62,17 @@ import type {
   AddBondTransactionPayload,
   AddDebtPayload,
   AddDebtPaymentPayload,
+  AddGoldPayload,
+  AddGoldItemPayload,
   AddInvestmentPayload,
   AddSecurityPayload,
   AddSecurityTransactionPayload,
   AddTemplatePayload,
   BondTransaction,
   CashFlowTemplateStatus,
+  GoldItem,
   PendingRepeat,
+  SellGoldItemPayload,
 } from './types'
 
 type StorageState = {
@@ -285,6 +296,16 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       store = {
         ...s,
         investments: restoreBondTransaction(
+          s,
+          deleted.investmentId,
+          deleted.item,
+          deleted.index,
+        ),
+      }
+    } else if (deleted.kind === 'gold_item') {
+      store = {
+        ...s,
+        investments: restoreGoldItem(
           s,
           deleted.investmentId,
           deleted.item,
@@ -556,6 +577,139 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
     [flush],
   )
 
+  const addGoldAction = useCallback(
+    (payload: AddGoldPayload) => {
+      validateAddGold(stateRef.current.store, payload)
+      const investment = addGold(stateRef.current.store, payload)
+      stateRef.current = {
+        store: {
+          ...stateRef.current.store,
+          investments: [...stateRef.current.store.investments, investment],
+        },
+        error: null,
+        viewedYearMonth: stateRef.current.viewedYearMonth,
+      }
+      flush()
+      return investment
+    },
+    [flush],
+  )
+
+  const addGoldItemAction = useCallback(
+    (investmentId: string, payload: AddGoldItemPayload) => {
+      const item = addGoldItem(stateRef.current.store, investmentId, payload)
+      stateRef.current = {
+        store: {
+          ...stateRef.current.store,
+          investments: stateRef.current.store.investments.map((inv) =>
+            inv.id === investmentId && inv.type === 'gold'
+              ? { ...inv, items: [...inv.items, item] }
+              : inv,
+          ),
+        },
+        error: null,
+        viewedYearMonth: stateRef.current.viewedYearMonth,
+      }
+      flush()
+      return item
+    },
+    [flush],
+  )
+
+  const updateGoldItemAction = useCallback(
+    (investmentId: string, itemId: string, payload: AddGoldItemPayload) => {
+      const updated = updateGoldItem(
+        stateRef.current.store,
+        investmentId,
+        itemId,
+        payload,
+      )
+      stateRef.current = {
+        store: {
+          ...stateRef.current.store,
+          investments: stateRef.current.store.investments.map((inv) =>
+            inv.id === investmentId && inv.type === 'gold'
+              ? {
+                  ...inv,
+                  items: inv.items.map((it) =>
+                    it.id === itemId ? updated : it,
+                  ),
+                }
+              : inv,
+          ),
+        },
+        error: null,
+        viewedYearMonth: stateRef.current.viewedYearMonth,
+      }
+      flush()
+      return updated
+    },
+    [flush],
+  )
+
+  const sellGoldItemAction = useCallback(
+    (investmentId: string, itemId: string, payload: SellGoldItemPayload) => {
+      const sale = sellGoldItem(
+        stateRef.current.store,
+        investmentId,
+        itemId,
+        payload,
+      )
+      stateRef.current = {
+        store: {
+          ...stateRef.current.store,
+          investments: stateRef.current.store.investments.map((inv) =>
+            inv.id === investmentId && inv.type === 'gold'
+              ? {
+                  ...inv,
+                  items: inv.items.map((it) =>
+                    it.id === itemId ? { ...it, sold: sale } : it,
+                  ),
+                }
+              : inv,
+          ),
+        },
+        error: null,
+        viewedYearMonth: stateRef.current.viewedYearMonth,
+      }
+      flush()
+      return sale
+    },
+    [flush],
+  )
+
+  const removeGoldItemAction = useCallback(
+    (investmentId: string, itemId: string) => {
+      const inv = stateRef.current.store.investments.find(
+        (i) => i.id === investmentId,
+      )
+      let item: GoldItem | undefined
+      let index = -1
+      if (inv && inv.type === 'gold') {
+        index = inv.items.findIndex((it) => it.id === itemId)
+        if (index >= 0) item = inv.items[index]
+      }
+      deletedRef.current =
+        item !== undefined
+          ? { kind: 'gold_item', investmentId, item, index }
+          : null
+      stateRef.current = {
+        store: {
+          ...stateRef.current.store,
+          investments: removeGoldItem(
+            stateRef.current.store,
+            investmentId,
+            itemId,
+          ),
+        },
+        error: null,
+        viewedYearMonth: stateRef.current.viewedYearMonth,
+      }
+      flush()
+    },
+    [flush],
+  )
+
   const addSecurityAction = useCallback(
     (payload: AddSecurityPayload) => {
       validateAddSecurity(stateRef.current.store, payload)
@@ -754,6 +908,11 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       addBond: addBondAction,
       recordBondTransaction: recordBondTransactionAction,
       removeBondTransaction: removeBondTransactionAction,
+      addGold: addGoldAction,
+      addGoldItem: addGoldItemAction,
+      updateGoldItem: updateGoldItemAction,
+      sellGoldItem: sellGoldItemAction,
+      removeGoldItem: removeGoldItemAction,
       addSecurity: addSecurityAction,
       recordSecurityTransaction: recordSecurityTransactionAction,
       removeSecurityTransaction: removeSecurityTransactionAction,

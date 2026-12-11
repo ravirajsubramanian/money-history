@@ -7,6 +7,9 @@ import { Modal } from '../components/Modal'
 import { InvestmentForm } from '../components/InvestmentForm'
 import { BondForm } from '../components/BondForm'
 import { BondTransactionModal } from '../components/BondTransactionModal'
+import { GoldForm } from '../components/GoldForm'
+import { GoldItemForm } from '../components/GoldItemForm'
+import { GoldSaleModal } from '../components/GoldSaleModal'
 import { SecurityTxForm } from '../components/SecurityTxForm'
 import { DebtForm } from '../components/DebtForm'
 import { DebtPayModal } from '../components/DebtPayModal'
@@ -14,6 +17,7 @@ import {
   bondUnits,
   currentUnitPrice,
   debtBalance,
+  goldItemValue,
   investmentValue,
   removeSecurityTransactionError,
   securityUnits,
@@ -23,8 +27,10 @@ import {
 import {
   BOND_KIND_LABEL,
   COUPON_FREQUENCY_LABEL,
+  GOLD_FORM_LABEL,
   SECURITY_KIND_LABEL,
   debtCategoryLabel,
+  goldKaratLabel,
 } from '../components/labels'
 import { formatCurrency, formatDate, formatUnits } from '../format'
 import type {
@@ -32,6 +38,8 @@ import type {
   BondInvestment,
   BondTransaction,
   Debt,
+  GoldInvestment,
+  GoldItem,
   Investment,
   SecurityInvestment,
   SecurityTransaction,
@@ -60,6 +68,10 @@ const InvestmentItem = ({
   onDelete,
   onDeleteTransaction,
   onDeleteSecurityTransaction,
+  onAddGoldItem,
+  onEditGoldItem,
+  onSellGoldItem,
+  onDeleteGoldItem,
 }: {
   store: Props['store']
   inv: Investment
@@ -71,7 +83,88 @@ const InvestmentItem = ({
     inv: SecurityInvestment,
     tx: SecurityTransaction,
   ) => void
+  onAddGoldItem: (inv: GoldInvestment) => void
+  onEditGoldItem: (inv: GoldInvestment, item: GoldItem) => void
+  onSellGoldItem: (inv: GoldInvestment, item: GoldItem) => void
+  onDeleteGoldItem: (inv: GoldInvestment, item: GoldItem) => void
 }) => {
+  if (inv.type === 'gold') {
+    return (
+      <li className="account-item">
+        <div>
+          <div className="account-item-name">
+            {inv.name} <span className="badge">Gold</span>
+          </div>
+          <div className="muted small">
+            {inv.items.length} item{inv.items.length === 1 ? '' : 's'} ·{' '}
+            {inv.currency}
+          </div>
+          <ul className="txn-list muted small">
+            {inv.items.map((it) => (
+              <li key={it.id}>
+                {it.name} · {GOLD_FORM_LABEL[it.form]} ·{' '}
+                {goldKaratLabel(it.karat)} · {formatUnits(it.weightGrams)} g ·{' '}
+                {it.sold
+                  ? `sold ${formatDate(it.sold.date)} for ${formatCurrency(it.sold.amount, inv.currency)}`
+                  : formatCurrency(goldItemValue(it), inv.currency)}
+                {it.purchasePrice !== null
+                  ? ` · bought for ${formatCurrency(it.purchasePrice, inv.currency)}`
+                  : ''}
+                {it.notes ? ` · ${it.notes}` : ''}{' '}
+                <button
+                  className="text-link"
+                  onClick={() => onEditGoldItem(inv, it)}
+                  aria-label={`Edit ${it.name}`}
+                >
+                  Edit
+                </button>
+                {!it.sold && (
+                  <>
+                    {' '}
+                    <button
+                      className="text-link"
+                      onClick={() => onSellGoldItem(inv, it)}
+                      aria-label={`Sell ${it.name}`}
+                    >
+                      Sell
+                    </button>
+                  </>
+                )}{' '}
+                <button
+                  className="text-link danger"
+                  onClick={() => onDeleteGoldItem(inv, it)}
+                  aria-label={`Delete ${it.name}`}
+                >
+                  Delete
+                </button>
+              </li>
+            ))}
+          </ul>
+          <button
+            className="text-link"
+            onClick={() => onAddGoldItem(inv)}
+            aria-label={`Add gold item to ${inv.name}`}
+          >
+            + Add item
+          </button>
+        </div>
+        <div className="account-item-right">
+          <div className="account-item-balance">
+            {formatCurrency(investmentValue(inv), inv.currency)}
+          </div>
+          <div className="account-item-actions">
+            <button
+              className="text-link danger"
+              onClick={() => onDelete(inv)}
+              aria-label={`Delete ${inv.name}`}
+            >
+              Delete
+            </button>
+          </div>
+        </div>
+      </li>
+    )
+  }
   if (inv.type === 'bond') {
     const units = bondUnits(inv)
     return (
@@ -249,6 +342,18 @@ export const InvestmentsPage = ({ store }: Props) => {
     bond: BondInvestment
     txn: BondTransaction
   } | null>(null)
+  const [goldItemForm, setGoldItemForm] = useState<{
+    investment: GoldInvestment
+    item: GoldItem | null // null = adding a new item
+  } | null>(null)
+  const [sellingGold, setSellingGold] = useState<{
+    investment: GoldInvestment
+    item: GoldItem
+  } | null>(null)
+  const [deletingGoldItem, setDeletingGoldItem] = useState<{
+    investment: GoldInvestment
+    item: GoldItem
+  } | null>(null)
 
   // Credit cards are accounts (they carry bills and get paid off with
   // transfers) but they are debts, so they are listed in the Debts section.
@@ -272,6 +377,7 @@ export const InvestmentsPage = ({ store }: Props) => {
         <div className="page-head-actions">
           <InvestmentForm store={store} />
           <BondForm store={store} />
+          <GoldForm store={store} />
         </div>
       </div>
 
@@ -279,8 +385,8 @@ export const InvestmentsPage = ({ store }: Props) => {
         <h2 className="widget-title">Investments</h2>
         {investments.length === 0 ? (
           <p className="empty">
-            No investments yet. Fixed deposits (emergency fund), bonds, stocks
-            and mutual funds you add will show up here.
+            No investments yet. Fixed deposits (emergency fund), bonds, stocks,
+            mutual funds and physical gold you add will show up here.
           </p>
         ) : (
           <ul className="account-list">
@@ -295,6 +401,18 @@ export const InvestmentsPage = ({ store }: Props) => {
                 onDeleteTransaction={(bond, txn) => setDeletingTxn({ bond, txn })}
                 onDeleteSecurityTransaction={(investment, tx) =>
                   setDeletingTx({ investment, tx, error: null })
+                }
+                onAddGoldItem={(investment) =>
+                  setGoldItemForm({ investment, item: null })
+                }
+                onEditGoldItem={(investment, item) =>
+                  setGoldItemForm({ investment, item })
+                }
+                onSellGoldItem={(investment, item) =>
+                  setSellingGold({ investment, item })
+                }
+                onDeleteGoldItem={(investment, item) =>
+                  setDeletingGoldItem({ investment, item })
                 }
               />
             ))}
@@ -488,6 +606,58 @@ export const InvestmentsPage = ({ store }: Props) => {
         />
       )}
 
+      {goldItemForm && (
+        <GoldItemForm
+          store={store}
+          investment={goldItemForm.investment}
+          item={goldItemForm.item}
+          onClose={() => setGoldItemForm(null)}
+        />
+      )}
+
+      {sellingGold && (
+        <GoldSaleModal
+          store={store}
+          investment={sellingGold.investment}
+          item={sellingGold.item}
+          onClose={() => setSellingGold(null)}
+        />
+      )}
+
+      {deletingGoldItem && (
+        <Modal
+          open
+          title={`Delete ${deletingGoldItem.item.name}?`}
+          onClose={() => setDeletingGoldItem(null)}
+        >
+          <p>
+            The gold item and its details will be removed from{' '}
+            {deletingGoldItem.investment.name}. You can undo this for a few
+            seconds afterwards.
+          </p>
+          <div className="modal-actions">
+            <button
+              className="btn ghost"
+              onClick={() => setDeletingGoldItem(null)}
+            >
+              Cancel
+            </button>
+            <button
+              className="btn primary"
+              onClick={() => {
+                store.removeGoldItem(
+                  deletingGoldItem.investment.id,
+                  deletingGoldItem.item.id,
+                )
+                setDeletingGoldItem(null)
+              }}
+            >
+              Delete item
+            </button>
+          </div>
+        </Modal>
+      )}
+
       {deletingTxn && (
         <Modal
           open
@@ -535,7 +705,9 @@ export const InvestmentsPage = ({ store }: Props) => {
               ? 'The principal will go back to the funding bank account.'
               : deleting.type === 'bond'
                 ? 'The bond and its transaction history will be removed.'
-                : 'The holding and all its transactions will be removed.'}{' '}
+                : deleting.type === 'gold'
+                  ? 'The gold holding and all its items will be removed.'
+                  : 'The holding and all its transactions will be removed.'}{' '}
             You can undo this for a few seconds afterwards.
           </p>
           <div className="modal-actions">
