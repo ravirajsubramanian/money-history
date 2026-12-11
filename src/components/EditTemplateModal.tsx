@@ -4,21 +4,24 @@ import {
   TemplateFields,
   valuesFromTemplate,
   toPayload,
-  hasValidAmount,
+  canSaveTemplate,
   type TemplateFormValues,
 } from './TemplateFields'
-import type { Account, AddTemplatePayload, CashFlowTemplate } from '../types'
+import { templateName } from './labels'
+import type { Account, Action, AddTemplatePayload, CashFlowTemplate } from '../types'
 
 interface Props {
   template: CashFlowTemplate
   accounts: Account[]
+  // Past actions, so the payee field can autocomplete from names used before.
+  actions?: Action[]
   onClose: () => void
   onSave: (payload: AddTemplatePayload) => void
 }
 
 // Modal for editing an existing recurring template. Saving replaces the
 // template's fields, so every future pending repeat uses the new values.
-export const EditTemplateModal = ({ template, accounts, onClose, onSave }: Props) => {
+export const EditTemplateModal = ({ template, accounts, actions = [], onClose, onSave }: Props) => {
   const [values, setValues] = useState<TemplateFormValues>(() =>
     valuesFromTemplate(template),
   )
@@ -33,7 +36,7 @@ export const EditTemplateModal = ({ template, accounts, onClose, onSave }: Props
   }
 
   return (
-    <Modal open title={`Edit template – ${template.sourceLabel || 'Template'}`} onClose={onClose}>
+    <Modal open title={`Edit template – ${templateName(template, accounts)}`} onClose={onClose}>
       <p className="muted small">
         Changes apply to all future recurring payments. Months already marked paid are
         unaffected.
@@ -43,6 +46,7 @@ export const EditTemplateModal = ({ template, accounts, onClose, onSave }: Props
         values={values}
         onChange={(patch) => setValues((v) => ({ ...v, ...patch }))}
         accounts={accounts}
+        actions={actions}
       />
 
       {error && <div className="error-banner">{error}</div>}
@@ -54,7 +58,7 @@ export const EditTemplateModal = ({ template, accounts, onClose, onSave }: Props
         <button
           className="btn primary"
           onClick={save}
-          disabled={!hasValidAmount(values)}
+          disabled={!canSaveTemplate(values)}
         >
           Save changes
         </button>

@@ -1,5 +1,5 @@
 import { formatCurrency, formatDate } from '../format'
-import { actionLabel } from './labels'
+import { actionLabel, actionSign } from './labels'
 import type { Account, Action } from '../types'
 
 interface Props {
@@ -11,7 +11,7 @@ interface Props {
 
 export const ActionItem = ({ action, accounts, onEdit, onDelete }: Props) => {
   const cls =
-    action.type === 'creditBill'
+    action.type === 'creditBill' || action.type === 'payment'
       ? 'action-out'
       : action.type === 'transfer'
         ? 'action-transfer'
@@ -28,15 +28,9 @@ export const ActionItem = ({ action, accounts, onEdit, onDelete }: Props) => {
       </div>
       <div className="action-item-right">
         <span className="amount">
-          {action.type === 'creditBill' ? (
-            // Already negative; formatCurrency renders the minus sign.
-            formatCurrency(action.amount, action.currency)
-          ) : (
-            <>
-              {action.type === 'transfer' ? '·' : '+'}
-              {formatCurrency(action.amount, action.currency)}
-            </>
-          )}
+          {/* A credit-card bill is already negative, so it gets no sign prefix. */}
+          {actionSign(action.type)}
+          {formatCurrency(action.amount, action.currency)}
         </span>
         <button className="text-link" onClick={onEdit} aria-label={`Edit ${actionLabel(action, accounts)}`}>
           Edit

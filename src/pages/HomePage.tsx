@@ -77,6 +77,7 @@ export const HomePage = ({ store }: Props) => {
       income: subtotalByCurrency((a) => a.type === 'salary'),
       transferred: subtotalByCurrency((a) => a.type === 'transfer'),
       billed: subtotalByCurrency((a) => a.type === 'creditBill'),
+      paid: subtotalByCurrency((a) => a.type === 'payment'),
       pending,
     }
   }, [actions, accounts, store.templates, store.investments, ym])
@@ -110,6 +111,12 @@ export const HomePage = ({ store }: Props) => {
             <>
               <span className="muted">·</span>
               <GroupedTotal label="card billed" groups={month.billed} />
+            </>
+          )}
+          {month.paid.length > 0 && (
+            <>
+              <span className="muted">·</span>
+              <GroupedTotal label="paid to external payees" groups={month.paid} />
             </>
           )}
           <span className="muted">·</span>

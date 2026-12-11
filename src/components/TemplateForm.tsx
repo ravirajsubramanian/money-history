@@ -4,7 +4,7 @@ import {
   TemplateFields,
   emptyTemplateValues,
   toPayload,
-  hasValidAmount,
+  canSaveTemplate,
   type TemplateFormValues,
 } from './TemplateFields'
 import { StoreApi } from '../useStore'
@@ -49,6 +49,7 @@ export const TemplateForm = ({ store }: Props) => {
           values={values}
           onChange={(patch) => setValues((v) => ({ ...v, ...patch }))}
           accounts={store.accounts}
+          actions={store.actions}
         />
 
         {error && <div className="error-banner">{error}</div>}
@@ -60,7 +61,7 @@ export const TemplateForm = ({ store }: Props) => {
           <button
             className="btn primary"
             onClick={save}
-            disabled={!hasValidAmount(values)}
+            disabled={!canSaveTemplate(values)}
           >
             Create template
           </button>

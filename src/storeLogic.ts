@@ -19,6 +19,12 @@ export type { AddActionPayload, AddAccountPayload }
 
 export const STORAGE_KEY = 'money-history.v1'
 
+// The accountIdTo value used when an action has no destination account: money
+// paid to an external payee, who is named on the transaction rather than
+// tracked as an account. Every "has no destination" site refers to this
+// constant instead of a bare empty string.
+export const EXTERNAL_TARGET = ''
+
 export const createEmptyStore = (): Store => ({
   accounts: [],
   actions: [],
@@ -51,6 +57,11 @@ export const yearMonthOf = (iso: string): string => iso.slice(0, 7)
 
 // ---- Balance computations ----
 
+// True when an action takes money OUT of an account: moving it to another
+// account (transfer) or paying an external payee (payment).
+const isOutflow = (a: Action): boolean =>
+  a.type === 'transfer' || a.type === 'payment'
+
 // Sum of fixed deposits (and other funded investments) sourced from an
 // account. The principal left the bank account when the investment was made.
 const fundedFrom = (
@@ -74,7 +85,7 @@ export const accountBalance = (
   let balance = account.openingBalance
   for (const a of actions) {
     if (a.accountIdTo === account.id) balance += a.amount
-    if (a.accountIdFrom === account.id && a.type === 'transfer') balance -= a.amount
+    if (a.accountIdFrom === account.id && isOutflow(a)) balance -= a.amount
   }
   return balance - fundedFrom(investments, account.id)
 }
@@ -93,7 +104,7 @@ export const accountBalanceAsOf = (
   for (const a of actions) {
     if (a.date > cutoffIso) continue
     if (a.accountIdTo === account.id) balance += a.amount
-    if (a.accountIdFrom === account.id && a.type === 'transfer') balance -= a.amount
+    if (a.accountIdFrom === account.id && isOutflow(a)) balance -= a.amount
   }
   return balance - fundedFrom(investments, account.id, cutoffIso)
 }
@@ -169,6 +180,7 @@ export const addAction = (_store: Store, payload: AddActionPayload): Action => (
   accountIdFrom: payload.accountIdFrom,
   accountIdTo: payload.accountIdTo,
   sourceLabel: payload.sourceLabel,
+  payee: (payload.payee ?? '').trim(),
   notes: payload.notes,
   status: payload.status ?? 'manual',
 })
@@ -193,6 +205,7 @@ export const updateAction = (
           accountIdFrom: payload.accountIdFrom,
           accountIdTo: payload.accountIdTo,
           sourceLabel: payload.sourceLabel,
+          payee: (payload.payee ?? '').trim(),
           notes: payload.notes,
         }
       : a,
@@ -375,6 +388,22 @@ export const isValidAmountFor = (
 ): boolean =>
   Number.isFinite(amount) && (type === 'creditBill' ? amount < 0 : amount > 0)
 
+// External payee names already recorded on payments, for form autocomplete.
+// Matching is case-insensitive and trimmed, so "landlord ", "Landlord" and
+// "LANDLORD" collapse to one suggestion — the most recently used spelling
+// wins (actions are read oldest-first). Sorted alphabetically for display.
+export const knownPayees = (actions: Action[]): string[] => {
+  const latest = new Map<string, string>()
+  const ordered = actions
+    .filter((a) => a.type === 'payment' && (a.payee ?? '').trim())
+    .sort((a, b) => a.date.localeCompare(b.date))
+  for (const a of ordered) {
+    const payee = (a.payee ?? '').trim()
+    latest.set(payee.toLowerCase(), payee)
+  }
+  return [...latest.values()].sort((a, b) => a.localeCompare(b))
+}
+
 export const validateAddAction = (
   store: Store,
   payload: AddActionPayload,
@@ -395,6 +424,29 @@ export const validateAddAction = (
     if (to.accountType !== 'credit_card') {
       throw new ValidationError(
         'Credit card bills must target a credit card account.',
+      )
+    }
+    return
+  }
+  if (payload.type === 'payment') {
+    // Money leaves a real account (bank account or credit card) and goes to an
+    // external payee that is not modelled as an account — only its name is
+    // captured, on the transaction itself.
+    if (!isValidAmountFor(payload.type, payload.amount)) {
+      throw new ValidationError('Amount must be greater than zero.')
+    }
+    if (!(payload.payee ?? '').trim()) {
+      throw new ValidationError('Payee name is required.')
+    }
+    if (!payload.accountIdFrom) {
+      throw new ValidationError('Choose the account to pay from.')
+    }
+    if (!store.accounts.some((a) => a.id === payload.accountIdFrom)) {
+      throw new ValidationError('Source account does not exist.')
+    }
+    if (payload.accountIdTo !== EXTERNAL_TARGET) {
+      throw new ValidationError(
+        'A payment to an external payee has no destination account.',
       )
     }
     return
@@ -432,6 +484,7 @@ export const validateAddTemplate = (
       accountIdFrom: payload.accountIdFrom,
       accountIdTo: payload.accountIdTo,
       sourceLabel: payload.sourceLabel,
+      payee: payload.payee,
       notes: payload.notes,
       status: 'auto',
     },
@@ -456,6 +509,7 @@ export const createTemplate = (
   accountIdFrom: payload.accountIdFrom,
   accountIdTo: payload.accountIdTo,
   sourceLabel: payload.sourceLabel,
+  payee: (payload.payee ?? '').trim(),
   notes: payload.notes,
   dayOfMonth: payload.dayOfMonth,
   status: 'active',
@@ -483,6 +537,7 @@ export const updateTemplate = (
           accountIdFrom: payload.accountIdFrom,
           accountIdTo: payload.accountIdTo,
           sourceLabel: payload.sourceLabel,
+          payee: (payload.payee ?? '').trim(),
           notes: payload.notes,
           dayOfMonth: payload.dayOfMonth,
         }
@@ -539,6 +594,7 @@ export const generatePendingRepeats = (
         accountIdFrom: t.accountIdFrom,
         accountIdTo: t.accountIdTo,
         sourceLabel: t.sourceLabel,
+        payee: t.payee ?? '',
         notes: t.notes,
         templateId: t.id,
         status: 'auto' as ActionStatus,
@@ -561,6 +617,7 @@ export const markAsPaid = (
     accountIdFrom: repeat.accountIdFrom,
     accountIdTo: repeat.accountIdTo,
     sourceLabel: repeat.sourceLabel,
+    payee: repeat.payee ?? '',
     notes: repeat.notes,
     status: 'repeated',
     templateId: repeat.templateId,

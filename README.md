@@ -6,9 +6,9 @@ everything in `localStorage` — no backend, no database, no network.
 
 This is Step 1 of a larger cash-flow model. It currently supports **savings
 bank accounts** and **credit-card accounts**, plus **salary** income,
-**inter-account transfers** and **credit-card bills**. More asset classes (FDs,
-stocks, PPF, mutual funds) and more action types (rent, donations, sending money
-to wife/parents) are planned down the road — see [`AGENTS.md`](./AGENTS.md).
+**inter-account transfers**, **credit-card bills** and **payments to external
+payees**. More asset classes (FDs, stocks, PPF, mutual funds) and more action
+types (donations, SIPs) are planned down the road — see [`AGENTS.md`](./AGENTS.md).
 
 ## Features
 
@@ -16,11 +16,16 @@ to wife/parents) are planned down the road — see [`AGENTS.md`](./AGENTS.md).
   activity strip, every account with its current balance (plus a total), and a
   **Your data** widget to export/import a JSON backup or export cash flow as CSV.
 - **Cash Flow (`/cash-flow`)** — records money movements (salary income,
-  transfers, credit-card bills), grouped by month with subtotals; filter by
+  transfers, credit-card bills, payments to external payees), grouped by month
+  with subtotals; filter by
   type, search, or a
   single account; edit or delete any recorded action (deletes are undoable).
   Pending repeats from recurring templates can be marked paid, adjusted for the
   month, or dismissed, with month navigation and a jump-to-this-month control.
+- **External payees** — rent, house-maintenance fees and money sent to family
+  members are **payments** to a payee named right on the transaction. Payees
+  aren't tracked as entities: there's nothing to keep in sync, and the payment
+  still leaves the account and reduces net worth.
 - **Accounts (`/accounts`)** — add and delete bank accounts and
   credit cards; reorder
   them; see linked-action counts and jump to an account's activity. Deleting an
@@ -101,16 +106,27 @@ npm run typecheck     # type-check without emitting
    account into the card for the full amount — that pays it off at once and
    clears the card's balance.
 
-5. **Watch your net worth** update instantly on the Home page. Net worth is the sum
+5. **Pay an external payee.** On the Record Action form choose **Pay external
+   payee**, pick the bank account (or credit card) to pay from, and type the
+   payee's name (e.g. "Landlord", "Society association", a family member).
+   The amount leaves that account and net worth drops by it. For something that
+   repeats (monthly rent), create a **recurring template** of the same kind and
+   hit **Mark as paid** each month.
+
+6. **Watch your net worth** update instantly on the Home page. Net worth is the sum
    of every account's current balance (card debt counts against it).
 
-6. **Delete / manage** anything from the Accounts page. Actions can be deleted from
+7. **Delete / manage** anything from the Accounts page. Actions can be deleted from
    the Cash Flow page.
 
 ### Validation rules
 
 - Amount must be greater than zero — except credit-card bills, which must be a
   **negative** amount and must target a credit-card account.
+- A payment to an external payee needs a **payee name** and a **source account**
+  (bank account or credit card), a positive amount, and no destination account.
+  Paying from a credit card *adds to that card's debt* — use a transfer to pay a
+  card bill off.
 - A transfer requires two **different** accounts.
 - At least one account must exist before you can record an action (the page will
   prompt you to add one first).
@@ -120,6 +136,8 @@ npm run typecheck     # type-check without emitting
 
 - All data lives in `localStorage` under the key `money-history.v1`. It's a plain
   JSON object with two arrays: `accounts` and `actions`.
+- Import is **JSON-only**; the CSV export is a one-way convenience for spreadsheets
+  (new columns are appended at the end so older exports stay parseable).
 - There's no login or account. This is your single, personal tool on this browser.
 - To start fresh, clear the `money-history.v1` key (or clear site data for this
   origin in browser DevTools).
@@ -136,7 +154,8 @@ src/
   useStore.ts       # React hook: wires storeLogic to localStorage + reactivity
   dataTransfer.ts   # JSON/CSV export + import validation
   format.ts         # Currency + date formatting helpers
-  components/       # Layout, NetWorth, Modal, forms, UndoToast, Tip, DataPanel
+  components/       # Layout, NetWorth, Modal, forms (incl. shared PayeeFields),
+                    # UndoToast, Tip, DataPanel, labels
   pages/            # HomePage, CashFlowPage, AccountsPage
 ```
 

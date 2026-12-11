@@ -2,28 +2,33 @@
 // The action type cannot be changed here — delete and re-record for that.
 import { useState } from 'react'
 import { Modal } from './Modal'
+import { isValidAmountFor, knownPayees, EXTERNAL_TARGET } from '../storeLogic'
+import { PayeeFields } from './PayeeFields'
 import { actionLabel } from './labels'
-import { isValidAmountFor } from '../storeLogic'
 import type { Account, Action, AddActionPayload } from '../types'
 
 interface Props {
   action: Action
   accounts: Account[]
+  // Past actions, so the payee field can autocomplete from names already used.
+  actions?: Action[]
   onClose: () => void
   onSave: (payload: AddActionPayload) => void
 }
 
-export const EditActionModal = ({ action, accounts, onClose, onSave }: Props) => {
+export const EditActionModal = ({ action, accounts, actions = [], onClose, onSave }: Props) => {
   const [date, setDate] = useState(action.date)
   const [amount, setAmount] = useState(String(action.amount))
   const [sourceLabel, setSourceLabel] = useState(action.sourceLabel)
   const [accountIdTo, setAccountIdTo] = useState(action.accountIdTo)
   const [accountIdFrom, setAccountIdFrom] = useState(action.accountIdFrom ?? '')
+  const [payee, setPayee] = useState(action.payee ?? '')
   const [notes, setNotes] = useState(action.notes)
   const [error, setError] = useState<string | null>(null)
 
   const isTransfer = action.type === 'transfer'
   const isCreditBill = action.type === 'creditBill'
+  const isPayment = action.type === 'payment'
   // Credit-card bills are negative amounts; other actions must be positive.
   const hasAmount = isValidAmountFor(action.type, parseFloat(amount))
 
@@ -38,9 +43,11 @@ export const EditActionModal = ({ action, accounts, onClose, onSave }: Props) =>
         date,
         amount: parseFloat(amount),
         currency: action.currency,
-        accountIdFrom: isTransfer ? accountIdFrom || null : null,
-        accountIdTo,
+        accountIdFrom:
+          isTransfer || isPayment ? accountIdFrom || null : null,
+        accountIdTo: isPayment ? EXTERNAL_TARGET : accountIdTo,
         sourceLabel: sourceLabel.trim(),
+        payee: isPayment ? payee.trim() : '',
         notes,
         status: action.status,
       })
@@ -82,7 +89,19 @@ export const EditActionModal = ({ action, accounts, onClose, onSave }: Props) =>
         )}
       </div>
 
-      {isCreditBill ? (
+      {isPayment ? (
+        <PayeeFields
+          idPrefix="ea"
+          accounts={accounts}
+          accountIdFrom={accountIdFrom}
+          payee={payee}
+          suggestions={knownPayees(actions)}
+          onChange={(patch) => {
+            if (patch.accountIdFrom !== undefined) setAccountIdFrom(patch.accountIdFrom)
+            if (patch.payee !== undefined) setPayee(patch.payee)
+          }}
+        />
+      ) : isCreditBill ? (
         <div className="field">
           <label htmlFor="ea-card">Credit card</label>
           <select
@@ -191,7 +210,12 @@ export const EditActionModal = ({ action, accounts, onClose, onSave }: Props) =>
         <button
           className="btn primary"
           onClick={save}
-          disabled={!hasAmount || !accountIdTo}
+          disabled={
+            !hasAmount ||
+            (isPayment
+              ? !accountIdFrom || !payee.trim()
+              : !accountIdTo)
+          }
         >
           Save changes
         </button>
