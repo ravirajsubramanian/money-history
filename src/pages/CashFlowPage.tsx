@@ -33,7 +33,7 @@ const currentYearMonth = (): string => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
 }
 
-type TypeFilter = 'all' | 'salary' | 'transfer' | 'creditBill' | 'fixedDeposit'
+type TypeFilter = 'all' | 'salary' | 'transfer' | 'creditBill'
 
 export const CashFlowPage = ({ store }: Props) => {
   const { accounts, actions, templates, pendingRepeats, viewedYearMonth, advanceMonth } = store
@@ -103,8 +103,7 @@ export const CashFlowPage = ({ store }: Props) => {
         const income = subtotalByCurrency((a) => a.type === 'salary')
         const moved = subtotalByCurrency((a) => a.type === 'transfer')
         const billed = subtotalByCurrency((a) => a.type === 'creditBill')
-        const fd = subtotalByCurrency((a) => a.type === 'fixedDeposit')
-        return { ym, items: sorted, income, moved, billed, fd }
+        return { ym, items: sorted, income, moved, billed }
       })
   }, [filtered])
 
@@ -194,7 +193,7 @@ export const CashFlowPage = ({ store }: Props) => {
       <section className="history-section">
         <div className="filter-bar">
           <div className="segmented" role="group" aria-label="Filter by type">
-            {(['all', 'salary', 'transfer', 'creditBill', 'fixedDeposit'] as TypeFilter[]).map((t) => (
+            {(['all', 'salary', 'transfer', 'creditBill'] as TypeFilter[]).map((t) => (
               <button
                 key={t}
                 type="button"
@@ -207,9 +206,7 @@ export const CashFlowPage = ({ store }: Props) => {
                     ? 'Income'
                     : t === 'transfer'
                       ? 'Transfers'
-                      : t === 'creditBill'
-                        ? 'Card bills'
-                        : 'FDs'}
+                      : 'Card bills'}
               </button>
             ))}
           </div>
@@ -253,8 +250,7 @@ export const CashFlowPage = ({ store }: Props) => {
                   {g.income.length > 0 && (<>{g.income.map(([cur, amt]) => <span key={cur}>Income {formatCurrency(amt, cur)}{' '}</span>)}</>)}
                   {g.moved.length > 0 && (<>{g.moved.map(([cur, amt]) => <span key={cur}>Moved {formatCurrency(amt, cur)}{' '}</span>)}</>)}
                   {g.billed.length > 0 && (<>{g.billed.map(([cur, amt]) => <span key={cur}>Billed {formatCurrency(amt, cur)}{' '}</span>)}</>)}
-                  {g.fd.length > 0 && (<>{g.fd.map(([cur, amt]) => <span key={cur}>FDs {formatCurrency(amt, cur)}{' '}</span>)}</>)}
-                  {g.income.length === 0 && g.moved.length === 0 && g.billed.length === 0 && g.fd.length === 0 && <>{g.items.length} action{g.items.length === 1 ? '' : 's'}</>}
+                  {g.income.length === 0 && g.moved.length === 0 && g.billed.length === 0 && <>{g.items.length} action{g.items.length === 1 ? '' : 's'}</>}
                 </span>
               </div>
               <ul className="action-list">

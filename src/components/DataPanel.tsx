@@ -42,7 +42,7 @@ export const DataPanel = ({ store }: { store: StoreApi }) => {
           className="btn"
           onClick={() =>
             downloadJson(
-              { accounts: store.accounts, actions: store.actions, templates: store.templates },
+              { accounts: store.accounts, actions: store.actions, templates: store.templates, investments: store.investments },
               `money-history-backup-${todayISO()}.json`,
             )
           }
@@ -53,7 +53,7 @@ export const DataPanel = ({ store }: { store: StoreApi }) => {
           className="btn"
           onClick={() =>
             downloadCsv(
-              { accounts: store.accounts, actions: store.actions, templates: store.templates },
+              { accounts: store.accounts, actions: store.actions, templates: store.templates, investments: store.investments },
               `money-history-${todayISO()}.csv`,
             )
           }

@@ -54,6 +54,7 @@ const storeWith = (accounts: Account[]): Store => ({
   accounts,
   actions: [],
   templates: [],
+  investments: [],
 })
 
 describe('addAccount with credit_card type', () => {

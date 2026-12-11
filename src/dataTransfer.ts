@@ -90,6 +90,13 @@ export const parseStoreJson = (text: string): ImportResult => {
       error: 'Missing accounts, actions or templates array.',
     }
   }
+  // Investments were added after the first backup format; treat a missing
+  // array as an empty list so older backups still import.
+  const investmentsRaw =
+    obj.investments === undefined ? [] : obj.investments
+  if (!Array.isArray(investmentsRaw)) {
+    return { ok: false, error: 'Investments is malformed.' }
+  }
   const accountOk = accounts.every(
     (a) => a && typeof a === 'object' && typeof (a as { id?: unknown }).id === 'string' && typeof (a as { name?: unknown }).name === 'string',
   )
@@ -125,24 +132,6 @@ export const parseStoreJson = (text: string): ImportResult => {
     )
   }
 
-  // Fixed deposits move money from a bank (savings) account into a fixed
-  // deposit account — the same rule the app enforces when recording one — so a
-  // hand-edited backup can't smuggle in an FD against the wrong account kind.
-  const fixedDepositOk = (
-    v: { type?: unknown; accountIdFrom?: unknown; accountIdTo?: unknown },
-  ) => {
-    if (v.type !== 'fixedDeposit') return true
-    const fromId = v.accountIdFrom
-    const toId = v.accountIdTo
-    return (
-      typeof fromId === 'string' &&
-      fromId !== toId &&
-      accountTypeById.get(fromId) === 'savings' &&
-      typeof toId === 'string' &&
-      accountTypeById.get(toId) === 'fixed_deposit'
-    )
-  }
-
   // Amounts must be positive — except credit-card bills, which are recorded
   // as negative amounts (the bill drives the card's balance into debt).
   const amountOk = (v: unknown, type: unknown) =>
@@ -155,7 +144,6 @@ export const parseStoreJson = (text: string): ImportResult => {
       typeof (a as { id?: unknown }).id === 'string' &&
       amountOk((a as { amount?: unknown }).amount, (a as { type?: unknown }).type) &&
       creditBillTargetOk(a as { type?: unknown; accountIdTo?: unknown }) &&
-      fixedDepositOk(a as { type?: unknown; accountIdFrom?: unknown; accountIdTo?: unknown }) &&
       accountRefOk((a as { accountIdTo?: unknown }).accountIdTo) &&
       accountRefOk((a as { accountIdFrom?: unknown }).accountIdFrom),
   )
@@ -170,12 +158,44 @@ export const parseStoreJson = (text: string): ImportResult => {
       typeof (t as { id?: unknown }).id === 'string' &&
       amountOk((t as { amount?: unknown }).amount, (t as { type?: unknown }).type) &&
       creditBillTargetOk(t as { type?: unknown; accountIdTo?: unknown }) &&
-      fixedDepositOk(t as { type?: unknown; accountIdFrom?: unknown; accountIdTo?: unknown }) &&
       accountRefOk((t as { accountIdTo?: unknown }).accountIdTo) &&
       accountRefOk((t as { accountIdFrom?: unknown }).accountIdFrom),
   )
   if (!templateOk) {
     return { ok: false, error: 'One or more templates is malformed.' }
+  }
+
+  // Investments must be well-formed fixed deposits whose funding account is a
+  // real bank account (and whose optional broker account is a real account).
+  const investmentOk = investmentsRaw.every(
+    (inv) => {
+      if (!inv || typeof inv !== 'object') return false
+      const i = inv as Record<string, unknown>
+      if (i.type !== 'fixed_deposit') return false
+      if (typeof i.id !== 'string' || typeof i.name !== 'string') return false
+      if (
+        typeof i.principal !== 'number' ||
+        !Number.isFinite(i.principal) ||
+        i.principal <= 0
+      ) {
+        return false
+      }
+      if (typeof i.fundingAccountId !== 'string') return false
+      if (accountTypeById.get(i.fundingAccountId) !== 'savings') return false
+      if (
+        i.brokerAccountId !== null &&
+        (typeof i.brokerAccountId !== 'string' ||
+          !accountIds.has(i.brokerAccountId))
+      ) {
+        return false
+      }
+      return (
+        i.interestPayout === 'monthly' || i.interestPayout === 'on_maturity'
+      )
+    },
+  )
+  if (!investmentOk) {
+    return { ok: false, error: 'One or more investments is malformed.' }
   }
 
   return {
@@ -184,6 +204,7 @@ export const parseStoreJson = (text: string): ImportResult => {
       accounts: accounts as Store['accounts'],
       actions: actions as Store['actions'],
       templates: templates as Store['templates'],
+      investments: investmentsRaw as Store['investments'],
     },
   }
 }

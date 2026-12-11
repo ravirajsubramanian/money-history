@@ -64,7 +64,7 @@ describe('accountBalanceAsOf / netWorthAsOf', () => {
 describe('updateAction', () => {
   it('replaces the editable fields, keeping id/type-status bookkeeping', () => {
     const action = salary('s1', '2024-01-15', 50, 'a')
-    const store: Store = { accounts: [account('a')], actions: [action], templates: [] }
+    const store: Store = { accounts: [account('a')], actions: [action], templates: [], investments: [] }
     const updated = updateAction(store, 's1', {
       type: 'salary',
       date: '2024-01-16',
@@ -89,6 +89,7 @@ describe('moveAccount', () => {
     accounts: [account('a'), account('b'), account('c')],
     actions: [],
     templates: [],
+    investments: [],
   }
 
   it('swaps with the neighbour up and down', () => {
@@ -105,13 +106,13 @@ describe('moveAccount', () => {
 describe('undo restore helpers', () => {
   it('restoreAction re-adds the deleted action', () => {
     const action = salary('s1', '2024-01-15', 50, 'a')
-    const store: Store = { accounts: [account('a')], actions: [], templates: [] }
+    const store: Store = { accounts: [account('a')], actions: [], templates: [], investments: [] }
     expect(restoreAction(store, action)).toEqual([action])
   })
 
   it('restoreAccount re-adds the deleted account', () => {
     const acct = account('a', 10)
-    const store: Store = { accounts: [], actions: [], templates: [] }
+    const store: Store = { accounts: [], actions: [], templates: [], investments: [] }
     expect(restoreAccount(store, acct)).toEqual([acct])
   })
 
@@ -130,7 +131,7 @@ describe('undo restore helpers', () => {
       lastRepeatDate: null,
       dismissedMonths: [],
     }
-    const store: Store = { accounts: [], actions: [], templates: [] }
+    const store: Store = { accounts: [], actions: [], templates: [], investments: [] }
     expect(restoreTemplate(store, template)).toEqual([template])
   })
 
@@ -167,6 +168,7 @@ describe('undo restore helpers', () => {
           dismissedMonths: ['2024-02', '2024-03'],
         },
       ],
+      investments: [],
     }
     const templates = restorePendingRepeat(store, repeat)
     expect(templates[0].dismissedMonths).toEqual(['2024-02'])

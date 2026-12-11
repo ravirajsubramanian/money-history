@@ -43,30 +43,22 @@ export const CashFlowForm = ({ store }: Props) => {
   // This stops a stale savings account from lingering as the credit-bill target
   // (or vice versa), which would otherwise surface a confusing validation error
   // on save. An existing credit-card selection is kept when switching to the
-  // bill type, and an existing fixed-deposit selection is kept when switching
-  // to the FD type. A no-op click on the already-active type is ignored so the
+  // bill type. A no-op click on the already-active type is ignored so the
   // current selection is never wiped by accident.
   const changeType = (next: Action['type']) => {
     if (next === type) return
     setType(next)
     setAccountIdFrom('')
-    const keepsTo =
-      (next === 'creditBill' &&
-        store.accounts.some(
-          (a) => a.id === accountIdTo && a.accountType === 'credit_card',
-        )) ||
-      (next === 'fixedDeposit' &&
-        store.accounts.some(
-          (a) => a.id === accountIdTo && a.accountType === 'fixed_deposit',
-        ))
-    if (!keepsTo) setAccountIdTo('')
+    const keepsCard =
+      next === 'creditBill' &&
+      store.accounts.some(
+        (a) => a.id === accountIdTo && a.accountType === 'credit_card',
+      )
+    if (!keepsCard) setAccountIdTo('')
   }
 
   const accounts = store.accounts
   const creditCards = accounts.filter((a) => a.accountType === 'credit_card')
-  const fixedDeposits = accounts.filter(
-    (a) => a.accountType === 'fixed_deposit',
-  )
   // Salary deposits and transfer sources are bank accounts; credit cards are
   // debt accounts, so they're offered only as a bill's target / payoff's dest.
   const bankAccounts = accounts.filter((a) => a.accountType === 'savings')
@@ -96,7 +88,7 @@ export const CashFlowForm = ({ store }: Props) => {
         `${to.name} will become ${formatCurrency(projected, to.currency)}`,
       )
     }
-    if (type === 'transfer' || type === 'fixedDeposit') {
+    if (type === 'transfer') {
       // Only show a transfer preview when both accounts are chosen and they
       // are different; suppress the preview for a same-account "transfer".
       const from = accounts.find((a) => a.id === accountIdFrom)
@@ -108,8 +100,7 @@ export const CashFlowForm = ({ store }: Props) => {
       }
     }
     // For creditBill the destination projection above already uses the
-    // signed (negative) amount. For fixedDeposit, money leaves the bank
-    // account and lands in the FD.
+    // signed (negative) amount.
     return lines.length > 0 ? lines.join(' · ') : null
   }, [amt, accounts, accountIdTo, accountIdFrom, store.actions, type])
 
@@ -120,10 +111,7 @@ export const CashFlowForm = ({ store }: Props) => {
         date,
         amount: parseFloat(amount),
         currency,
-        accountIdFrom:
-          type === 'transfer' || type === 'fixedDeposit'
-            ? accountIdFrom || null
-            : null,
+        accountIdFrom: type === 'transfer' ? accountIdFrom || null : null,
         accountIdTo,
         sourceLabel: sourceLabel.trim(),
         notes,
@@ -165,13 +153,6 @@ export const CashFlowForm = ({ store }: Props) => {
             >
               Credit card bill
             </button>
-            <button
-              type="button"
-              className={`segmented-btn ${type === 'fixedDeposit' ? 'active' : ''}`}
-              onClick={() => changeType('fixedDeposit')}
-            >
-              Fixed deposit
-            </button>
           </div>
         </div>
 
@@ -198,45 +179,7 @@ export const CashFlowForm = ({ store }: Props) => {
           )}
         </div>
 
-        {type === 'fixedDeposit' ? (
-          <div className="field two-col">
-            <div>
-              <label htmlFor="cf-fd-from">From (bank account)</label>
-              <select
-                id="cf-fd-from"
-                value={accountIdFrom}
-                onChange={(e) => setAccountIdFrom(e.target.value)}
-              >
-                <option value="">Select…</option>
-                {bankAccounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label htmlFor="cf-fd-to">Fixed deposit</label>
-              <select
-                id="cf-fd-to"
-                value={accountIdTo}
-                onChange={(e) => setAccountIdTo(e.target.value)}
-              >
-                <option value="">Select…</option>
-                {fixedDeposits.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            {fixedDeposits.length === 0 && (
-              <p className="muted small">
-                No fixed deposits yet — add one from the Accounts page first.
-              </p>
-            )}
-          </div>
-        ) : type === 'creditBill' ? (
+        {type === 'creditBill' ? (
           <div className="field">
             <label htmlFor="cf-card">Credit card</label>
             <select id="cf-card" value={accountIdTo} onChange={(e) => setAccountIdTo(e.target.value)}>

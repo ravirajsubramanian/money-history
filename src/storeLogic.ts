@@ -5,9 +5,11 @@ import {
   ActionType,
   AddActionPayload,
   AddAccountPayload,
+  AddInvestmentPayload,
   AddTemplatePayload,
   CashFlowTemplate,
   CashFlowTemplateStatus,
+  Investment,
   PendingRepeat,
   Store,
 } from './types'
@@ -21,6 +23,7 @@ export const createEmptyStore = (): Store => ({
   accounts: [],
   actions: [],
   templates: [],
+  investments: [],
 })
 
 export const newId = (): string =>
@@ -46,62 +49,95 @@ export const parseYearMonth = (iso: string): { year: number; month: number } => 
 // 'YYYY-MM' substring of an ISO date.
 export const yearMonthOf = (iso: string): string => iso.slice(0, 7)
 
-// ---- Balance computations (unchanged behaviour) ----
+// ---- Balance computations ----
 
-// Compute the current balance of an account from its opening balance and actions.
+// Sum of fixed deposits (and other funded investments) sourced from an
+// account. The principal left the bank account when the investment was made.
+const fundedFrom = (
+  investments: Investment[],
+  accountId: string,
+  cutoffIso?: string,
+): number =>
+  investments.reduce((sum, inv) => {
+    if (inv.fundingAccountId !== accountId) return sum
+    if (cutoffIso && inv.startDate > cutoffIso) return sum
+    return sum + inv.principal
+  }, 0)
+
+// Compute the current balance of an account from its opening balance, actions
+// and the principal of any investments funded from it.
 export const accountBalance = (
   account: Account,
   actions: Action[],
+  investments: Investment[] = [],
 ): number => {
   let balance = account.openingBalance
   for (const a of actions) {
     if (a.accountIdTo === account.id) balance += a.amount
-    if (a.accountIdFrom === account.id && (a.type === 'transfer' || a.type === 'fixedDeposit'))
-      balance -= a.amount
+    if (a.accountIdFrom === account.id && a.type === 'transfer') balance -= a.amount
   }
-  return balance
+  return balance - fundedFrom(investments, account.id)
 }
 
 // Compute the balance of an account considering only actions dated on or
-// before the given ISO cutoff date (inclusive). Used for historical
-// snapshots (e.g. "net worth at the end of last month").
+// before the given ISO cutoff date (inclusive), and investments funded on or
+// before it. Used for historical snapshots (e.g. "net worth at the end of
+// last month").
 export const accountBalanceAsOf = (
   account: Account,
   actions: Action[],
   cutoffIso: string,
+  investments: Investment[] = [],
 ): number => {
   let balance = account.openingBalance
   for (const a of actions) {
     if (a.date > cutoffIso) continue
     if (a.accountIdTo === account.id) balance += a.amount
-    if (a.accountIdFrom === account.id && (a.type === 'transfer' || a.type === 'fixedDeposit'))
-      balance -= a.amount
+    if (a.accountIdFrom === account.id && a.type === 'transfer') balance -= a.amount
   }
-  return balance
+  return balance - fundedFrom(investments, account.id, cutoffIso)
 }
 
-export const balances = (accounts: Account[], actions: Action[]) =>
+export const balances = (
+  accounts: Account[],
+  actions: Action[],
+  investments: Investment[] = [],
+) =>
   accounts.reduce<Record<string, number>>(
     (acc, a) => {
-      acc[a.id] = accountBalance(a, actions)
+      acc[a.id] = accountBalance(a, actions, investments)
       return acc
     },
     {} as Record<string, number>,
   )
 
-export const netWorth = (accounts: Account[], actions: Action[]): number =>
-  accounts.reduce((sum, a) => sum + accountBalance(a, actions), 0)
+// Current value of an investment. For a fixed deposit this is simply the
+// principal; interest accrual is not modelled yet.
+export const investmentValue = (investment: Investment): number =>
+  investment.principal
+
+export const netWorth = (
+  accounts: Account[],
+  actions: Action[],
+  investments: Investment[] = [],
+): number =>
+  accounts.reduce((sum, a) => sum + accountBalance(a, actions, investments), 0) +
+  investments.reduce((sum, inv) => sum + investmentValue(inv), 0)
 
 // Net worth considering only actions dated on or before the cutoff (inclusive).
 export const netWorthAsOf = (
   accounts: Account[],
   actions: Action[],
   cutoffIso: string,
+  investments: Investment[] = [],
 ): number =>
   accounts.reduce(
-    (sum, a) => sum + accountBalanceAsOf(a, actions, cutoffIso),
+    (sum, a) => sum + accountBalanceAsOf(a, actions, cutoffIso, investments),
     0,
-  )
+  ) +
+  investments
+    .filter((inv) => inv.startDate <= cutoffIso)
+    .reduce((sum, inv) => sum + investmentValue(inv), 0)
 
 // Returns the net worth for a single account.
 export const netWorthFor = (
@@ -242,6 +278,73 @@ export const moveAccount = (
 export const removeAccount = (store: Store, id: string): Account[] =>
   store.accounts.filter((a) => a.id !== id)
 
+// ---- Investments (pure helpers; the UI owns mutation timing) ----
+
+export const addInvestment = (
+  _store: Store,
+  payload: AddInvestmentPayload,
+): Investment => ({
+  id: newId(),
+  type: payload.type,
+  name: payload.name.trim(),
+  currency: payload.currency,
+  principal: payload.principal,
+  fundingAccountId: payload.fundingAccountId,
+  brokerAccountId: payload.brokerAccountId,
+  startDate: payload.startDate,
+  maturityDate: payload.maturityDate,
+  interestRatePct: payload.interestRatePct,
+  interestPayout: payload.interestPayout,
+  maturityHandling: payload.maturityHandling,
+})
+
+export const removeInvestment = (store: Store, id: string): Investment[] =>
+  store.investments.filter((inv) => inv.id !== id)
+
+// Undo support: re-insert a previously deleted investment.
+export const restoreInvestment = (
+  store: Store,
+  investment: Investment,
+): Investment[] => [...store.investments, investment]
+
+export const validateAddInvestment = (
+  store: Store,
+  payload: AddInvestmentPayload,
+): void => {
+  if (!Number.isFinite(payload.principal) || payload.principal <= 0) {
+    throw new ValidationError('Principal must be greater than zero.')
+  }
+  const from = store.accounts.find((a) => a.id === payload.fundingAccountId)
+  if (!from) {
+    throw new ValidationError('Funding account does not exist.')
+  }
+  if (from.accountType !== 'savings') {
+    throw new ValidationError(
+      'Investments must be funded from a bank account.',
+    )
+  }
+  if (payload.brokerAccountId) {
+    const broker = store.accounts.find((a) => a.id === payload.brokerAccountId)
+    if (!broker) {
+      throw new ValidationError('Broker account does not exist.')
+    }
+  }
+  if (!payload.startDate || !payload.maturityDate) {
+    throw new ValidationError('Start date and maturity date are required.')
+  }
+  if (payload.maturityDate < payload.startDate) {
+    throw new ValidationError(
+      'Maturity date must not be before the start date.',
+    )
+  }
+  if (
+    payload.interestRatePct !== null &&
+    (!Number.isFinite(payload.interestRatePct) || payload.interestRatePct < 0)
+  ) {
+    throw new ValidationError('Interest rate must be zero or greater.')
+  }
+}
+
 // True if any action or template still references this account. Used to guard
 // deletion right before it happens (e.g. an Undo-restored action may have
 // re-created a link since the delete button was shown).
@@ -311,35 +414,6 @@ export const validateAddAction = (
     }
     if (!store.accounts.some((a) => a.id === payload.accountIdFrom)) {
       throw new ValidationError('Source account does not exist.')
-    }
-  }
-  if (payload.type === 'fixedDeposit') {
-    // An FD creation moves money from a bank account into a fixed deposit.
-    if (
-      !payload.accountIdFrom ||
-      payload.accountIdFrom === payload.accountIdTo
-    ) {
-      throw new ValidationError(
-        'Fixed deposit requires two different accounts.',
-      )
-    }
-    const from = store.accounts.find((a) => a.id === payload.accountIdFrom)
-    if (!from) {
-      throw new ValidationError('Source account does not exist.')
-    }
-    if (from.accountType !== 'savings') {
-      throw new ValidationError(
-        'Fixed deposits must be created from a bank account.',
-      )
-    }
-    const to = store.accounts.find((a) => a.id === payload.accountIdTo)
-    if (!to) {
-      throw new ValidationError('Destination account does not exist.')
-    }
-    if (to.accountType !== 'fixed_deposit') {
-      throw new ValidationError(
-        'Fixed deposits must target a fixed deposit account.',
-      )
     }
   }
 }

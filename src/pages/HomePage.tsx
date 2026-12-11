@@ -34,21 +34,19 @@ export const HomePage = ({ store }: Props) => {
     let income = 0
     let transferred = 0
     let billed = 0
-    let invested = 0
     for (const a of actions) {
       if (!a.date.startsWith(ym)) continue
       if (a.type === 'salary') income += a.amount
       else if (a.type === 'transfer') transferred += a.amount
       else if (a.type === 'creditBill') billed += a.amount
-      else if (a.type === 'fixedDeposit') invested += a.amount
     }
     // Pending repeats for the current calendar month, derived independently of
     // the shared viewedYearMonth that Cash Flow tracks.
     const pending = generatePendingRepeats(
-      { accounts, actions, templates: store.templates },
+      { accounts, actions, templates: store.templates, investments: store.investments },
       ym,
     ).length
-    return { income, transferred, billed, invested, pending }
+    return { income, transferred, billed, pending }
   }, [actions, accounts, store.templates, ym])
 
   const totalBalance = useMemo(
@@ -62,7 +60,11 @@ export const HomePage = ({ store }: Props) => {
         <h1>Dashboard</h1>
       </div>
 
-      <NetWorth accounts={accounts} actions={actions} />
+      <NetWorth
+        accounts={accounts}
+        actions={actions}
+        investments={store.investments}
+      />
 
       {accounts.length > 0 && (
         <section className="widget month-strip" aria-label="This month">
@@ -79,14 +81,6 @@ export const HomePage = ({ store }: Props) => {
               <span className="muted">·</span>
               <span>
                 <strong>{formatCurrency(month.billed)}</strong> card billed
-              </span>
-            </>
-          )}
-          {month.invested !== 0 && (
-            <>
-              <span className="muted">·</span>
-              <span>
-                <strong>{formatCurrency(month.invested)}</strong> into fixed deposits
               </span>
             </>
           )}
