@@ -9,6 +9,7 @@ const KIND_LABEL: Record<string, string> = {
   account: 'Account',
   template: 'Recurring template',
   repeat: 'Pending payment',
+  investment: 'Investment',
 }
 
 export const UndoToast = ({ store }: { store: StoreApi }) => {

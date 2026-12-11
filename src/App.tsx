@@ -5,6 +5,7 @@ import { UndoToast } from './components/UndoToast'
 import { HomePage } from './pages/HomePage'
 import { CashFlowPage } from './pages/CashFlowPage'
 import { AccountsPage } from './pages/AccountsPage'
+import { InvestmentsPage } from './pages/InvestmentsPage'
 
 export const App = () => {
   const store = useStore()
@@ -15,6 +16,10 @@ export const App = () => {
           <Route path="/" element={<HomePage store={store} />} />
           <Route path="/cash-flow" element={<CashFlowPage store={store} />} />
           <Route path="/accounts" element={<AccountsPage store={store} />} />
+          <Route
+            path="/investments"
+            element={<InvestmentsPage store={store} />}
+          />
           <Route path="*" element={<HomePage store={store} />} />
         </Route>
       </Routes>

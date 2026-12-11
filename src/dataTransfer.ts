@@ -90,6 +90,13 @@ export const parseStoreJson = (text: string): ImportResult => {
       error: 'Missing accounts, actions or templates array.',
     }
   }
+  // Investments were added after the first backup format; treat a missing
+  // array as an empty list so older backups still import.
+  const investmentsRaw =
+    obj.investments === undefined ? [] : obj.investments
+  if (!Array.isArray(investmentsRaw)) {
+    return { ok: false, error: 'Investments is malformed.' }
+  }
   const accountOk = accounts.every(
     (a) => a && typeof a === 'object' && typeof (a as { id?: unknown }).id === 'string' && typeof (a as { name?: unknown }).name === 'string',
   )
@@ -158,12 +165,46 @@ export const parseStoreJson = (text: string): ImportResult => {
     return { ok: false, error: 'One or more templates is malformed.' }
   }
 
+  // Investments must be well-formed fixed deposits whose funding account is a
+  // real bank account (and whose optional broker account is a real account).
+  const investmentOk = investmentsRaw.every(
+    (inv) => {
+      if (!inv || typeof inv !== 'object') return false
+      const i = inv as Record<string, unknown>
+      if (i.type !== 'fixed_deposit') return false
+      if (typeof i.id !== 'string' || typeof i.name !== 'string') return false
+      if (
+        typeof i.principal !== 'number' ||
+        !Number.isFinite(i.principal) ||
+        i.principal <= 0
+      ) {
+        return false
+      }
+      if (typeof i.fundingAccountId !== 'string') return false
+      if (accountTypeById.get(i.fundingAccountId) !== 'savings') return false
+      if (
+        i.brokerAccountId !== null &&
+        (typeof i.brokerAccountId !== 'string' ||
+          !accountIds.has(i.brokerAccountId))
+      ) {
+        return false
+      }
+      return (
+        i.interestPayout === 'monthly' || i.interestPayout === 'on_maturity'
+      )
+    },
+  )
+  if (!investmentOk) {
+    return { ok: false, error: 'One or more investments is malformed.' }
+  }
+
   return {
     ok: true,
     store: {
       accounts: accounts as Store['accounts'],
       actions: actions as Store['actions'],
       templates: templates as Store['templates'],
+      investments: investmentsRaw as Store['investments'],
     },
   }
 }

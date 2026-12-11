@@ -1,6 +1,10 @@
 // Human-readable labels for actions, pending repeats and templates.
 import type { Action, Account, PendingRepeat, CashFlowTemplate } from '../types'
 
+// Human-readable name for an account kind.
+export const accountTypeLabel = (accountType: string): string =>
+  accountType === 'credit_card' ? 'Credit card' : 'Savings'
+
 export const actionLabel = (action: Action, accounts: Account[]): string => {
   if (action.type === 'salary') {
     return action.sourceLabel || 'Income'

@@ -5,6 +5,7 @@ import { accountBalance } from '../storeLogic'
 import { AccountForm } from '../components/AccountForm'
 import { Modal } from '../components/Modal'
 import { formatCurrency } from '../format'
+import { accountTypeLabel } from '../components/labels'
 import type { Account } from '../types'
 
 interface Props {
@@ -46,7 +47,7 @@ export const AccountsPage = ({ store }: Props) => {
                 <div className="account-item-name">{a.name}</div>
                 <div className="muted small">
                   {a.bank || 'No bank'} ·{' '}
-                  {a.accountType === 'credit_card' ? 'Credit card' : 'Savings'} ·{' '}
+                  {accountTypeLabel(a.accountType)} ·{' '}
                   {a.currency} · opening{' '}
                   {formatCurrency(a.openingBalance, a.currency)}
                 </div>

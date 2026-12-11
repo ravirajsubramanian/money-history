@@ -28,8 +28,13 @@ import {
   updateTemplate,
   markAsPaid,
   deletePendingRepeat,
+  addInvestment,
+  validateAddInvestment,
+  removeInvestment,
+  restoreInvestment,
 } from './storeLogic'
 import type {
+  AddInvestmentPayload,
   AddTemplatePayload,
   CashFlowTemplateStatus,
   PendingRepeat,
@@ -50,6 +55,7 @@ const loadStore = (): Store => {
       accounts: Array.isArray(parsed.accounts) ? parsed.accounts : [],
       actions: Array.isArray(parsed.actions) ? parsed.actions : [],
       templates: Array.isArray(parsed.templates) ? parsed.templates : [],
+      investments: Array.isArray(parsed.investments) ? parsed.investments : [],
     }
   } catch {
     return createEmptyStore()
@@ -233,6 +239,8 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       store = { ...s, accounts: restoreAccount(s, deleted.item, deleted.index) }
     } else if (deleted.kind === 'template') {
       store = { ...s, templates: restoreTemplate(s, deleted.item) }
+    } else if (deleted.kind === 'investment') {
+      store = { ...s, investments: restoreInvestment(s, deleted.item) }
     } else {
       store = { ...s, templates: restorePendingRepeat(s, deleted.item) }
     }
@@ -377,10 +385,48 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
     flush()
   }, [flush])
 
+  const addInvestmentAction = useCallback(
+    (payload: AddInvestmentPayload) => {
+      validateAddInvestment(stateRef.current.store, payload)
+      const investment = addInvestment(stateRef.current.store, payload)
+      stateRef.current = {
+        store: {
+          ...stateRef.current.store,
+          investments: [...stateRef.current.store.investments, investment],
+        },
+        error: null,
+        viewedYearMonth: stateRef.current.viewedYearMonth,
+      }
+      flush()
+      return investment
+    },
+    [flush],
+  )
+
+  const removeInvestmentAction = useCallback(
+    (id: string) => {
+      const item = stateRef.current.store.investments.find(
+        (inv) => inv.id === id,
+      )
+      deletedRef.current = item ? { kind: 'investment', item } : null
+      stateRef.current = {
+        store: {
+          ...stateRef.current.store,
+          investments: removeInvestment(stateRef.current.store, id),
+        },
+        error: null,
+        viewedYearMonth: stateRef.current.viewedYearMonth,
+      }
+      flush()
+    },
+    [flush],
+  )
+
   const store = stateRef.current.store
   const accounts = store.accounts
   const actions = store.actions
   const templates = store.templates
+  const investments = store.investments
 
   const { year: parsedYear, month: parsedMonth } = parseYearMonth(
     stateRef.current.viewedYearMonth || '0000-00',
@@ -394,7 +440,7 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       : { year: parsedYear, month: parsedMonth }
   const viewedYearMonth = `${year}-${String(month).padStart(2, '0')}`
   const pendingRepeats = generatePendingRepeats(store, viewedYearMonth)
-  const nw = netWorth(accounts, actions)
+  const nw = netWorth(accounts, actions, investments)
 
   const objRef = useRef<StoreApi>(null!)
   if (!objRef.current) {
@@ -402,6 +448,7 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       accounts,
       actions,
       templates,
+      investments,
       pendingRepeats,
       viewedYearMonth,
       netWorth: nw,
@@ -425,12 +472,15 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       removeTemplate: removeTemplateAction,
       advanceMonth: advanceMonth,
       reset: resetStore,
+      addInvestment: addInvestmentAction,
+      removeInvestment: removeInvestmentAction,
     }
   } else {
     const o = objRef.current
     o.accounts = accounts
     o.actions = actions
     o.templates = templates
+    o.investments = investments
     o.pendingRepeats = pendingRepeats
     o.viewedYearMonth = viewedYearMonth
     o.netWorth = nw

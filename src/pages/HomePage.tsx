@@ -6,10 +6,37 @@ import { AccountForm } from '../components/AccountForm'
 import { DataPanel } from '../components/DataPanel'
 import { Tip } from '../components/Tip'
 import { formatCurrency } from '../format'
+import { accountTypeLabel } from '../components/labels'
+import type { Action } from '../types'
 
 interface Props {
   store: StoreApi
 }
+
+// One summary-strip total: a segment per currency group, each formatted in its
+// own currency. With no activity (or a single currency) this renders exactly
+// one amount, matching the previous single-currency strip.
+const GroupedTotal = ({
+  label,
+  groups,
+}: {
+  label: string
+  groups: [string, number][]
+}) => (
+  <span>
+    {groups.length === 0 ? (
+      <>
+        <strong>{formatCurrency(0)}</strong> {label}
+      </>
+    ) : (
+      groups.map(([cur, amt]) => (
+        <span key={cur}>
+          <strong>{formatCurrency(amt, cur)}</strong> {label}{' '}
+        </span>
+      ))
+    )}
+  </span>
+)
 
 export const HomePage = ({ store }: Props) => {
   const { accounts, actions } = store
@@ -28,25 +55,31 @@ export const HomePage = ({ store }: Props) => {
   }, [])
   const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
 
-  // This calendar month's activity, for the summary strip.
+  // This calendar month's activity, for the summary strip. Amounts are grouped
+  // by record currency (like the Cash Flow page's month subtotals) so mixed-
+  // currency months don't combine or relabel values.
   const month = useMemo(() => {
-    let income = 0
-    let transferred = 0
-    let billed = 0
-    for (const a of actions) {
-      if (!a.date.startsWith(ym)) continue
-      if (a.type === 'salary') income += a.amount
-      else if (a.type === 'transfer') transferred += a.amount
-      else if (a.type === 'creditBill') billed += a.amount
+    const subtotalByCurrency = (match: (a: Action) => boolean) => {
+      const sums = new Map<string, number>()
+      for (const a of actions) {
+        if (!a.date.startsWith(ym) || !match(a)) continue
+        sums.set(a.currency, (sums.get(a.currency) ?? 0) + a.amount)
+      }
+      return [...sums.entries()]
     }
     // Pending repeats for the current calendar month, derived independently of
     // the shared viewedYearMonth that Cash Flow tracks.
     const pending = generatePendingRepeats(
-      { accounts, actions, templates: store.templates },
+      { accounts, actions, templates: store.templates, investments: store.investments },
       ym,
     ).length
-    return { income, transferred, billed, pending }
-  }, [actions, accounts, store.templates, ym])
+    return {
+      income: subtotalByCurrency((a) => a.type === 'salary'),
+      transferred: subtotalByCurrency((a) => a.type === 'transfer'),
+      billed: subtotalByCurrency((a) => a.type === 'creditBill'),
+      pending,
+    }
+  }, [actions, accounts, store.templates, store.investments, ym])
 
   const totalBalance = useMemo(
     () => accounts.reduce((sum, a) => sum + bal[a.id], 0),
@@ -59,24 +92,24 @@ export const HomePage = ({ store }: Props) => {
         <h1>Dashboard</h1>
       </div>
 
-      <NetWorth accounts={accounts} actions={actions} />
+      <NetWorth
+        accounts={accounts}
+        actions={actions}
+        investments={store.investments}
+      />
 
       {accounts.length > 0 && (
         <section className="widget month-strip" aria-label="This month">
-          <span>
-            <strong>{formatCurrency(month.income)}</strong> income
-          </span>
+          <GroupedTotal label="income" groups={month.income} />
           <span className="muted">·</span>
-          <span>
-            <strong>{formatCurrency(month.transferred)}</strong> moved between
-            accounts
-          </span>
-          {month.billed !== 0 && (
+          <GroupedTotal
+            label="moved between accounts"
+            groups={month.transferred}
+          />
+          {month.billed.length > 0 && (
             <>
               <span className="muted">·</span>
-              <span>
-                <strong>{formatCurrency(month.billed)}</strong> card billed
-              </span>
+              <GroupedTotal label="card billed" groups={month.billed} />
             </>
           )}
           <span className="muted">·</span>
@@ -114,7 +147,7 @@ export const HomePage = ({ store }: Props) => {
                       {a.bank ? <span className="muted"> · {a.bank}</span> : null}
                     </div>
                     <div className="muted small">
-                      {a.accountType === 'credit_card' ? 'Credit card' : 'Savings'} ·{' '}
+                      {accountTypeLabel(a.accountType)} ·{' '}
                       {a.currency}
                     </div>
                   </div>

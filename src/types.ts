@@ -13,6 +13,38 @@ export interface Account {
 
 export type ActionType = 'salary' | 'transfer' | 'creditBill'
 
+// ---- Investments (separate entities from accounts) ----
+
+// Investments are assets tracked independently of bank accounts. The first
+// kind is the fixed deposit (emergency fund); more kinds may follow.
+export type InvestmentType = 'fixed_deposit'
+
+// How the interest on a fixed deposit is paid during the term.
+export type InterestPayout =
+  | 'monthly' // interest is credited to the owner periodically
+  | 'on_maturity' // interest accrues and is settled at maturity
+
+// What happens to a fixed deposit when it matures.
+export type MaturityHandling =
+  | 'reinvest_all' // renew principal + interest together
+  | 'reinvest_principal' // renew the principal; pay the interest out
+  | 'credit_to_savings' // pay out the whole maturity amount to a savings account
+
+export interface Investment {
+  id: string
+  type: InvestmentType
+  name: string
+  currency: string
+  principal: number // amount invested, > 0
+  fundingAccountId: string // bank account the investment was funded from
+  brokerAccountId: string | null // optional broker account
+  startDate: string // ISO YYYY-MM-DD
+  maturityDate: string // ISO YYYY-MM-DD
+  interestRatePct: number | null // annual interest rate in %, optional
+  interestPayout: InterestPayout
+  maturityHandling: MaturityHandling
+}
+
 // repeatStatus bookkeeping. Only used for bookkeeping; balance / net-worth /
 // delete consumers read type, amount and account ids and ignore this field.
 export type ActionStatus = 'manual' | 'repeated' | 'auto'
@@ -70,6 +102,7 @@ export interface Store {
   accounts: Account[]
   actions: Action[]
   templates: CashFlowTemplate[]
+  investments: Investment[]
 }
 
 /** A record of the last destructive operation, so the UI can offer undo. */
@@ -78,6 +111,7 @@ export type DeletedRef =
   | { kind: 'account'; item: Account; index: number }
   | { kind: 'template'; item: CashFlowTemplate }
   | { kind: 'repeat'; item: PendingRepeat }
+  | { kind: 'investment'; item: Investment }
 
 /** Public store API returned by useStore. Returned object identity is stable
 ** across renders; its data fields are mutated in place on updates. */
@@ -85,6 +119,7 @@ export interface StoreApi {
   accounts: Account[]
   actions: Action[]
   templates: CashFlowTemplate[]
+  investments: Investment[]
   pendingRepeats: PendingRepeat[]
   viewedYearMonth: string // ISO YYYY-MM, the month the pending repeats are for
   netWorth: number
@@ -118,6 +153,8 @@ export interface StoreApi {
   removeTemplate: (id: string) => void
   advanceMonth: (yearMonth: string) => void
   reset: () => void
+  addInvestment: (payload: AddInvestmentPayload) => Investment
+  removeInvestment: (id: string) => void
 }
 
 export interface AddAccountPayload {
@@ -149,4 +186,18 @@ export interface AddTemplatePayload {
   accountIdTo: string
   sourceLabel: string
   notes: string
+}
+
+export interface AddInvestmentPayload {
+  type: InvestmentType
+  name: string
+  currency: string
+  principal: number
+  fundingAccountId: string
+  brokerAccountId: string | null
+  startDate: string
+  maturityDate: string
+  interestRatePct: number | null
+  interestPayout: InterestPayout
+  maturityHandling: MaturityHandling
 }
