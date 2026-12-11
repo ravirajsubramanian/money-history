@@ -191,7 +191,7 @@ export type DeletedRef =
   | { kind: 'template'; item: CashFlowTemplate }
   | { kind: 'repeat'; item: PendingRepeat }
   | { kind: 'investment'; item: Investment }
-  | { kind: 'transaction'; investmentId: string; item: SecurityTransaction }
+  | { kind: 'transaction'; investmentId: string; index: number; item: SecurityTransaction }
   | { kind: 'debt'; item: Debt; index: number }
 
 /** Public store API returned by useStore. Returned object identity is stable

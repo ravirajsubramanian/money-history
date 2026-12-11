@@ -69,6 +69,11 @@ export const InvestmentForm = ({ store }: Props) => {
   const bankAccounts = store.accounts.filter(
     (a) => a.accountType === 'savings',
   )
+  // Broker accounts are selectable for the optional broker field even though
+  // the funding account must be a savings account.
+  const brokerAccounts = store.accounts.filter(
+    (a) => a.accountType === 'broker',
+  )
 
   const amt = parseFloat(principal)
   const isFixedDeposit = kind === 'fixed_deposit'
@@ -201,7 +206,7 @@ export const InvestmentForm = ({ store }: Props) => {
                 onChange={(e) => setBrokerAccountId(e.target.value)}
               >
                 <option value="">None</option>
-                {bankAccounts.map((a) => (
+                {brokerAccounts.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.name}
                   </option>

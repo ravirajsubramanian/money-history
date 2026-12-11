@@ -4,6 +4,7 @@
 // bank or broker account.
 import { useState } from 'react'
 import { Modal } from './Modal'
+import { validateSecurityTransaction } from '../storeLogic'
 import type { StoreApi } from '../useStore'
 import { todayISO } from '../format'
 import type { SecurityInvestment, SecurityKind } from '../types'
@@ -62,7 +63,7 @@ export const SecurityTxForm = ({ store, investment }: Props) => {
     (kind === 'redeem' ? accountIdTo !== '' : true)
 
   const save = () => {
-    const result = store.recordSecurityTransaction(investment.id, {
+    const payload = {
       date,
       kind,
       units: u,
@@ -70,12 +71,21 @@ export const SecurityTxForm = ({ store, investment }: Props) => {
       accountIdFrom:
         kind === 'buy' && accountIdFrom !== '' ? accountIdFrom : null,
       accountIdTo: kind === 'redeem' ? accountIdTo : '',
-    })
-    if (result) setOpen(false)
-    else
+    }
+    // Validate against the holding first so the message shown comes from
+    // this call: store.error only updates on the next render, so reading it
+    // right after a failed record would show a stale (or null) message.
+    try {
+      validateSecurityTransaction(store, investment, payload)
+    } catch (e) {
       setError(
-        store.error ?? 'Could not record the transaction.',
+        e instanceof Error ? e.message : 'Could not record the transaction.',
       )
+      return
+    }
+    const result = store.recordSecurityTransaction(investment.id, payload)
+    if (result) setOpen(false)
+    else setError(store.error ?? 'Could not record the transaction.')
   }
 
   return (

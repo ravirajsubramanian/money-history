@@ -18,6 +18,7 @@ import {
   netWorthAsOf,
   recordSecurityTransaction,
   removeSecurityTransaction,
+  removeSecurityTransactionError,
   restoreSecurityTransaction,
   securityUnits,
   validateAddSecurity,
@@ -415,6 +416,102 @@ describe('securities in balances and net worth', () => {
 })
 
 describe('securities transaction removal and undo', () => {
+  it('rejects a backdated redeem that dips the running balance below zero', () => {
+    const { store, inv } = stockWith({ date: '2024-03-01', units: 10 })
+    expect(() =>
+      recordSecurityTransaction(
+        store,
+        inv.id,
+        redeemPayload({ date: '2024-02-01', units: 5 }),
+      ),
+    ).toThrow(ValidationError)
+    // The same redeem dated after the buy is fine.
+    expect(() =>
+      recordSecurityTransaction(
+        store,
+        inv.id,
+        redeemPayload({ date: '2024-04-01', units: 5 }),
+      ),
+    ).not.toThrow()
+  })
+
+  it('refuses to delete a buy that funds retained redemptions', () => {
+    const { store, inv } = stockWith()
+    const buy = inv.transactions[0]
+    const redeem = recordSecurityTransaction(store, inv.id, redeemPayload())
+    const withBoth: Store = {
+      ...store,
+      investments: [
+        { ...inv, transactions: [...inv.transactions, redeem] },
+      ],
+    }
+    expect(
+      removeSecurityTransactionError(withBoth, inv.id, buy.id),
+    ).toBeTruthy()
+    // Deleting the redeem instead is safe.
+    expect(removeSecurityTransactionError(withBoth, inv.id, redeem.id)).toBeNull()
+  })
+
+  it('restores a deleted transaction at its original position', () => {
+    const { store, inv } = stockWith()
+    const second = recordSecurityTransaction(
+      store,
+      inv.id,
+      buyPayload({ unitPrice: 200 }),
+    )
+    const withBoth: Store = {
+      ...store,
+      investments: [
+        { ...inv, transactions: [...inv.transactions, second] },
+      ],
+    }
+    const next = removeSecurityTransaction(withBoth, inv.id, inv.transactions[0].id)
+    const restored = restoreSecurityTransaction(
+      { ...withBoth, investments: next },
+      inv.id,
+      inv.transactions[0],
+      0,
+    )
+    // Same-day buys keep recording order, so the newest price (200) wins.
+    expect(currentUnitPrice(restored[0] as SecurityInvestment)).toBe(200)
+    expect(securityUnits(restored[0] as SecurityInvestment)).toBe(20)
+  })
+
+  it('refuses an undo that would make the holding invalid', () => {
+    const { store, inv } = stockWith() // a buy of 10 units
+    const buy = inv.transactions[0]
+    const staleRedeem = {
+      id: 'tx-1',
+      date: '2024-04-01',
+      kind: 'redeem' as const,
+      units: 5,
+      unitPrice: 120,
+      accountIdFrom: null,
+      accountIdTo: 'bank-1',
+    }
+    // The stale redeem was deleted, and a newer redeem of all 10 units was
+    // recorded in its place; restoring the old one would leave -5 units.
+    const newer: Store = {
+      ...store,
+      investments: [
+        {
+          ...inv,
+          transactions: [
+            buy,
+            { ...staleRedeem, id: 'tx-2', units: 10, date: '2024-04-02' },
+          ],
+        },
+      ],
+    }
+    expect(() =>
+      restoreSecurityTransaction(newer, inv.id, staleRedeem, 1),
+    ).toThrow(ValidationError)
+    // Restoring it into a holding that still backs it works.
+    expect(() =>
+      restoreSecurityTransaction(store, inv.id, staleRedeem, 1),
+    ).not.toThrow()
+  })
+
   it('removes a transaction and restores it on undo', () => {
     const { store, inv } = stockWith()
     const tx = inv.transactions[0]
@@ -425,6 +522,7 @@ describe('securities transaction removal and undo', () => {
       { ...store, investments: next },
       inv.id,
       tx,
+      0,
     )
     expect(securityUnits(restored[0] as SecurityInvestment)).toBe(10)
   })

@@ -11,6 +11,7 @@ import { DebtPayModal } from '../components/DebtPayModal'
 import {
   currentUnitPrice,
   investmentValue,
+  removeSecurityTransactionError,
   securityUnits,
   debtBalance,
   accountBalance,
@@ -47,6 +48,7 @@ export const InvestmentsPage = ({ store }: Props) => {
   const [deletingTx, setDeletingTx] = useState<{
     investment: SecurityInvestment
     tx: SecurityTransaction
+    error: string | null
   } | null>(null)
   const [deletingDebt, setDeletingDebt] = useState<Debt | null>(null)
   const [payingDebt, setPayingDebt] = useState<Debt | null>(null)
@@ -133,7 +135,11 @@ export const InvestmentsPage = ({ store }: Props) => {
                                 <button
                                   className="text-link danger"
                                   onClick={() =>
-                                    setDeletingTx({ investment: inv, tx })
+                                    setDeletingTx({
+                                      investment: inv,
+                                      tx,
+                                      error: null,
+                                    })
                                   }
                                   aria-label={`Delete transaction of ${formatDate(tx.date)} for ${inv.name}`}
                                 >
@@ -391,6 +397,9 @@ export const InvestmentsPage = ({ store }: Props) => {
               : 'This removes the redeem and its units, and takes the money back out of the account it was paid into. '}
             You can undo this for a few seconds afterwards.
           </p>
+          {deletingTx.error && (
+            <div className="error-banner">{deletingTx.error}</div>
+          )}
           <div className="modal-actions">
             <button
               className="btn ghost"
@@ -401,6 +410,17 @@ export const InvestmentsPage = ({ store }: Props) => {
             <button
               className="btn primary"
               onClick={() => {
+                // A deletion that would leave retained redemptions
+                // unfunded is refused before anything changes.
+                const error = removeSecurityTransactionError(
+                  store,
+                  deletingTx.investment.id,
+                  deletingTx.tx.id,
+                )
+                if (error) {
+                  setDeletingTx({ ...deletingTx, error })
+                  return
+                }
                 store.removeSecurityTransaction(
                   deletingTx.investment.id,
                   deletingTx.tx.id,

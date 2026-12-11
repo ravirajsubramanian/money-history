@@ -478,6 +478,67 @@ export const validateSecurityTransaction = (
       `Cannot redeem more than the ${held} units held.`,
     )
   }
+  // The final total is not enough for backdated entries: a redeem dated
+  // before the buy it draws on would pass here yet leave the holding with
+  // negative units before that date. Verify the running balance of the
+  // resulting dated history stays nonnegative.
+  validateSecurityHistory(
+    [
+      ...inv.transactions,
+      {
+        id: '',
+        date: payload.date,
+        kind: payload.kind,
+        units: payload.units,
+        unitPrice: payload.unitPrice,
+        accountIdFrom: null,
+        accountIdTo: '',
+      },
+    ],
+    'This redemption is dated before enough units were bought.',
+  )
+}
+
+// The running unit balance of a dated history must never dip below zero
+// (with an epsilon for floating-point noise). Buys add, redeems subtract;
+// the history is read in chronological order with recording order kept for
+// same-day ties.
+export const validateSecurityHistory = (
+  transactions: SecurityTransaction[],
+  message = 'This redemption exceeds the units held on its date.',
+): void => {
+  const dated = [...transactions].sort((a, b) => a.date.localeCompare(b.date))
+  let running = 0
+  for (const tx of dated) {
+    running += tx.kind === 'buy' ? tx.units : -tx.units
+    if (running < -1e-9) {
+      throw new ValidationError(message)
+    }
+  }
+}
+
+// Deleting a transaction can leave retained redemptions unfunded (e.g. the
+// buy those units were drawn from). Returns the error message when the
+// deletion would break the holding, or null when it is safe.
+export const removeSecurityTransactionError = (
+  store: Store,
+  investmentId: string,
+  transactionId: string,
+): string | null => {
+  const inv = store.investments.find((i) => i.id === investmentId)
+  if (!inv || inv.type === 'fixed_deposit') {
+    return 'Investment does not exist.'
+  }
+  const remaining = inv.transactions.filter((tx) => tx.id !== transactionId)
+  try {
+    validateSecurityHistory(
+      remaining,
+      'This transaction cannot be deleted: the remaining redemptions depend on its units.',
+    )
+    return null
+  } catch (e) {
+    return e instanceof Error ? e.message : 'Cannot delete the transaction.'
+  }
 }
 
 // Append a transaction to a security holding (used when recording a new
@@ -508,12 +569,33 @@ export const removeSecurityTransaction = (
       : inv,
   )
 
-// Undo support: re-insert a deleted transaction into its security.
+// Undo support: re-insert a deleted transaction into its security at its
+// original position, so same-day valuation order is preserved. Throws when
+// the restored history would be invalid (e.g. a redeem restored after a
+// later redeem already cleared the units).
 export const restoreSecurityTransaction = (
   store: Store,
   investmentId: string,
   transaction: SecurityTransaction,
-): Investment[] => appendSecurityTransaction(store, investmentId, transaction)
+  index: number,
+): Investment[] => {
+  const inv = store.investments.find((i) => i.id === investmentId)
+  if (!inv || inv.type === 'fixed_deposit') {
+    throw new ValidationError('Investment does not exist.')
+  }
+  const transactions = [...inv.transactions]
+  transactions.splice(
+    index >= 0 && index <= transactions.length ? index : transactions.length,
+    0,
+    transaction,
+  )
+  validateSecurityHistory(transactions)
+  return store.investments.map((i) =>
+    i.id === investmentId && i.type !== 'fixed_deposit'
+      ? { ...i, transactions }
+      : i,
+  )
+}
 
 // Undo support: re-insert a previously deleted investment.
 export const restoreInvestment = (

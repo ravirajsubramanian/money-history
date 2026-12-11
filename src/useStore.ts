@@ -233,8 +233,36 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
   const undoDeleteAction = useCallback(() => {
     const deleted = deletedRef.current
     if (!deleted) return
-    deletedRef.current = null
     const s = stateRef.current.store
+    if (deleted.kind === 'transaction') {
+      // Restoring can re-enable a redeem that a later transaction already
+      // cleared; validate before consuming the undo item so the user can
+      // still act on it instead of ending up with an invalid holding.
+      try {
+        const investments = restoreSecurityTransaction(
+          s,
+          deleted.investmentId,
+          deleted.item,
+          deleted.index,
+        )
+        deletedRef.current = null
+        stateRef.current = {
+          store: { ...s, investments },
+          error: null,
+          viewedYearMonth: stateRef.current.viewedYearMonth,
+        }
+        flush()
+      } catch (e) {
+        stateRef.current = {
+          ...stateRef.current,
+          store: s,
+          error: e instanceof Error ? e.message : 'Could not undo the transaction.',
+        }
+        flush()
+      }
+      return
+    }
+    deletedRef.current = null
     let store = s
     if (deleted.kind === 'action') {
       store = { ...s, actions: restoreAction(s, deleted.item) }
@@ -244,15 +272,6 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       store = { ...s, templates: restoreTemplate(s, deleted.item) }
     } else if (deleted.kind === 'investment') {
       store = { ...s, investments: restoreInvestment(s, deleted.item) }
-    } else if (deleted.kind === 'transaction') {
-      store = {
-        ...s,
-        investments: restoreSecurityTransaction(
-          s,
-          deleted.investmentId,
-          deleted.item,
-        ),
-      }
     } else if (deleted.kind === 'debt') {
       store = { ...s, debts: restoreDebt(s, deleted.item, deleted.index) }
     } else {
@@ -535,8 +554,11 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
         inv && inv.type !== 'fixed_deposit'
           ? inv.transactions.find((t) => t.id === transactionId)
           : undefined
+      const txIndex = tx && inv && inv.type !== 'fixed_deposit'
+        ? inv.transactions.indexOf(tx)
+        : -1
       deletedRef.current = tx
-        ? { kind: 'transaction', investmentId, item: tx }
+        ? { kind: 'transaction', investmentId, index: txIndex, item: tx }
         : null
       stateRef.current = {
         store: {
