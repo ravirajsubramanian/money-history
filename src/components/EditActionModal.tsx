@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { Modal } from './Modal'
 import { actionLabel } from './labels'
+import { isValidAmountFor } from '../storeLogic'
 import type { Account, Action, AddActionPayload } from '../types'
 
 interface Props {
@@ -22,7 +23,9 @@ export const EditActionModal = ({ action, accounts, onClose, onSave }: Props) =>
   const [error, setError] = useState<string | null>(null)
 
   const isTransfer = action.type === 'transfer'
-  const hasAmount = amount && parseFloat(amount) > 0
+  const isCreditBill = action.type === 'creditBill'
+  // Credit-card bills are negative amounts; other actions must be positive.
+  const hasAmount = isValidAmountFor(action.type, parseFloat(amount))
 
   const save = () => {
     if (!date) {
@@ -67,14 +70,37 @@ export const EditActionModal = ({ action, accounts, onClose, onSave }: Props) =>
         <input
           id="ea-amount"
           type="number"
-          min="0"
+          min={isCreditBill ? undefined : 0}
           step="0.01"
           value={amount}
           onChange={(e) => setAmount(e.target.value)}
         />
+        {isCreditBill && (
+          <p className="muted small">
+            Keep the bill as a negative amount, e.g. -2500.
+          </p>
+        )}
       </div>
 
-      {isTransfer ? (
+      {isCreditBill ? (
+        <div className="field">
+          <label htmlFor="ea-card">Credit card</label>
+          <select
+            id="ea-card"
+            value={accountIdTo}
+            onChange={(e) => setAccountIdTo(e.target.value)}
+          >
+            <option value="">Select…</option>
+            {accounts
+              .filter((a) => a.accountType === 'credit_card')
+              .map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+          </select>
+        </div>
+      ) : isTransfer ? (
         <div className="field two-col">
           <div>
             <label htmlFor="ea-from">From</label>
@@ -84,11 +110,16 @@ export const EditActionModal = ({ action, accounts, onClose, onSave }: Props) =>
               onChange={(e) => setAccountIdFrom(e.target.value)}
             >
               <option value="">Select…</option>
-              {accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
+              {/* Transfer sources are bank accounts; keep the current account
+                  as an option even if it's a card so editing an imported
+                  record never blanks out its value. */}
+              {accounts
+                .filter((a) => a.accountType === 'savings' || a.id === accountIdFrom)
+                .map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
             </select>
           </div>
           <div>
@@ -126,11 +157,16 @@ export const EditActionModal = ({ action, accounts, onClose, onSave }: Props) =>
               onChange={(e) => setAccountIdTo(e.target.value)}
             >
               <option value="">Select…</option>
-              {accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
+              {/* Salary deposits go to bank accounts; keep the current account
+                  as an option even if it's a card so editing an imported
+                  record never blanks out its value. */}
+              {accounts
+                .filter((a) => a.accountType === 'savings' || a.id === accountIdTo)
+                .map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
             </select>
           </div>
         </>

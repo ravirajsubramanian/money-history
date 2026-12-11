@@ -33,7 +33,7 @@ const currentYearMonth = (): string => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
 }
 
-type TypeFilter = 'all' | 'salary' | 'transfer'
+type TypeFilter = 'all' | 'salary' | 'transfer' | 'creditBill'
 
 export const CashFlowPage = ({ store }: Props) => {
   const { accounts, actions, templates, pendingRepeats, viewedYearMonth, advanceMonth } = store
@@ -90,17 +90,20 @@ export const CashFlowPage = ({ store }: Props) => {
         )
         // Group amounts by record currency so mixed-currency months don't
         // combine or relabel values. Each currency gets its own subtotal.
-        const subtotalByCurrency = (isIncome: boolean) => {
+        // Credit-card bills (negative) get their own bucket so they don't
+        // pollute the income / moved subtotals.
+        const subtotalByCurrency = (match: (a: Action) => boolean) => {
           const sums = new Map<string, number>()
           for (const a of sorted) {
-            if ((a.type === 'salary') !== isIncome) continue
+            if (!match(a)) continue
             sums.set(a.currency, (sums.get(a.currency) ?? 0) + a.amount)
           }
           return [...sums.entries()]
         }
-        const income = subtotalByCurrency(true)
-        const moved = subtotalByCurrency(false)
-        return { ym, items: sorted, income, moved }
+        const income = subtotalByCurrency((a) => a.type === 'salary')
+        const moved = subtotalByCurrency((a) => a.type === 'transfer')
+        const billed = subtotalByCurrency((a) => a.type === 'creditBill')
+        return { ym, items: sorted, income, moved, billed }
       })
   }, [filtered])
 
@@ -190,14 +193,20 @@ export const CashFlowPage = ({ store }: Props) => {
       <section className="history-section">
         <div className="filter-bar">
           <div className="segmented" role="group" aria-label="Filter by type">
-            {(['all', 'salary', 'transfer'] as TypeFilter[]).map((t) => (
+            {(['all', 'salary', 'transfer', 'creditBill'] as TypeFilter[]).map((t) => (
               <button
                 key={t}
                 type="button"
                 className={typeFilter === t ? 'selected' : ''}
                 onClick={() => setTypeFilter(t)}
               >
-                {t === 'all' ? 'All' : t === 'salary' ? 'Income' : 'Transfers'}
+                {t === 'all'
+                  ? 'All'
+                  : t === 'salary'
+                    ? 'Income'
+                    : t === 'transfer'
+                      ? 'Transfers'
+                      : 'Card bills'}
               </button>
             ))}
           </div>
@@ -240,7 +249,8 @@ export const CashFlowPage = ({ store }: Props) => {
                 <span className="month-group-subtotals muted small">
                   {g.income.length > 0 && (<>{g.income.map(([cur, amt]) => <span key={cur}>Income {formatCurrency(amt, cur)}{' '}</span>)}</>)}
                   {g.moved.length > 0 && (<>{g.moved.map(([cur, amt]) => <span key={cur}>Moved {formatCurrency(amt, cur)}{' '}</span>)}</>)}
-                  {g.income.length === 0 && g.moved.length === 0 && <>{g.items.length} action{g.items.length === 1 ? '' : 's'}</>}
+                  {g.billed.length > 0 && (<>{g.billed.map(([cur, amt]) => <span key={cur}>Billed {formatCurrency(amt, cur)}{' '}</span>)}</>)}
+                  {g.income.length === 0 && g.moved.length === 0 && g.billed.length === 0 && <>{g.items.length} action{g.items.length === 1 ? '' : 's'}</>}
                 </span>
               </div>
               <ul className="action-list">

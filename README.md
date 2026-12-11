@@ -4,11 +4,11 @@ A personal finance tracker for tracking how your money moves through a set of
 accounts. It's built for a single user, runs entirely in your browser, and stores
 everything in `localStorage` — no backend, no database, no network.
 
-This is Step 1 of a larger cash-flow model. It currently supports a single asset
-class (**savings bank accounts**) plus **salary** income and **inter-account
-transfers**. More asset classes (FDs, stocks, PPF, mutual funds) and more action
-types (CC bills, rent, donations, sending money to wife/parents) are planned
-down the road — see [`AGENTS.md`](./AGENTS.md).
+This is Step 1 of a larger cash-flow model. It currently supports **savings
+bank accounts** and **credit-card accounts**, plus **salary** income,
+**inter-account transfers** and **credit-card bills**. More asset classes (FDs,
+stocks, PPF, mutual funds) and more action types (rent, donations, sending money
+to wife/parents) are planned down the road — see [`AGENTS.md`](./AGENTS.md).
 
 ## Features
 
@@ -16,11 +16,13 @@ down the road — see [`AGENTS.md`](./AGENTS.md).
   activity strip, every account with its current balance (plus a total), and a
   **Your data** widget to export/import a JSON backup or export cash flow as CSV.
 - **Cash Flow (`/cash-flow`)** — records money movements (salary income,
-  transfers), grouped by month with subtotals; filter by type, search, or a
+  transfers, credit-card bills), grouped by month with subtotals; filter by
+  type, search, or a
   single account; edit or delete any recorded action (deletes are undoable).
   Pending repeats from recurring templates can be marked paid, adjusted for the
   month, or dismissed, with month navigation and a jump-to-this-month control.
-- **Accounts (`/accounts`)** — add, edit, and delete bank accounts; reorder
+- **Accounts (`/accounts`)** — add and delete bank accounts and
+  credit cards; reorder
   them; see linked-action counts and jump to an account's activity. Deleting an
   account that's referenced by an action is blocked.
 - **Undo** — every delete (action, account, template, dismissed payment) shows
@@ -79,7 +81,7 @@ npm run typecheck     # type-check without emitting
 
 ## How to Use It
 
-1. **Add your first account.** Go to **Accounts** (or click **Add Bank Account**
+1. **Add your first account.** Go to **Accounts** (or click **Add Account**
    on Home). Enter a name (e.g. "HDFC Savings"), the bank, the currency, and an
    opening balance (the money the account starts with — this makes your net worth
    meaningful from the start).
@@ -92,15 +94,23 @@ npm run typecheck     # type-check without emitting
    pick two **different** accounts as "From" and "To". This neither creates nor
    destroys money — it just moves it.
 
-4. **Watch your net worth** update instantly on the Home page. Net worth is the sum
-   of every account's current balance.
+4. **Record a credit-card bill.** Add a **credit card** account, then on the
+   Record Action form choose **Credit card bill** and enter the bill as a
+   **negative** amount (e.g. `-2500`). The card's balance goes into debt and
+   net worth drops. When you pay the bill, record a **transfer** from your bank
+   account into the card for the full amount — that pays it off at once and
+   clears the card's balance.
 
-5. **Delete / manage** anything from the Accounts page. Actions can be deleted from
+5. **Watch your net worth** update instantly on the Home page. Net worth is the sum
+   of every account's current balance (card debt counts against it).
+
+6. **Delete / manage** anything from the Accounts page. Actions can be deleted from
    the Cash Flow page.
 
 ### Validation rules
 
-- Amount must be greater than zero.
+- Amount must be greater than zero — except credit-card bills, which must be a
+  **negative** amount and must target a credit-card account.
 - A transfer requires two **different** accounts.
 - At least one account must exist before you can record an action (the page will
   prompt you to add one first).

@@ -10,7 +10,12 @@ interface Props {
 }
 
 export const ActionItem = ({ action, accounts, onEdit, onDelete }: Props) => {
-  const cls = action.type === 'transfer' ? 'action-transfer' : 'action-in'
+  const cls =
+    action.type === 'creditBill'
+      ? 'action-out'
+      : action.type === 'transfer'
+        ? 'action-transfer'
+        : 'action-in'
   return (
     <li className={`action-item ${cls}`}>
       <div className="action-item-main">
@@ -23,8 +28,15 @@ export const ActionItem = ({ action, accounts, onEdit, onDelete }: Props) => {
       </div>
       <div className="action-item-right">
         <span className="amount">
-          {action.type === 'transfer' ? '·' : action.type === 'salary' ? '+' : '−'}
-          {formatCurrency(action.amount, action.currency)}
+          {action.type === 'creditBill' ? (
+            // Already negative; formatCurrency renders the minus sign.
+            formatCurrency(action.amount, action.currency)
+          ) : (
+            <>
+              {action.type === 'transfer' ? '·' : '+'}
+              {formatCurrency(action.amount, action.currency)}
+            </>
+          )}
         </span>
         <button className="text-link" onClick={onEdit} aria-label={`Edit ${actionLabel(action, accounts)}`}>
           Edit

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Modal } from './Modal'
 import { StoreApi } from '../useStore'
 import { CURRENCY } from '../config'
+import type { AccountType } from '../types'
 
 interface Props {
   store: StoreApi
@@ -13,15 +14,15 @@ export const AccountForm = ({ store }: Props) => {
   const [bank, setBank] = useState('')
   const [currency, setCurrency] = useState(CURRENCY)
   const [balance, setBalance] = useState('0')
+  const [accountType, setAccountType] = useState<AccountType>('savings')
   const [error, setError] = useState<string | null>(null)
-  const [editingId, setEditingId] = useState<string | null>(null)
 
   const resetForm = () => {
-    setEditingId(null)
     setName('')
     setBank('')
     setCurrency(CURRENCY)
     setBalance('0')
+    setAccountType('savings')
     setError(null)
   }
 
@@ -42,6 +43,7 @@ export const AccountForm = ({ store }: Props) => {
       bank: bank.trim(),
       currency,
       openingBalance: parseFloat(balance) || 0,
+      accountType,
     })
     setOpen(false)
   }
@@ -49,9 +51,30 @@ export const AccountForm = ({ store }: Props) => {
   return (
     <>
       <button className="btn" onClick={openAdd}>
-        + Add Bank Account
+        + Add Account
       </button>
-      <Modal open={open} title={editingId ? 'Edit Account' : 'Add Bank Account'} onClose={() => setOpen(false)}>
+      <Modal open={open} title="Add Account" onClose={() => setOpen(false)}>
+        <div className="field">
+          <label>Account kind</label>
+          <div className="segmented">
+            <button
+              type="button"
+              className={`segmented-btn ${accountType === 'savings' ? 'active' : ''}`}
+              aria-pressed={accountType === 'savings'}
+              onClick={() => setAccountType('savings')}
+            >
+              Bank account
+            </button>
+            <button
+              type="button"
+              className={`segmented-btn ${accountType === 'credit_card' ? 'active' : ''}`}
+              aria-pressed={accountType === 'credit_card'}
+              onClick={() => setAccountType('credit_card')}
+            >
+              Credit card
+            </button>
+          </div>
+        </div>
         <div className="field">
           <label htmlFor="acct-name">Account name *</label>
           <input
@@ -96,7 +119,7 @@ export const AccountForm = ({ store }: Props) => {
             Cancel
           </button>
           <button className="btn primary" onClick={save} disabled={!canSave}>
-            {editingId ? 'Save changes' : 'Add account'}
+            Add account
           </button>
         </div>
       </Modal>

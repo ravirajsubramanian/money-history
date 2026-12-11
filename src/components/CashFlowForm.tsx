@@ -3,7 +3,7 @@ import { Modal } from './Modal'
 import { StoreApi } from '../useStore'
 import { Action } from '../types'
 import { todayISO, formatCurrency } from '../format'
-import { accountBalance } from '../storeLogic'
+import { accountBalance, isValidAmountFor } from '../storeLogic'
 import { CURRENCY } from '../config'
 
 interface Props {
@@ -39,7 +39,29 @@ export const CashFlowForm = ({ store }: Props) => {
     setOpen(true)
   }
 
+  // Switching action type drops any account selection, which is type-specific.
+  // This stops a stale savings account from lingering as the credit-bill target
+  // (or vice versa), which would otherwise surface a confusing validation error
+  // on save. An existing credit-card selection is kept when switching to the
+  // bill type. A no-op click on the already-active type is ignored so the
+  // current selection is never wiped by accident.
+  const changeType = (next: Action['type']) => {
+    if (next === type) return
+    setType(next)
+    setAccountIdFrom('')
+    const keepsCard =
+      next === 'creditBill' &&
+      store.accounts.some(
+        (a) => a.id === accountIdTo && a.accountType === 'credit_card',
+      )
+    if (!keepsCard) setAccountIdTo('')
+  }
+
   const accounts = store.accounts
+  const creditCards = accounts.filter((a) => a.accountType === 'credit_card')
+  // Salary deposits and transfer sources are bank accounts; credit cards are
+  // debt accounts, so they're offered only as a bill's target / payoff's dest.
+  const bankAccounts = accounts.filter((a) => a.accountType === 'savings')
 
   // Distinct salary sources seen before, offered as autocomplete suggestions.
   const recentSources = useMemo(() => {
@@ -52,8 +74,12 @@ export const CashFlowForm = ({ store }: Props) => {
 
   // Live preview of how this action will change account balances.
   const amt = parseFloat(amount)
+  const isCreditBill = type === 'creditBill'
+  // A credit-card bill is entered as a negative amount; other actions positive.
+  const hasAmount = isValidAmountFor(type, amt)
   const preview = useMemo(() => {
-    if (!(amt > 0)) return null
+    // A credit-card bill is a negative amount; other actions are positive.
+    if (!isValidAmountFor(type, amt)) return null
     const lines: string[] = []
     const to = accounts.find((a) => a.id === accountIdTo)
     if (to) {
@@ -73,6 +99,8 @@ export const CashFlowForm = ({ store }: Props) => {
         )
       }
     }
+    // For creditBill the destination projection above already uses the
+    // signed (negative) amount.
     return lines.length > 0 ? lines.join(' · ') : null
   }, [amt, accounts, accountIdTo, accountIdFrom, store.actions, type])
 
@@ -95,8 +123,6 @@ export const CashFlowForm = ({ store }: Props) => {
     }
   }
 
-  const hasAmount = amount && parseFloat(amount) > 0
-
   return (
     <>
       <button className="btn primary" onClick={openAdd}>
@@ -109,16 +135,23 @@ export const CashFlowForm = ({ store }: Props) => {
             <button
               type="button"
               className={`segmented-btn ${type === 'salary' ? 'active' : ''}`}
-              onClick={() => setType('salary')}
+              onClick={() => changeType('salary')}
             >
               Income (salary)
             </button>
             <button
               type="button"
               className={`segmented-btn ${type === 'transfer' ? 'active' : ''}`}
-              onClick={() => setType('transfer')}
+              onClick={() => changeType('transfer')}
             >
               Transfer
+            </button>
+            <button
+              type="button"
+              className={`segmented-btn ${type === 'creditBill' ? 'active' : ''}`}
+              onClick={() => changeType('creditBill')}
+            >
+              Credit card bill
             </button>
           </div>
         </div>
@@ -133,14 +166,37 @@ export const CashFlowForm = ({ store }: Props) => {
           <input
             id="cf-amount"
             type="number"
-            min="0"
+            min={isCreditBill ? undefined : 0}
             step="0.01"
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
           />
+          {isCreditBill && (
+            <p className="muted small">
+              Enter the bill as a negative amount, e.g. -2500. Pay it off later
+              with a transfer into the card.
+            </p>
+          )}
         </div>
 
-        {type === 'salary' ? (
+        {type === 'creditBill' ? (
+          <div className="field">
+            <label htmlFor="cf-card">Credit card</label>
+            <select id="cf-card" value={accountIdTo} onChange={(e) => setAccountIdTo(e.target.value)}>
+              <option value="">Select…</option>
+              {creditCards.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+            {creditCards.length === 0 && (
+              <p className="muted small">
+                No credit cards yet — add one from the Accounts page first.
+              </p>
+            )}
+          </div>
+        ) : type === 'salary' ? (
           <div className="field">
             <label htmlFor="cf-source">From (external source)</label>
             <input
@@ -162,7 +218,7 @@ export const CashFlowForm = ({ store }: Props) => {
               <label htmlFor="cf-from">From</label>
               <select id="cf-from" value={accountIdFrom} onChange={(e) => setAccountIdFrom(e.target.value)}>
                 <option value="">Select…</option>
-                {accounts.map((a) => (
+                {bankAccounts.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.name}
                   </option>
@@ -188,7 +244,7 @@ export const CashFlowForm = ({ store }: Props) => {
             <label htmlFor="cf-to">Deposit into</label>
             <select id="cf-to" value={accountIdTo} onChange={(e) => setAccountIdTo(e.target.value)}>
               <option value="">Select…</option>
-              {accounts.map((a) => (
+              {bankAccounts.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name}
                 </option>

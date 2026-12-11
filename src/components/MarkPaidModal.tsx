@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Modal } from './Modal'
 import { pendingLabel } from './labels'
+import { isValidAmountFor } from '../storeLogic'
 import type { PendingRepeat } from '../types'
 
 interface Props {
@@ -13,6 +14,12 @@ interface Props {
 // applies to this month only (the template is left unchanged).
 export const MarkPaidModal = ({ repeat, onClose, onConfirm }: Props) => {
   const [value, setValue] = useState<string>(() => repeat.amount.toString())
+  // A credit-card bill repeat is paid as a negative amount; others positive.
+  const isCreditBill = repeat.type === 'creditBill'
+  const amount = parseFloat(value)
+  // Disable the confirm button until the amount is valid for this repeat's
+  // type, instead of silently doing nothing on click.
+  const canConfirm = isValidAmountFor(repeat.type, amount)
 
   return (
     <Modal open title={`Mark as paid – ${pendingLabel(repeat, [])}`} onClose={onClose}>
@@ -21,13 +28,16 @@ export const MarkPaidModal = ({ repeat, onClose, onConfirm }: Props) => {
         <input
           id="mark-paid-amount"
           type="number"
-          min="0"
+          min={isCreditBill ? undefined : 0}
           step="0.01"
           value={value}
           onChange={(e) => setValue(e.target.value)}
           autoFocus
         />
         <p className="muted small">
+          {isCreditBill
+            ? 'Keep the bill as a negative amount. '
+            : ''}
           Only this month&apos;s payment is affected. The template stays unchanged.
         </p>
       </div>
@@ -37,9 +47,8 @@ export const MarkPaidModal = ({ repeat, onClose, onConfirm }: Props) => {
         </button>
         <button
           className="btn primary"
+          disabled={!canConfirm}
           onClick={() => {
-            const amount = parseFloat(value)
-            if (!(amount > 0)) return
             onConfirm(amount)
           }}
         >

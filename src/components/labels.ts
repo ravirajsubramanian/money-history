@@ -5,6 +5,10 @@ export const actionLabel = (action: Action, accounts: Account[]): string => {
   if (action.type === 'salary') {
     return action.sourceLabel || 'Income'
   }
+  if (action.type === 'creditBill') {
+    const to = accounts.find((a) => a.id === action.accountIdTo)
+    return `Card bill${to ? ` – ${to.name}` : ''}`
+  }
   const from = accounts.find((a) => a.id === action.accountIdFrom)
   const to = accounts.find((a) => a.id === action.accountIdTo)
   return `Transfer${from ? ` from ${from.name}` : ''}${to ? ` to ${to.name}` : ''}`
@@ -15,6 +19,10 @@ export const pendingLabel = (
   accounts: Account[],
 ): string => {
   if (p.type === 'salary') return p.sourceLabel || 'Income'
+  if (p.type === 'creditBill') {
+    const to = accounts.find((a) => a.id === p.accountIdTo)
+    return `Card bill${to ? ` – ${to.name}` : ''}`
+  }
   const from = accounts.find((a) => a.id === p.accountIdFrom)
   const to = accounts.find((a) => a.id === p.accountIdTo)
   return `Transfer${from ? ` from ${from.name}` : ''}${to ? ` to ${to.name}` : ''}`
@@ -28,6 +36,10 @@ export const pendingDetail = (
 ): string => {
   if (p.type === 'salary') {
     return p.sourceLabel ? `${p.sourceLabel} salary` : 'Salary'
+  }
+  if (p.type === 'creditBill') {
+    const to = accounts.find((a) => a.id === p.accountIdTo)
+    return `Bill for ${to ? to.name : 'credit card'}`
   }
   const from = accounts.find((a) => a.id === p.accountIdFrom)
   const to = accounts.find((a) => a.id === p.accountIdTo)

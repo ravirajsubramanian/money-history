@@ -32,10 +32,12 @@ export const HomePage = ({ store }: Props) => {
   const month = useMemo(() => {
     let income = 0
     let transferred = 0
+    let billed = 0
     for (const a of actions) {
       if (!a.date.startsWith(ym)) continue
       if (a.type === 'salary') income += a.amount
-      else transferred += a.amount
+      else if (a.type === 'transfer') transferred += a.amount
+      else if (a.type === 'creditBill') billed += a.amount
     }
     // Pending repeats for the current calendar month, derived independently of
     // the shared viewedYearMonth that Cash Flow tracks.
@@ -43,7 +45,7 @@ export const HomePage = ({ store }: Props) => {
       { accounts, actions, templates: store.templates },
       ym,
     ).length
-    return { income, transferred, pending }
+    return { income, transferred, billed, pending }
   }, [actions, accounts, store.templates, ym])
 
   const totalBalance = useMemo(
@@ -69,6 +71,14 @@ export const HomePage = ({ store }: Props) => {
             <strong>{formatCurrency(month.transferred)}</strong> moved between
             accounts
           </span>
+          {month.billed !== 0 && (
+            <>
+              <span className="muted">·</span>
+              <span>
+                <strong>{formatCurrency(month.billed)}</strong> card billed
+              </span>
+            </>
+          )}
           <span className="muted">·</span>
           <span>
             <strong>{month.pending}</strong> pending
@@ -104,7 +114,8 @@ export const HomePage = ({ store }: Props) => {
                       {a.bank ? <span className="muted"> · {a.bank}</span> : null}
                     </div>
                     <div className="muted small">
-                      {a.accountType} · {a.currency}
+                      {a.accountType === 'credit_card' ? 'Credit card' : 'Savings'} ·{' '}
+                      {a.currency}
                     </div>
                   </div>
                   <div
