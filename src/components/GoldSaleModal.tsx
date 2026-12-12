@@ -2,7 +2,6 @@
 // and the proceeds are paid into a bank account.
 import { useState } from 'react'
 import { Modal } from './Modal'
-import { bankAccounts } from '../storeLogic'
 import { goldItemValue } from '../storeLogic'
 import { formatCurrency, todayISO } from '../format'
 import type { StoreApi } from '../useStore'
@@ -28,6 +27,12 @@ export const GoldSaleModal = ({ store, investment, item, onClose }: Props) => {
     Number.isFinite(received) &&
     received > 0
 
+  // Only bank accounts in the holding's currency are offered; the store
+  // validation still re-checks the account at save time.
+  const eligibleAccounts = store.accounts.filter(
+    (a) => a.accountType === 'savings' && a.currency === investment.currency,
+  )
+
   const save = () => {
     try {
       store.sellGoldItem(investment.id, item.id, {
@@ -40,8 +45,6 @@ export const GoldSaleModal = ({ store, investment, item, onClose }: Props) => {
       setError(e instanceof Error ? e.message : 'Could not record the sale.')
     }
   }
-
-  const bankAccountsList = bankAccounts(store.accounts)
 
   return (
     <Modal
@@ -62,6 +65,7 @@ export const GoldSaleModal = ({ store, investment, item, onClose }: Props) => {
           id="gold-sale-date"
           type="date"
           value={date}
+          aria-required="true"
           onChange={(e) => setDate(e.target.value)}
         />
       </div>
@@ -73,10 +77,11 @@ export const GoldSaleModal = ({ store, investment, item, onClose }: Props) => {
         <select
           id="gold-sale-account"
           value={accountId}
+          aria-required="true"
           onChange={(e) => setAccountId(e.target.value)}
         >
           <option value="">Select…</option>
-          {bankAccountsList.map((a) => (
+          {eligibleAccounts.map((a) => (
             <option key={a.id} value={a.id}>
               {a.name}
             </option>
@@ -92,12 +97,17 @@ export const GoldSaleModal = ({ store, investment, item, onClose }: Props) => {
           min="0"
           step="0.01"
           value={amount}
+          aria-required="true"
           onChange={(e) => setAmount(e.target.value)}
           placeholder="e.g. 72000"
         />
       </div>
 
-      {error && <div className="error-banner">{error}</div>}
+      {error && (
+        <div className="error-banner" role="alert">
+          {error}
+        </div>
+      )}
 
       <div className="modal-actions">
         <button className="btn ghost" onClick={onClose}>

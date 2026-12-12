@@ -83,6 +83,7 @@ export const GoldItemForm = ({ store, investment, item, onClose }: Props) => {
         <input
           id="gold-item-name"
           value={name}
+          aria-required="true"
           onChange={(e) => setName(e.target.value)}
           placeholder="e.g. Bridal necklace"
         />
@@ -128,6 +129,7 @@ export const GoldItemForm = ({ store, investment, item, onClose }: Props) => {
           min="0"
           step="0.001"
           value={weight}
+          aria-required="true"
           onChange={(e) => setWeight(e.target.value)}
           placeholder="e.g. 12.5"
         />

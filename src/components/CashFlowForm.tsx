@@ -126,7 +126,7 @@ export const CashFlowForm = ({ store }: Props) => {
     // For creditBill the destination projection above already uses the
     // signed (negative) amount.
     return lines.length > 0 ? lines.join(' · ') : null
-  }, [amt, accounts, accountIdTo, accountIdFrom, store.actions, type])
+  }, [amt, accounts, accountIdTo, accountIdFrom, store.actions, store.investments, type])
 
   const save = () => {
     try {

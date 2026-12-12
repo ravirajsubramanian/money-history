@@ -47,6 +47,7 @@ export const GoldForm = ({ store }: Props) => {
           <input
             id="gold-name"
             value={name}
+            aria-required="true"
             onChange={(e) => setName(e.target.value)}
             placeholder="e.g. Family Gold"
           />

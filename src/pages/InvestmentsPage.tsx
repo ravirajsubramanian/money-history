@@ -19,8 +19,6 @@ import {
   debtBalance,
   goldItemValue,
   investmentValue,
-  latestPriceDate,
-  removeBondTransactionError,
   removeSecurityTransactionError,
   securityUnits,
   accountBalance,
@@ -240,11 +238,8 @@ const InvestmentItem = ({
           <div className="muted small">
             {formatUnits(securityUnits(inv))} units · latest{' '}
             {inv.type === 'mutual_fund' ? 'NAV' : 'price'}{' '}
-            {formatCurrency(currentUnitPrice(inv), inv.currency)}
-            {latestPriceDate(inv)
-              ? ` · as of ${formatDate(latestPriceDate(inv))}`
-              : ''}{' '}
-            · {inv.currency}
+            {formatCurrency(currentUnitPrice(inv), inv.currency)} ·{' '}
+            {inv.currency}
           </div>
           {inv.transactions.length > 0 && (
             <ul className="tx-list">
@@ -346,7 +341,6 @@ export const InvestmentsPage = ({ store }: Props) => {
   const [deletingTxn, setDeletingTxn] = useState<{
     bond: BondInvestment
     txn: BondTransaction
-    error: string | null
   } | null>(null)
   const [goldItemForm, setGoldItemForm] = useState<{
     investment: GoldInvestment
@@ -404,9 +398,7 @@ export const InvestmentsPage = ({ store }: Props) => {
                 accountName={accountName}
                 onRecord={setRecordingBond}
                 onDelete={setDeleting}
-                onDeleteTransaction={(bond, txn) =>
-                  setDeletingTxn({ bond, txn, error: null })
-                }
+                onDeleteTransaction={(bond, txn) => setDeletingTxn({ bond, txn })}
                 onDeleteSecurityTransaction={(investment, tx) =>
                   setDeletingTx({ investment, tx, error: null })
                 }
@@ -679,9 +671,6 @@ export const InvestmentsPage = ({ store }: Props) => {
             {deletingTxn.bond.name}. You can undo this for a few seconds
             afterwards.
           </p>
-          {deletingTxn.error && (
-            <div className="error-banner">{deletingTxn.error}</div>
-          )}
           <div className="modal-actions">
             <button
               className="btn ghost"
@@ -692,17 +681,6 @@ export const InvestmentsPage = ({ store }: Props) => {
             <button
               className="btn primary"
               onClick={() => {
-                // A deletion that would leave retained redemptions
-                // unfunded is refused before anything changes.
-                const error = removeBondTransactionError(
-                  store,
-                  deletingTxn.bond.id,
-                  deletingTxn.txn.id,
-                )
-                if (error) {
-                  setDeletingTxn({ ...deletingTxn, error })
-                  return
-                }
                 store.removeBondTransaction(
                   deletingTxn.bond.id,
                   deletingTxn.txn.id,

@@ -311,6 +311,25 @@ describe('gold snapshots (netWorthAsOf)', () => {
       30_000 + 1_40_000,
     )
   })
+
+  it('keeps undated items counted at earlier cutoffs alongside dated ones', () => {
+    const accounts = [bank('bank-1', 30_000)]
+    const dated = withItem({ purchaseDate: '2023-05-01' })
+    const undated = withItem({ purchaseDate: '' })
+    const mixed: GoldInvestment = {
+      ...dated,
+      items: [...dated.items, ...undated.items],
+    }
+    const snapshot = { accounts, actions: [], investments: [mixed], debts: [] }
+    // Before the dated purchase the holding still counts, but only via the
+    // undated item (weight × rate) — the dated one is filtered per item.
+    expect(netWorthAsOf(snapshot, '2023-01-01')).toBe(
+      30_000 + 20 * GOLD_RATES_PER_GRAM[22],
+    )
+    expect(netWorthAsOf(snapshot, '2023-05-01')).toBe(
+      30_000 + 40 * GOLD_RATES_PER_GRAM[22],
+    )
+  })
 })
 
 describe('updateGoldItem', () => {
@@ -332,6 +351,30 @@ describe('updateGoldItem', () => {
     expect(updated.weightGrams).toBe(25)
     expect(updated.karat).toBe(24)
     expect(updated.sold).toEqual({ date: '2025-01-01', accountId: 'bank-1', amount: 1 })
+  })
+
+  it('rejects a purchase date after the sale date on a sold item', () => {
+    const { store: s1, gold } = holdingIn(storeWith([]))
+    const item = addGoldItem(s1, gold.id, itemPayload({ purchaseDate: '2023-05-01' }))
+    const sold: GoldInvestment = {
+      ...gold,
+      items: [{ ...item, sold: { date: '2024-01-01', accountId: 'bank-1', amount: 1 } }],
+    }
+    const store2: Store = { ...s1, investments: [sold] }
+    expect(() =>
+      updateGoldItem(store2, gold.id, item.id, itemPayload({ purchaseDate: '2024-06-01' })),
+    ).toThrow(/after the sale date/)
+    // A purchase date on or before the sale, and an undated purchase, stay
+    // available; so do other edits.
+    expect(() =>
+      updateGoldItem(store2, gold.id, item.id, itemPayload({ purchaseDate: '2024-01-01' })),
+    ).not.toThrow()
+    expect(() =>
+      updateGoldItem(store2, gold.id, item.id, itemPayload({ purchaseDate: '', name: 'Renamed' })),
+    ).not.toThrow()
+    expect(() =>
+      updateGoldItem(store2, gold.id, item.id, itemPayload({ name: 'Renamed' })),
+    ).not.toThrow()
   })
 
   it('throws for a missing item or holding, and rejects invalid edits', () => {

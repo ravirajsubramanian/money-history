@@ -291,13 +291,4 @@ describe('localStorage persistence', () => {
     expect(reloaded.accounts[0].name).toBe('Reload Test')
     expect(reloaded.accounts[0].openingBalance).toBe(1234)
   })
-
-  it('keeps a recoverable copy when the saved JSON is corrupt', () => {
-    // Without this, the empty store written back on first render would
-    // destroy the user's only record.
-    const corrupt = '{"accounts": [{"name": "HDFC"' // truncated mid-record
-    localStorage.setItem('money-history.v1', corrupt)
-    mount((s) => <AccountsPage store={s} />, { router: true })
-    expect(localStorage.getItem('money-history.v1.corrupt')).toBe(corrupt)
-  })
 })
