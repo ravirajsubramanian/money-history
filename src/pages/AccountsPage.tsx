@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { StoreApi } from '../useStore'
-import { accountBalance, bankAccounts } from '../storeLogic'
+import { accountBalance, bankAccounts, isForeignHolding } from '../storeLogic'
 import { AccountForm } from '../components/AccountForm'
 import { Modal } from '../components/Modal'
 import { formatCurrency } from '../format'
@@ -51,6 +51,10 @@ export const AccountsPage = ({ store }: Props) => {
       }
       if (inv.type === 'gold') {
         return sum + inv.items.filter((it) => it.sold?.accountId === id).length
+      }
+      // RSUs and foreign investments never name an account.
+      if (isForeignHolding(inv)) {
+        return sum
       }
       return (
         sum +

@@ -74,6 +74,11 @@ Money moves through a set of accounts. The flow is:
   rates move); purchase date/price are stored for reference only. Selling an
   item pays its proceeds into a tracked bank account and stops it counting
   towards net worth.
+- RSUs and foreign investments in stocks/ETFs are holdings whose value is
+  entered manually and stored in the holding's own currency (USD, GBP, EUR,
+  AED, JPY, … — see `SUPPORTED_CURRENCIES` in `src/config.ts`). There is no
+  funding account and no transaction history; the value only changes through
+  an explicit edit, and amounts are **not** converted to INR anywhere yet.
 - Real-estate properties are investments whose net-worth value is their
   **buying value** only. The value never grows on assumptions without a
   transaction; it changes only when the user edits it explicitly. A purchase
