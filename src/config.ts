@@ -21,9 +21,10 @@ export const LOCK_IN_YEARS: Record<'ppf' | 'ssy', number> = {
 export const CURRENCY = 'INR'
 
 // Currencies a foreign holding (RSU or foreign investment) may be recorded
-// in, in addition to the app currency. The holding's value is entered by the
-// user and stored in this currency as-is — amounts are not converted to INR
-// anywhere yet. Update this list by hand when another currency is needed.
+// in (the app currency included — some holdings are India-listed). The
+// holding's value is entered by the user and stored in this currency as-is —
+// amounts are not converted to INR anywhere yet. Update this list by hand
+// when another currency is needed.
 export const SUPPORTED_CURRENCIES: string[] = [
   'INR',
   'USD',

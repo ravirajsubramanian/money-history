@@ -8,6 +8,8 @@ import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { useStore } from './useStore'
 import { InvestmentsPage } from './pages/InvestmentsPage'
+import { AccountsPage } from './pages/AccountsPage'
+import { HomePage } from './pages/HomePage'
 import type { StoreApi } from './useStore'
 import type { ReactNode } from 'react'
 
@@ -193,12 +195,80 @@ describe('foreign-holding UI flow', () => {
     await waitFor(() => expect(store.investments).toHaveLength(1))
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete Acme RSUs' }))
+    // The confirmation copy names the manually entered value (the sentence
+    // is one <p> split across text nodes, so match on the paragraph's text).
+    expect(
+      screen.getByText((_content, el) =>
+        (el?.textContent ?? '').startsWith(
+          'The holding and its manually entered value will be removed.',
+        ),
+      ),
+    ).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Delete investment' }))
     await waitFor(() => expect(store.investments).toHaveLength(0))
 
     // The delete is undoable through the store API.
     act(() => store.undoDelete())
     await waitFor(() => expect(store.investments).toHaveLength(1))
+  })
+
+  it('does not block deleting an account because of a foreign holding', () => {
+    const store = mount((s) => <AccountsPage store={s} />)
+
+    act(() => {
+      store.addAccount({
+        name: 'Bank Account 2',
+        bank: 'HDFC Bank',
+        currency: 'INR',
+        openingBalance: 1000,
+      })
+    })
+    act(() => {
+      store.addForeignHolding({
+        type: 'rsu',
+        name: 'Acme RSUs',
+        currency: 'USD',
+        currentValue: 12_500,
+      })
+    })
+
+    // A foreign holding never names an account, so the Delete button is
+    // still offered (a funded kind would show "Linked — cannot delete").
+    expect(
+      screen.getByRole('button', { name: 'Delete Bank Account 2' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByText('Linked — cannot delete'),
+    ).not.toBeInTheDocument()
+  })
+
+  it('discloses on the net-worth widget that foreign values are not converted', async () => {
+    const store = mount((s) => <HomePage store={s} />)
+
+    act(() => {
+      store.addAccount({
+        name: 'Bank Account 2',
+        bank: 'HDFC Bank',
+        currency: 'INR',
+        openingBalance: 1000,
+      })
+    })
+    act(() => {
+      store.addForeignHolding({
+        type: 'rsu',
+        name: 'Acme RSUs',
+        currency: 'USD',
+        currentValue: 12_500,
+      })
+    })
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          'Includes foreign-currency holdings counted as entered — no conversion.',
+        ),
+      ).toBeInTheDocument()
+    })
   })
 
   it('persists foreign holdings across reloads', () => {

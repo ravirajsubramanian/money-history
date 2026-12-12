@@ -301,7 +301,8 @@ export const investmentStartDate = (inv: Investment): string => {
 // security it is the units held times the most recently recorded price/NAV.
 // A real-estate holding is worth the user-edited current value (which starts
 // at the purchase price and never grows on assumptions). A gold holding is
-// the sum of its unsold items, each at weight × the rate for its karat.
+// the sum of its unsold items, each at weight × the rate for its karat. An
+// RSU or foreign holding is worth its manually entered value.
 export const investmentValue = (investment: Investment): number => {
   if (investment.type === 'fixed_deposit') return investment.principal
   if (investment.type === 'recurring_deposit') return rdDeposited(investment)
@@ -325,7 +326,8 @@ export const investmentValue = (investment: Investment): number => {
 }
 
 // Value of an investment on or before the cutoff, using only transactions
-// dated on or before it.
+// dated on or before it. Undated kinds (real estate's value edit, RSUs and
+// foreign holdings) read their current value, like an FD's principal.
 export const investmentValueAsOf = (
   investment: Investment,
   cutoffIso: string,

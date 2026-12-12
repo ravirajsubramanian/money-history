@@ -1,113 +1,143 @@
-# Architect Review: feat/ppf-ssy (PPF & SSY investment types)
+# Architect Review: issue-27-rsu-foreign-investments (RSUs & foreign investments)
 
 ## Summary
 
-Solid, well-scoped feature that follows the codebase's existing FD-like investment
-pattern closely: types, pure store logic, validation, useStore action, form, and
-list UI are all touched consistently, and the derived maturity date is a nice
-simplification that removes a user-entered error source. Tests are good (28 new
-tests, including leap-year clamping and funding/net-worth invariants) and the full
-suite plus `tsc --noEmit` pass. The findings below are all minor: one piece of dead
-code, a few repetitions of the two-branch type check, and small test-coverage gaps.
+Well-scoped, honest implementation of issue #27. The data model follows the
+established union-plus-shared-base pattern exactly (`ForeignHolding` base with
+`RsuzInvestment`/`ForeignInvestment` discriminants, mirroring
+`LockInScheme` and `RetirementScheme` in `src/types.ts`), and every seam —
+pure store logic, validation, useStore actions, form, list card, edit modal,
+delete copy — is touched consistently. The deliberate limitation (value stored
+as entered in the holding's own currency, **not** converted to INR) is stated
+in the issue and is communicated clearly in the add form
+(`src/components/InvestmentForm.tsx`), the edit modal
+(`src/components/ForeignValueModal.tsx`), the list card subline
+("Manually valued · USD", `src/pages/InvestmentsPage.tsx:364`), the config
+comment (`src/config.ts:24-28`), the type comments (`src/types.ts`), AGENTS.md,
+and the tests. `updateForeignHoldingValue` refusing wrong-kind ids instead of
+silent no-ops is better than the minimum, and tests cover add/edit/delete/undo,
+persistence, validation, net-worth impact, and historical snapshots.
+
+Findings below are minor. The one worth deciding on before merge is that the
+headline Net Worth widget silently sums foreign-currency amounts into an
+INR-labelled total; that is the single place the no-conversion limitation is
+*not* visible to the user.
 
 ## Findings
 
-### 1. [low] Dead, misleading helper: `lockInDetail` is exported but never used
+### 1. [medium] Net Worth widget mixes currencies into an INR total without disclosure
 
-- **File:** `src/components/labels.ts:26`
-- **Description:** `lockInDetail` is documented as being "for the scheme's holding
-  card subline", but `InvestmentsPage.tsx` builds the subline by hand
-  (`{LOCK_IN_YEARS[inv.type]}-year lock-in · funded from …`, line ~288) instead of
-  calling it. The helper is unused anywhere in the repo — dead code whose comment
-  points at a usage that does not exist.
-- **Suggested fix:** Either delete `lockInDetail` (simplest for this tool), or have
-  `InvestmentsPage` actually use it for the first subline segment so the label
-  lives in one place. Do not keep an unused export with a comment describing
-  imaginary usage.
+- **File:** `src/components/NetWorth.tsx:32-52` (reached by this diff via
+  `netWorth` → `investmentValue`, `src/storeLogic.ts:352-353`)
+- **Description:** After this change, adding a USD 12,500 RSU increases
+  "Total Net Worth" — rendered with `formatCurrency(nw)` at the default INR
+  locale — by ₹12,500 of unconverted dollars. The limitation is disclosed on
+  the investment form, the edit modal, and the holding card, but the one place
+  a user actually reads a number (the headline net-worth widget, also on the
+  home page via `src/pages/HomePage.tsx:101`) shows a currency symbol that
+  silently lies. The issue asks for no conversion, and none is required here —
+  the finding is about honesty of the total, not conversion.
+- **Suggested fix:** Smallest honest fix: in `NetWorth.tsx`, when
+  `investments.some(isForeignHolding)` is true, render a one-line muted note
+  under the value (e.g. "Includes foreign-currency holdings counted as
+  entered — no conversion") or drop the ₹ symbol from the total when such
+  holdings exist. No FX code needed.
 
-### 2. [low] `inv.type === 'ppf' || inv.type === 'ssy'` is repeated in 7 places
+### 2. [low] `SUPPORTED_CURRENCIES` comment says "in addition to the app currency" but includes INR
 
-- **File:** `src/storeLogic.ts` (`investmentFlow`, `investmentStartDate`,
-  `investmentValue`, `investmentValueAsOf`, `hasLinkedRecords`),
-  `src/pages/AccountsPage.tsx`, `src/pages/InvestmentsPage.tsx`
-- **Description:** The two-scheme discriminant check is duplicated across logic and
-  UI. It works and is readable, but every future lock-in-adjacent change must find
-  and update all of these sites (a grep is the current safety net).
-- **Suggested fix:** Optional, and reasonable to skip for a personal tool. If
-  touched again, add an exported type guard `isLockInInvestment(inv: Investment):
-  inv is LockInInvestment` in `storeLogic.ts` (next to `isSecurity`, which already
-  exists as a pattern) and use it at each site.
+- **File:** `src/config.ts:24-33`
+- **Description:** The comment describes the list as foreign-currency options
+  "in addition to the app currency", yet `'INR'` is the first entry and the
+  form's currency select (`src/components/InvestmentForm.tsx:296-306`) offers
+  it, so a "foreign investment" can be recorded in INR. Allowing that is
+  defensible (some RSUs are India-listed), but the comment misstates the list.
+- **Suggested fix:** Either amend the comment to "currencies a foreign holding
+  may be recorded in (the app currency included)", or exclude `'INR'` from the
+  list if INR-denominated foreign holdings should not be modelled this way.
+  Comment fix is the smaller change.
 
-### 3. [low] Split imports of `../config` in `InvestmentForm.tsx`
+### 3. [low] `AccountsPage` re-spells the discriminant instead of using the exported guard
 
-- **File:** `src/components/InvestmentForm.tsx:7,9`
-- **Description:** Two separate import statements from `'../config'`
-  (`CURRENCY` and `LOCK_IN_YEARS`), which is a small style break from the
-  one-import-per-module convention used elsewhere.
-- **Suggested fix:** Merge into a single `import { CURRENCY, LOCK_IN_YEARS } from
-  '../config'`.
+- **File:** `src/pages/AccountsPage.tsx:55-58`
+- **Description:** `storeLogic` exports `isForeignHolding`
+  (`src/storeLogic.ts:1018-1021`) and `InvestmentsPage` uses it
+  (`src/pages/InvestmentsPage.tsx:358,935,967`), but `AccountsPage`
+  duplicates `inv.type === 'rsu' || inv.type === 'foreign_investment'`. The
+  guard is the better pattern (same rationale as the `isSecurity` precedent),
+  and one duplicated site is exactly how a future rename misses a spot.
+- **Suggested fix:** Replace the literal check with `isForeignHolding(inv)`
+  in `investmentRefCount`. Optional polish; behaviour is correct as is.
 
-### 4. [low] Validation asymmetry between FD and lock-in payloads
+### 4. [low] Historical snapshots and the MoM delta treat the new kind as always-ancient
 
-- **File:** `src/storeLogic.ts` — `validateAddLockInInvestment` vs
-  `validateAddInvestment`
-- **Description:** `validateAddLockInInvestment` requires a non-empty name, while
-  `validateAddInvestment` (the FD path) does not; the FD path only enforces the
-  name in the form's `canSave`. The stricter check is the better behavior, but the
-  two payloads now validate differently for the same class of input.
-- **Suggested fix:** Fine to leave as is (the new code is the better of the two),
-  but if you touch the FD path again, consider adding the name check to
-  `validateAddInvestment` for consistency. No action required in this branch.
+- **File:** `src/storeLogic.ts:272-276` (`investmentStartDate` returns `''`),
+  `src/storeLogic.ts:352-353`, `src/storeLogic.ts:415-422` (`netWorthAsOf`
+  filter), tested in `src/storeLogic.foreign.test.ts:132-136`
+- **Description:** An undated holding is included in *every* past snapshot at
+  its current value. Consequence: a holding added today retroactively appears
+  in last month's snapshot, so the NetWorth widget's month-over-month delta
+  does not move when the user adds one. This is the accepted real-estate
+  precedent (`src/storeLogic.ts:349-351`) and is explicitly tested, so it is
+  consistent — but the delta quirk is new surface and worth knowing.
+- **Suggested fix:** No change required. If it ever matters, the honest small
+  step is a `startDate` entered at creation (then the existing cutoff filter
+  gates it); for now just be aware of the delta semantics.
 
-### 5. [low] Test coverage gaps
+### 5. [low] Test coverage gaps around the new branches in UI code
 
-- **File:** `src/storeLogic.lockIn.test.ts`, `src/lockIn.integration.test.tsx`
-- **Description:**
-  - The `hasLinkedRecords` branch (`storeLogic.ts:1401`) and the matching
-    `AccountsPage` count branch are untested: there is no test that a bank account
-    funding a PPF/SSY is blocked from (or warns about) deletion the way an FD is.
-  - The delete integration test checks the investment count after delete/undo but
-    not that the bank balance is restored by the principal after deletion (the
-    store-level unit tests cover balance arithmetic and restore separately, but
-    the end-to-end "money goes back to the bank" claim in the delete-confirmation
-    copy is not asserted anywhere).
-  - `lockIn.integration.test.tsx` is missing a trailing newline.
-- **Suggested fix:** Add (a) a unit test that `hasLinkedRecords` returns true for a
-  bank account funding a lock-in, and (b) one integration assertion that the bank
-  balance returns to its pre-purchase value after deleting the scheme. Add the
-  newline. Both are small; the feature is still acceptable without them.
+- **File:** `src/storeLogic.foreign.test.ts`, `src/foreign.integration.test.tsx`
+- **Description:** Good coverage overall (unit + integration: add, edit,
+  delete/undo, persistence, validation, net-worth, snapshots, wrong-kind id).
+  Two new branches are untested: (a) `AccountsPage.investmentRefCount`'s
+  foreign branch (`src/pages/AccountsPage.tsx:56`) — no test that an account
+  is not blocked from deletion because of a foreign holding (only the
+  `hasLinkedRecords` twin in `storeLogic` is covered); (b) the foreign branch
+  of the delete-confirmation copy ("The holding and its manually entered value
+  will be removed.", `src/pages/InvestmentsPage.tsx:967-968`) is never
+  asserted.
+- **Suggested fix:** Add one Accounts-page integration test that an account
+  with a foreign holding still shows the delete button, and one assertion on
+  the delete-modal copy. Both small; the feature is acceptable without them.
 
-### 6. [low] Stored `maturityDate` is a snapshot of `LOCK_IN_YEARS` at creation time
+### 6. [low] Stale/omitted doc comments on the functions this diff extends
 
-- **File:** `src/storeLogic.ts` — `addLockInInvestment`
-- **Description:** Deriving and storing the maturity date is the right call (the
-  form never asks for it, and the store stays serializable). The only consequence:
-  if `LOCK_IN_YEARS` is ever changed (e.g. a real scheme-rule change), existing
-  investments keep their old maturity while new ones get the new term. That is
-  consistent with how the app treats other constants (e.g. `GOLD_RATES_PER_GRAM`
-  is applied at read time, but purchase data is stored as recorded).
-- **Suggested fix:** No change needed; just be aware of the snapshot semantics if
-  the constants ever move. A one-line comment near `LOCK_IN_YEARS` noting that
-  stored maturities are not recomputed would make this explicit.
+- **File:** `src/storeLogic.ts:296-304` (`investmentValue` doc),
+  `src/storeLogic.ts:327-331` (`investmentValueAsOf` doc),
+  `src/components/InvestmentForm.tsx:1-3` (file header)
+- **Description:** The `investmentValue` doc comment enumerates each kind's
+  valuation rule but omits foreign holdings (the branch itself carries a fine
+  inline comment). `InvestmentForm`'s header still describes the form as
+  "a fixed deposit, or a stocks / mutual-funds holding" — stale before this
+  PR, but this PR adds two more kinds to the same form without updating it.
+- **Suggested fix:** One clause each: "An RSU or foreign holding is worth its
+  manually entered value" in the two docs; refresh the form header to name all
+  kinds (or drop the enumeration).
 
-### Notes (no action)
+## Notes (no action)
 
-- The type design (separate `PpfInvestment` / `SsyInvestment` interfaces over a
-  shared `LockInScheme` base, plus the `LockInInvestment` union) is defensible and
-  matches the "PPF and SSY are their own investment types" decision in AGENTS.md;
-  the narrowing rationale in the comment is slightly weak (a single interface with
-  `type: 'ppf' | 'ssy'` would work identically given the identical shape), but the
-  cost of the current shape is negligible.
-- `addYears` correctly clamps Feb 29 starts (verified by unit tests for both
-  non-leap and leap target years).
-- Modelling choice of valuing lock-ins at principal only, with no interest accrual
-  or maturity action, matches the FD pattern and AGENTS.md's "keep it simple"
-  guidance. Not a finding.
-- Not reviewed per instructions: the real-estate investment code merged in from
-  `origin/main` (commit 8e7d887).
+- Type design (`ForeignHolding` base + `RsuInvestment` / `ForeignInvestment`
+  discriminants + `ForeignHoldingInvestment` union alias) matches the
+  lock-in/retirement precedent exactly and narrows cleanly; not a finding.
+- `validateAddForeignHolding` (name, currency whitelist, value > 0) and the
+  `updateForeignHoldingValue` guard (finite, ≥ 0, wrong-kind ids refused)
+  are correct and consistent with the real-estate pair; the add-requires->0 /
+  edit-allows->0 asymmetry is the same accepted pattern as real estate and is
+  documented in `src/types.ts`.
+- `investmentFlow`, `hasLinkedRecords` and `AccountsPage` all explicitly skip
+  foreign holdings — correct, since the kind has no funding account; the
+  "foreign holdings never name an account" comments make the intent auditable.
+- Undo/restore reuses the generic `removeInvestment` /
+  `restoreInvestment` path (`src/useStore.ts:316-317,513-528`); the
+  integration test covers delete + undo end to end.
+- `formatCurrency` (`src/format.ts`) already accepts a currency parameter and
+  `Intl.NumberFormat` renders USD/GBP/EUR/AED/JPY correctly under `en-IN`;
+  the holding card formats with the holding's own currency.
+- **Not verified by execution:** this review runtime has no shell, so
+  `npm run typecheck` and `npm test` were not run. Both should pass based on
+  the code as read (no exhaustiveness hazards found), but the supervisor
+  should run them before merge.
 
 ## Verdict
 
-**approve with minor changes** — the only items worth doing before merge are
-removing or wiring up `lockInDetail` (finding 1) and the merged `../config` import
-(finding 3); the rest are low-priority polish.
+**approve with notes** — nothing blocks merge; finding 1 (net-worth widget
+disclosure) is the one worth addressing before release, the rest are polish.

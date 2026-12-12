@@ -1,6 +1,6 @@
 import { useMemo, useState, useEffect } from 'react'
 import { Account, Action, Investment, Debt } from '../types'
-import { netWorth, netWorthAsOf } from '../storeLogic'
+import { netWorth, netWorthAsOf, isForeignHolding } from '../storeLogic'
 import { formatCurrency } from '../format'
 
 interface Props {
@@ -46,10 +46,19 @@ export const NetWorth = ({ accounts, actions, investments = [], debts = [] }: Pr
     // monthKey forces a fresh snapshot when the calendar month rolls over.
   }, [accounts, actions, investments, debts, nw, monthKey])
 
+  // Foreign holdings are summed as entered, with no conversion, so the
+  // total is only honest with a disclosure when one exists.
+  const hasForeignHoldings = investments.some(isForeignHolding)
+
   return (
     <section className="widget networth" aria-label="Net worth">
       <h2 className="widget-title">Total Net Worth</h2>
       <div className="networth-value">{formatCurrency(nw)}</div>
+      {hasForeignHoldings && (
+        <p className="muted small">
+          Includes foreign-currency holdings counted as entered — no conversion.
+        </p>
+      )}
       {delta !== 0 && (
         <div className={`networth-delta ${delta > 0 ? 'up' : 'down'}`}>
           {delta > 0 ? '▲' : '▼'} {formatCurrency(Math.abs(delta))} since end of{' '}

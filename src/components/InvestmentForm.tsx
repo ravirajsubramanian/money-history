@@ -1,6 +1,7 @@
-// Add a new investment: a fixed deposit, or a stocks / mutual-funds holding.
-// Securities start empty (no money moves); transactions are recorded from
-// the investments list afterwards.
+// Add a new investment of any kind: deposits, lock-in and retirement
+// schemes, stocks / mutual funds, RSUs and foreign investments.
+// Securities and foreign holdings start without money movement; security
+// transactions are recorded from the investments list afterwards.
 import { useState } from 'react'
 import { Modal } from './Modal'
 import type { StoreApi } from '../useStore'
