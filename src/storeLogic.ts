@@ -521,11 +521,21 @@ export const removeInvestment = (store: Store, id: string): Investment[] =>
 // ---- PPF / SSY (government lock-in schemes) ----
 
 // A date N years later, e.g. the maturity of a lock-in scheme. Feb 29 clamps
-// to Feb 28 in a non-leap target year.
+// to Feb 28 in a non-leap target year. Only ever called with a date that
+// passed isValidISODate.
 const addYears = (iso: string, years: number): string => {
   const [y, m, d] = iso.split('-').map(Number)
   const day = Math.min(d, new Date(y + years, m, 0).getDate())
   return `${y + years}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+}
+
+// True for a well-formed ISO date: 'YYYY-MM-DD' with a real calendar day
+// (e.g. '2024-02-30' is rejected, '2024-02-29' in a leap year is not).
+const isValidISODate = (iso: string): boolean => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return false
+  const [y, m, d] = iso.split('-').map(Number)
+  if (m < 1 || m > 12 || d < 1) return false
+  return d <= new Date(y, m, 0).getDate()
 }
 
 // Creates a PPF or SSY investment. The maturity date is derived from the
@@ -566,6 +576,11 @@ export const validateAddLockInInvestment = (
   }
   if (!payload.startDate) {
     throw new ValidationError('Start date is required.')
+  }
+  if (!isValidISODate(payload.startDate)) {
+    throw new ValidationError(
+      'Start date must be a valid date (YYYY-MM-DD).',
+    )
   }
   if (
     payload.interestRatePct !== null &&

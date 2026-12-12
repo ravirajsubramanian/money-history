@@ -182,6 +182,34 @@ describe('validateAddLockInInvestment', () => {
     ).toThrow(ValidationError)
   })
 
+  it('rejects malformed or impossible start dates', () => {
+    for (const startDate of [
+      'not-a-date',
+      '2024-1-15', // not zero-padded
+      '24-01-15',
+      '2024-13-01', // month out of range
+      '2024-00-15',
+      '2024-02-30', // February never has 30 days
+      '2023-02-29', // not a leap year
+      '2024-04-31', // April has 30 days
+      '2024-01-00',
+    ]) {
+      expect(
+        () => validateAddLockInInvestment(store, lockInPayload({ startDate })),
+        `expected ${startDate} to be rejected`,
+      ).toThrow(/valid date/)
+    }
+  })
+
+  it('accepts real calendar dates including leap days', () => {
+    expect(() =>
+      validateAddLockInInvestment(store, lockInPayload({ startDate: '2024-02-29' })),
+    ).not.toThrow()
+    expect(() =>
+      validateAddLockInInvestment(store, lockInPayload({ startDate: '2024-12-31' })),
+    ).not.toThrow()
+  })
+
   it('rejects a negative interest rate but allows null', () => {
     expect(() =>
       validateAddLockInInvestment(store, lockInPayload({ interestRatePct: -1 })),
