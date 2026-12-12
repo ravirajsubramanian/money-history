@@ -21,6 +21,12 @@ export const LOCK_IN_LABEL: Record<'ppf' | 'ssy', string> = {
   ssy: 'SSY',
 }
 
+// Human-readable names for the retirement schemes (EPF and NPS).
+export const RETIREMENT_LABEL: Record<'epf' | 'nps', string> = {
+  epf: 'EPF',
+  nps: 'NPS',
+}
+
 // Human-readable name for a debt category. Credit cards are accounts shown
 // in the Debts section, so there is no credit-card debt category.
 export const debtCategoryLabel = (category: DebtCategory): string =>

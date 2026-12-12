@@ -14,6 +14,7 @@ import {
   AddInvestmentPayload,
   AddLockInInvestmentPayload,
   AddRealEstatePayload,
+  AddRetirementInvestmentPayload,
   AddTemplatePayload,
   BondInvestment,
   BondTransaction,
@@ -28,6 +29,7 @@ import {
   GoldSale,
   Investment,
   LockInInvestment,
+  RetirementInvestment,
   RealEstateInvestment,
   SecurityInvestment,
   SecurityTransaction,
@@ -119,7 +121,9 @@ const investmentFlow = (
     if (
       inv.type === 'fixed_deposit' ||
       inv.type === 'ppf' ||
-      inv.type === 'ssy'
+      inv.type === 'ssy' ||
+      inv.type === 'epf' ||
+      inv.type === 'nps'
     ) {
       if (inv.fundingAccountId !== accountId) continue
       if (cutoffIso && inv.startDate > cutoffIso) continue
@@ -233,6 +237,7 @@ const bondUnitsAsOf = (inv: BondInvestment, cutoffIso: string): number =>
 export const investmentStartDate = (inv: Investment): string => {
   if (inv.type === 'fixed_deposit') return inv.startDate
   if (inv.type === 'ppf' || inv.type === 'ssy') return inv.startDate
+  if (inv.type === 'epf' || inv.type === 'nps') return inv.startDate
   if (inv.type === 'bond') return inv.issueDate
   if (inv.type === 'real_estate') return inv.purchaseDate
   if (inv.type === 'gold') {
@@ -266,6 +271,8 @@ export const investmentValue = (investment: Investment): number => {
   if (investment.type === 'fixed_deposit') return investment.principal
   if (investment.type === 'ppf' || investment.type === 'ssy')
     return investment.principal
+  if (investment.type === 'epf' || investment.type === 'nps')
+    return investment.principal
   if (investment.type === 'bond')
     return bondUnits(investment) * investment.faceValuePerUnit
   if (investment.type === 'real_estate') return investment.currentValue
@@ -283,6 +290,8 @@ export const investmentValueAsOf = (
 ): number => {
   if (investment.type === 'fixed_deposit') return investment.principal
   if (investment.type === 'ppf' || investment.type === 'ssy')
+    return investment.principal
+  if (investment.type === 'epf' || investment.type === 'nps')
     return investment.principal
   if (investment.type === 'bond')
     return bondUnitsAsOf(investment, cutoffIso) * investment.faceValuePerUnit
@@ -555,9 +564,18 @@ export const addLockInInvestment = (
   interestRatePct: payload.interestRatePct,
 })
 
-export const validateAddLockInInvestment = (
+// The checks every bank-funded scheme shares (lock-in and retirement alike):
+// a name, a positive principal, a savings funding account, a valid start date
+// and an optional non-negative interest rate.
+const validateFundedScheme = (
   store: Store,
-  payload: AddLockInInvestmentPayload,
+  payload: {
+    name: string
+    principal: number
+    fundingAccountId: string
+    startDate: string
+    interestRatePct: number | null
+  },
 ): void => {
   if (!payload.name.trim()) {
     throw new ValidationError('Name is required.')
@@ -588,6 +606,39 @@ export const validateAddLockInInvestment = (
   ) {
     throw new ValidationError('Interest rate must be zero or greater.')
   }
+}
+
+export const validateAddLockInInvestment = (
+  store: Store,
+  payload: AddLockInInvestmentPayload,
+): void => {
+  validateFundedScheme(store, payload)
+}
+
+// ---- EPF / NPS (retirement schemes) ----
+
+// Creates an EPF or NPS investment: like a lock-in scheme — funded from a
+// bank account, valued at the total deposited — but with no derived maturity
+// date (EPF has no fixed statutory term; NPS locks in until age 60).
+export const addRetirementInvestment = (
+  _store: Store,
+  payload: AddRetirementInvestmentPayload,
+): RetirementInvestment => ({
+  id: newId(),
+  type: payload.type,
+  name: payload.name.trim(),
+  currency: payload.currency,
+  principal: payload.principal,
+  fundingAccountId: payload.fundingAccountId,
+  startDate: payload.startDate,
+  interestRatePct: payload.interestRatePct,
+})
+
+export const validateAddRetirementInvestment = (
+  store: Store,
+  payload: AddRetirementInvestmentPayload,
+): void => {
+  validateFundedScheme(store, payload)
 }
 
 // ---- Real estate ----
@@ -1414,6 +1465,9 @@ export const hasLinkedRecords = (store: Store, id: string): boolean =>
       return inv.fundingAccountId === id || inv.brokerAccountId === id
     }
     if (inv.type === 'ppf' || inv.type === 'ssy') {
+      return inv.fundingAccountId === id
+    }
+    if (inv.type === 'epf' || inv.type === 'nps') {
       return inv.fundingAccountId === id
     }
     if (inv.type === 'real_estate') {

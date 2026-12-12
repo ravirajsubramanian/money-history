@@ -7,6 +7,10 @@ import type { GoldKarat } from './types'
 // the scheme's maturity date is the start date plus this term. Stored
 // maturities are a snapshot of these constants at creation time — changing a
 // value here does not recompute existing investments' maturity.
+//
+// EPF and NPS are deliberately absent: they have no fixed term to snapshot
+// (EPF has no statutory lock-in; NPS locks in until age 60), so they are
+// tracked with no derived maturity date at all.
 export const LOCK_IN_YEARS: Record<'ppf' | 'ssy', number> = {
   ppf: 15,
   ssy: 21,

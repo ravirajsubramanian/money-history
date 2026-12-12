@@ -31,6 +31,7 @@ import {
   COUPON_FREQUENCY_LABEL,
   GOLD_FORM_LABEL,
   LOCK_IN_LABEL,
+  RETIREMENT_LABEL,
   SECURITY_KIND_LABEL,
   debtCategoryLabel,
   goldKaratLabel,
@@ -295,6 +296,42 @@ const InvestmentItem = ({
               ? `${inv.interestRatePct}% p.a. · `
               : ''}
             matures {formatDate(inv.maturityDate)}
+          </div>
+        </div>
+        <div className="account-item-right">
+          <div className="account-item-balance">
+            {formatCurrency(investmentValue(inv), inv.currency)}
+          </div>
+          <div className="account-item-actions">
+            <button
+              className="text-link danger"
+              onClick={() => onDelete(inv)}
+              aria-label={`Delete ${inv.name}`}
+            >
+              Delete
+            </button>
+          </div>
+        </div>
+      </li>
+    )
+  }
+  if (inv.type === 'epf' || inv.type === 'nps') {
+    // An EPF or NPS scheme: like a lock-in scheme, valued at the total
+    // deposited, but with no derived maturity date.
+    return (
+      <li className="account-item">
+        <div>
+          <div className="account-item-name">
+            {inv.name} <span className="badge">{RETIREMENT_LABEL[inv.type]}</span>
+          </div>
+          <div className="muted small">
+            funded from {accountName(inv.fundingAccountId)} · {inv.currency}
+          </div>
+          <div className="muted small">
+            {inv.interestRatePct !== null
+              ? `${inv.interestRatePct}% p.a. · `
+              : ''}
+            no maturity date
           </div>
         </div>
         <div className="account-item-right">
@@ -805,7 +842,9 @@ export const InvestmentsPage = ({ store }: Props) => {
           <p>
             {deleting.type === 'fixed_deposit' ||
             deleting.type === 'ppf' ||
-            deleting.type === 'ssy'
+            deleting.type === 'ssy' ||
+            deleting.type === 'epf' ||
+            deleting.type === 'nps'
               ? 'The principal will go back to the funding bank account.'
               : deleting.type === 'bond'
                 ? 'The bond and its transaction history will be removed.'

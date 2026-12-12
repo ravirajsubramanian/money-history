@@ -41,6 +41,9 @@ export const AccountsPage = ({ store }: Props) => {
       if (inv.type === 'ppf' || inv.type === 'ssy') {
         return sum + (inv.fundingAccountId === id ? 1 : 0)
       }
+      if (inv.type === 'epf' || inv.type === 'nps') {
+        return sum + (inv.fundingAccountId === id ? 1 : 0)
+      }
       if (inv.type === 'real_estate') {
         return sum + (inv.fundingAccountId === id ? 1 : 0)
       }
