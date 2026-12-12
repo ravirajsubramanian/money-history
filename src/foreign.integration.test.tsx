@@ -199,7 +199,8 @@ describe('foreign-holding UI flow', () => {
     // is one <p> split across text nodes, so match on the paragraph's text).
     expect(
       screen.getByText((_content, el) =>
-        (el?.textContent ?? '').startsWith(
+        el?.tagName === 'P' &&
+        (el.textContent ?? '').startsWith(
           'The holding and its manually entered value will be removed.',
         ),
       ),
