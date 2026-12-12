@@ -20,8 +20,8 @@ export type ActionType = 'salary' | 'transfer' | 'creditBill' | 'payment'
 
 // Investments are assets tracked independently of bank accounts: fixed
 // deposits (emergency fund), bonds, unit-based securities (stocks and mutual
-// funds) with per-transaction prices/NAV, and physical gold held as a
-// collection of coins/jewellery items.
+// funds) with per-transaction prices/NAV, physical gold held as a collection
+// of coins/jewellery items, and real-estate properties.
 export type InvestmentType =
   | 'fixed_deposit'
   | 'bond'
@@ -30,6 +30,7 @@ export type InvestmentType =
   | 'gold'
   | 'ppf'
   | 'ssy'
+  | 'real_estate'
 
 // What a securities transaction does to the holding: 'buy' adds units (money
 // leaves a bank or broker account, or nothing moves at all for an initial
@@ -191,6 +192,23 @@ export interface SecurityInvestment extends InvestmentBase {
   transactions: SecurityTransaction[]
 }
 
+// A real-estate holding. Only the buying value ever counts towards net
+// worth: the value never grows on assumptions without a transaction — only
+// an explicit user edit (updateRealEstateValue) changes it. Purchases may
+// optionally draw from a bank account; a null funding account means the
+// property was bought with no tracked transaction (e.g. owned before
+// tracking started).
+export interface RealEstateInvestment extends InvestmentBase {
+  type: 'real_estate'
+  yieldsIncome: boolean // gives rent/returns, or is held without income
+  location: string // free-form: city, address, society…
+  purchasePrice: number // what was paid, > 0; never changes after creation
+  purchaseDate: string // ISO YYYY-MM-DD
+  currentValue: number // user-editable; starts at purchasePrice, >= 0
+  fundingAccountId: string | null // bank the buy came from; null = no transaction
+  notes: string // free-form
+}
+
 export type Investment =
   | FixedDepositInvestment
   | BondInvestment
@@ -198,6 +216,7 @@ export type Investment =
   | GoldInvestment
   | PpfInvestment
   | SsyInvestment
+  | RealEstateInvestment
 
 export type LockInInvestment = PpfInvestment | SsyInvestment
 
@@ -380,6 +399,8 @@ export interface StoreApi {
     investmentId: string,
     transactionId: string,
   ) => void
+  addRealEstate: (payload: AddRealEstatePayload) => Investment
+  updateRealEstateValue: (id: string, currentValue: number) => void
   addDebt: (payload: AddDebtPayload) => Debt
   removeDebt: (id: string) => void
   addDebtPayment: (
@@ -514,6 +535,17 @@ export interface AddSecurityPayload {
   type: 'stock' | 'mutual_fund'
   name: string
   currency: string
+}
+
+export interface AddRealEstatePayload {
+  name: string
+  currency: string
+  yieldsIncome: boolean
+  location: string
+  purchasePrice: number // > 0
+  purchaseDate: string // ISO YYYY-MM-DD
+  fundingAccountId: string | null // null = no transaction; '' is normalized to null
+  notes: string
 }
 
 export interface AddSecurityTransactionPayload {

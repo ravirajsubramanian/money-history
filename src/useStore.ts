@@ -34,6 +34,9 @@ import {
   validateAddInvestment,
   removeInvestment,
   restoreInvestment,
+  addRealEstate,
+  validateAddRealEstate,
+  updateRealEstateValue,
   addBond,
   validateAddBond,
   recordBondTransaction,
@@ -68,6 +71,7 @@ import type {
   AddGoldItemPayload,
   AddInvestmentPayload,
   AddLockInInvestmentPayload,
+  AddRealEstatePayload,
   AddSecurityPayload,
   AddSecurityTransactionPayload,
   AddTemplatePayload,
@@ -749,6 +753,49 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
     [flush],
   )
 
+  const addRealEstateAction = useCallback(
+    (payload: AddRealEstatePayload) => {
+      validateAddRealEstate(stateRef.current.store, payload)
+      const investment = addRealEstate(stateRef.current.store, payload)
+      stateRef.current = {
+        store: {
+          ...stateRef.current.store,
+          investments: [...stateRef.current.store.investments, investment],
+        },
+        error: null,
+        viewedYearMonth: stateRef.current.viewedYearMonth,
+      }
+      flush()
+      return investment
+    },
+    [flush],
+  )
+
+  const updateRealEstateValueAction = useCallback(
+    (id: string, currentValue: number) => {
+      try {
+        const investments = updateRealEstateValue(
+          stateRef.current.store,
+          id,
+          currentValue,
+        )
+        stateRef.current = {
+          store: { ...stateRef.current.store, investments },
+          error: null,
+          viewedYearMonth: stateRef.current.viewedYearMonth,
+        }
+        flush()
+      } catch (e) {
+        stateRef.current = {
+          ...stateRef.current,
+          error: e instanceof Error ? e.message : 'Could not update value.',
+        }
+        flush()
+      }
+    },
+    [flush],
+  )
+
   const addDebtAction = useCallback(
     (payload: AddDebtPayload) => {
       validateAddDebt(stateRef.current.store, payload)
@@ -927,6 +974,8 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       addInvestment: addInvestmentAction,
       addLockInInvestment: addLockInInvestmentAction,
       removeInvestment: removeInvestmentAction,
+      addRealEstate: addRealEstateAction,
+      updateRealEstateValue: updateRealEstateValueAction,
       addBond: addBondAction,
       recordBondTransaction: recordBondTransactionAction,
       removeBondTransaction: removeBondTransactionAction,

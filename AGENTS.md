@@ -62,6 +62,13 @@ Money moves through a set of accounts. The flow is:
   rates move); purchase date/price are stored for reference only. Selling an
   item pays its proceeds into a tracked bank account and stops it counting
   towards net worth.
+- Real-estate properties are investments whose net-worth value is their
+  **buying value** only. The value never grows on assumptions without a
+  transaction; it changes only when the user edits it explicitly. A purchase
+  may optionally draw from a bank account; a property with no tracked funding
+  (e.g. owned before tracking started) records the purchase with no
+  transaction. Rent income is not tracked yet — the "gives rent" flag is
+  informational.
 
 ## Working Notes
 

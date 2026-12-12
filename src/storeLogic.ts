@@ -13,6 +13,7 @@ import {
   AddGoldItemPayload,
   AddInvestmentPayload,
   AddLockInInvestmentPayload,
+  AddRealEstatePayload,
   AddTemplatePayload,
   BondInvestment,
   BondTransaction,
@@ -27,6 +28,7 @@ import {
   GoldSale,
   Investment,
   LockInInvestment,
+  RealEstateInvestment,
   SecurityInvestment,
   SecurityTransaction,
   PendingRepeat,
@@ -100,8 +102,9 @@ const isOutflow = (a: Action): boolean =>
 
 // Sum of the money that left an account for investments and the money that
 // came back from them: fixed-deposit principal (funding), bond transactions
-// (buys draw from a bank account, redeems/coupons pay into one) and security
-// transactions (buys draw from a bank/broker account, redeems pay into one).
+// (buys draw from a bank account, redeems/coupons pay into one), security
+// transactions (buys draw from a bank/broker account, redeems pay into one)
+// and real-estate purchases (drawn from a bank account when one is named).
 //
 // NOTE: investment transactions affect account balances and net worth, but
 // they are deliberately NOT cash-flow Actions — they do not appear in monthly
@@ -121,6 +124,12 @@ const investmentFlow = (
       if (inv.fundingAccountId !== accountId) continue
       if (cutoffIso && inv.startDate > cutoffIso) continue
       flow += inv.principal
+      continue
+    }
+    if (inv.type === 'real_estate') {
+      if (inv.fundingAccountId !== accountId) continue
+      if (cutoffIso && inv.purchaseDate > cutoffIso) continue
+      flow += inv.purchasePrice
       continue
     }
     if (inv.type === 'bond') {
@@ -220,11 +229,12 @@ const bondUnitsAsOf = (inv: BondInvestment, cutoffIso: string): number =>
     return sum
   }, 0)
 
-// The date a bond or FD started counting towards net worth.
+// The date an investment started counting towards net worth.
 export const investmentStartDate = (inv: Investment): string => {
   if (inv.type === 'fixed_deposit') return inv.startDate
   if (inv.type === 'ppf' || inv.type === 'ssy') return inv.startDate
   if (inv.type === 'bond') return inv.issueDate
+  if (inv.type === 'real_estate') return inv.purchaseDate
   if (inv.type === 'gold') {
     // The holding starts with its earliest known purchase; items with an
     // unknown date do not hold it back, and an all-unknown holding has no
@@ -249,14 +259,16 @@ export const investmentStartDate = (inv: Investment): string => {
 // principal; interest accrual is not modelled yet. A bond is held at face
 // value (units × face value per unit); coupons are income, not value. For a
 // security it is the units held times the most recently recorded price/NAV.
-// A gold holding is the sum of its unsold items, each at weight × the rate
-// for its karat.
+// A real-estate holding is worth the user-edited current value (which starts
+// at the purchase price and never grows on assumptions). A gold holding is
+// the sum of its unsold items, each at weight × the rate for its karat.
 export const investmentValue = (investment: Investment): number => {
   if (investment.type === 'fixed_deposit') return investment.principal
   if (investment.type === 'ppf' || investment.type === 'ssy')
     return investment.principal
   if (investment.type === 'bond')
     return bondUnits(investment) * investment.faceValuePerUnit
+  if (investment.type === 'real_estate') return investment.currentValue
   if (investment.type === 'gold') return goldHoldingValue(investment)
   const units = securityUnits(investment)
   if (units === 0) return 0
@@ -274,6 +286,10 @@ export const investmentValueAsOf = (
     return investment.principal
   if (investment.type === 'bond')
     return bondUnitsAsOf(investment, cutoffIso) * investment.faceValuePerUnit
+  // A real-estate value edit is undated, so a historical snapshot reads the
+  // current value like an FD's principal; callers already gate inclusion on
+  // the purchase date.
+  if (investment.type === 'real_estate') return investment.currentValue
   if (investment.type === 'gold') {
     // Items sold after the cutoff still counted then, at their weight × rate;
     // goldItemValue cannot be reused because it reads the (later) sale record.
@@ -557,6 +573,93 @@ export const validateAddLockInInvestment = (
   ) {
     throw new ValidationError('Interest rate must be zero or greater.')
   }
+}
+
+// ---- Real estate ----
+
+// Creates a real-estate holding. Its value starts at the purchase price and
+// only ever changes through an explicit edit (updateRealEstateValue).
+export const addRealEstate = (
+  _store: Store,
+  payload: AddRealEstatePayload,
+): RealEstateInvestment => ({
+  id: newId(),
+  type: 'real_estate',
+  name: payload.name.trim(),
+  currency: payload.currency,
+  yieldsIncome: payload.yieldsIncome,
+  location: payload.location.trim(),
+  purchasePrice: payload.purchasePrice,
+  purchaseDate: payload.purchaseDate,
+  currentValue: payload.purchasePrice,
+  fundingAccountId: payload.fundingAccountId || null,
+  notes: payload.notes,
+})
+
+export const validateAddRealEstate = (
+  store: Store,
+  payload: AddRealEstatePayload,
+): void => {
+  if (!payload.name.trim()) {
+    throw new ValidationError('Property name is required.')
+  }
+  if (
+    !Number.isFinite(payload.purchasePrice) ||
+    payload.purchasePrice <= 0
+  ) {
+    throw new ValidationError(
+      'Purchase price must be greater than zero.',
+    )
+  }
+  if (!payload.purchaseDate) {
+    throw new ValidationError('Purchase date is required.')
+  }
+  // The funding account is optional (a property owned before tracking
+  // started has no transaction), but when one is named it must be a bank
+  // account like every other investment.
+  if (payload.fundingAccountId) {
+    const from = store.accounts.find(
+      (a) => a.id === payload.fundingAccountId,
+    )
+    if (!from) {
+      throw new ValidationError('Funding account does not exist.')
+    }
+    if (from.accountType !== 'savings') {
+      throw new ValidationError(
+        'Real-estate purchases must be funded from a bank account.',
+      )
+    }
+  }
+}
+
+// Edit the current value of a real-estate holding. The purchase price is
+// never changed — only the (undated) current value moves.
+export const updateRealEstateValue = (
+  store: Store,
+  id: string,
+  currentValue: number,
+): Investment[] => {
+  if (
+    !Number.isFinite(currentValue) ||
+    currentValue < 0
+  ) {
+    throw new ValidationError(
+      'Current value must be zero or greater.',
+    )
+  }
+  // Refuse ids that match no real-estate holding instead of silently
+  // no-op'ing, so callers cannot report a success that changed nothing.
+  const target = store.investments.find(
+    (inv) => inv.id === id && inv.type === 'real_estate',
+  )
+  if (!target) {
+    throw new ValidationError('Real-estate holding does not exist.')
+  }
+  return store.investments.map((inv) =>
+    inv.id === id && inv.type === 'real_estate'
+      ? { ...inv, currentValue }
+      : inv,
+  )
 }
 
 // ---- Stocks & mutual funds (securities) ----
@@ -1296,6 +1399,9 @@ export const hasLinkedRecords = (store: Store, id: string): boolean =>
       return inv.fundingAccountId === id || inv.brokerAccountId === id
     }
     if (inv.type === 'ppf' || inv.type === 'ssy') {
+      return inv.fundingAccountId === id
+    }
+    if (inv.type === 'real_estate') {
       return inv.fundingAccountId === id
     }
     if (inv.type === 'gold') {
