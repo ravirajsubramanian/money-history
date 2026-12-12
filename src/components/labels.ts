@@ -1,5 +1,6 @@
 // Human-readable labels for actions, pending repeats and templates.
 import type { Action, Account, ActionType, BondKind, CouponFrequency, DebtCategory, GoldItemForm, PendingRepeat, CashFlowTemplate } from '../types'
+import { LOCK_IN_YEARS } from '../config'
 
 // Human-readable name for an account kind.
 export const accountTypeLabel = (accountType: string): string => {
@@ -14,6 +15,16 @@ export const SECURITY_KIND_LABEL: Record<'stock' | 'mutual_fund', string> = {
   stock: 'Stocks',
   mutual_fund: 'Mutual funds',
 }
+
+// Human-readable names for the government lock-in schemes (PPF and SSY).
+export const LOCK_IN_LABEL: Record<'ppf' | 'ssy', string> = {
+  ppf: 'PPF',
+  ssy: 'SSY',
+}
+
+// e.g. "PPF · 15-year lock-in", for the scheme's holding card subline.
+export const lockInDetail = (type: 'ppf' | 'ssy'): string =>
+  `${LOCK_IN_LABEL[type]} · ${LOCK_IN_YEARS[type]}-year lock-in`
 
 // Human-readable name for a debt category. Credit cards are accounts shown
 // in the Debts section, so there is no credit-card debt category.

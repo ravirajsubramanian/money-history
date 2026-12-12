@@ -12,6 +12,7 @@ import {
   AddGoldPayload,
   AddGoldItemPayload,
   AddInvestmentPayload,
+  AddLockInInvestmentPayload,
   AddTemplatePayload,
   BondInvestment,
   BondTransaction,
@@ -25,6 +26,7 @@ import {
   GoldItem,
   GoldSale,
   Investment,
+  LockInInvestment,
   SecurityInvestment,
   SecurityTransaction,
   PendingRepeat,
@@ -35,7 +37,7 @@ import {
   WorthSnapshot,
 } from './types'
 
-import { GOLD_RATES_PER_GRAM } from './config'
+import { GOLD_RATES_PER_GRAM, LOCK_IN_YEARS } from './config'
 
 // Re-exported for backwards compatibility; the canonical home is types.ts.
 export type { AddActionPayload, AddAccountPayload }
@@ -111,7 +113,11 @@ const investmentFlow = (
 ): number => {
   let flow = 0
   for (const inv of investments) {
-    if (inv.type === 'fixed_deposit') {
+    if (
+      inv.type === 'fixed_deposit' ||
+      inv.type === 'ppf' ||
+      inv.type === 'ssy'
+    ) {
       if (inv.fundingAccountId !== accountId) continue
       if (cutoffIso && inv.startDate > cutoffIso) continue
       flow += inv.principal
@@ -217,6 +223,7 @@ const bondUnitsAsOf = (inv: BondInvestment, cutoffIso: string): number =>
 // The date a bond or FD started counting towards net worth.
 export const investmentStartDate = (inv: Investment): string => {
   if (inv.type === 'fixed_deposit') return inv.startDate
+  if (inv.type === 'ppf' || inv.type === 'ssy') return inv.startDate
   if (inv.type === 'bond') return inv.issueDate
   if (inv.type === 'gold') {
     // The holding starts with its earliest known purchase; items with an
@@ -246,6 +253,8 @@ export const investmentStartDate = (inv: Investment): string => {
 // for its karat.
 export const investmentValue = (investment: Investment): number => {
   if (investment.type === 'fixed_deposit') return investment.principal
+  if (investment.type === 'ppf' || investment.type === 'ssy')
+    return investment.principal
   if (investment.type === 'bond')
     return bondUnits(investment) * investment.faceValuePerUnit
   if (investment.type === 'gold') return goldHoldingValue(investment)
@@ -261,6 +270,8 @@ export const investmentValueAsOf = (
   cutoffIso: string,
 ): number => {
   if (investment.type === 'fixed_deposit') return investment.principal
+  if (investment.type === 'ppf' || investment.type === 'ssy')
+    return investment.principal
   if (investment.type === 'bond')
     return bondUnitsAsOf(investment, cutoffIso) * investment.faceValuePerUnit
   if (investment.type === 'gold') {
@@ -490,6 +501,63 @@ export const addInvestment = (
 
 export const removeInvestment = (store: Store, id: string): Investment[] =>
   store.investments.filter((inv) => inv.id !== id)
+
+// ---- PPF / SSY (government lock-in schemes) ----
+
+// A date N years later, e.g. the maturity of a lock-in scheme. Feb 29 clamps
+// to Feb 28 in a non-leap target year.
+const addYears = (iso: string, years: number): string => {
+  const [y, m, d] = iso.split('-').map(Number)
+  const day = Math.min(d, new Date(y + years, m, 0).getDate())
+  return `${y + years}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+}
+
+// Creates a PPF or SSY investment. The maturity date is derived from the
+// scheme's lock-in (15 / 21 years), so it is never entered by hand.
+export const addLockInInvestment = (
+  _store: Store,
+  payload: AddLockInInvestmentPayload,
+): LockInInvestment => ({
+  id: newId(),
+  type: payload.type,
+  name: payload.name.trim(),
+  currency: payload.currency,
+  principal: payload.principal,
+  fundingAccountId: payload.fundingAccountId,
+  startDate: payload.startDate,
+  maturityDate: addYears(payload.startDate, LOCK_IN_YEARS[payload.type]),
+  interestRatePct: payload.interestRatePct,
+})
+
+export const validateAddLockInInvestment = (
+  store: Store,
+  payload: AddLockInInvestmentPayload,
+): void => {
+  if (!payload.name.trim()) {
+    throw new ValidationError('Name is required.')
+  }
+  if (!Number.isFinite(payload.principal) || payload.principal <= 0) {
+    throw new ValidationError('Principal must be greater than zero.')
+  }
+  const from = store.accounts.find((a) => a.id === payload.fundingAccountId)
+  if (!from) {
+    throw new ValidationError('Funding account does not exist.')
+  }
+  if (from.accountType !== 'savings') {
+    throw new ValidationError(
+      'Investments must be funded from a bank account.',
+    )
+  }
+  if (!payload.startDate) {
+    throw new ValidationError('Start date is required.')
+  }
+  if (
+    payload.interestRatePct !== null &&
+    (!Number.isFinite(payload.interestRatePct) || payload.interestRatePct < 0)
+  ) {
+    throw new ValidationError('Interest rate must be zero or greater.')
+  }
+}
 
 // ---- Stocks & mutual funds (securities) ----
 
@@ -1226,6 +1294,9 @@ export const hasLinkedRecords = (store: Store, id: string): boolean =>
   store.investments.some((inv) => {
     if (inv.type === 'fixed_deposit') {
       return inv.fundingAccountId === id || inv.brokerAccountId === id
+    }
+    if (inv.type === 'ppf' || inv.type === 'ssy') {
+      return inv.fundingAccountId === id
     }
     if (inv.type === 'gold') {
       return inv.items.some((it) => it.sold?.accountId === id)

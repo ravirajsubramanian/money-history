@@ -2,6 +2,14 @@
 
 import type { GoldKarat } from './types'
 
+// Lock-in periods in years for the government schemes tracked as investment
+// types. PPF locks for 15 years and SSY (Sukanya Samriddhi Yojana) for 21;
+// the scheme's maturity date is the start date plus this term.
+export const LOCK_IN_YEARS: Record<'ppf' | 'ssy', number> = {
+  ppf: 15,
+  ssy: 21,
+}
+
 // The app is single-currency. This is the only place the currency code lives,
 // so changing it (or adding support for another currency) touches one file.
 export const CURRENCY = 'INR'

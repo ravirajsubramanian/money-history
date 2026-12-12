@@ -28,11 +28,13 @@ import {
   BOND_KIND_LABEL,
   COUPON_FREQUENCY_LABEL,
   GOLD_FORM_LABEL,
+  LOCK_IN_LABEL,
   SECURITY_KIND_LABEL,
   debtCategoryLabel,
   goldKaratLabel,
 } from '../components/labels'
 import { formatCurrency, formatDate, formatUnits } from '../format'
+import { LOCK_IN_YEARS } from '../config'
 import type {
   Account,
   BondInvestment,
@@ -215,6 +217,42 @@ const InvestmentItem = ({
             >
               Record
             </button>
+            <button
+              className="text-link danger"
+              onClick={() => onDelete(inv)}
+              aria-label={`Delete ${inv.name}`}
+            >
+              Delete
+            </button>
+          </div>
+        </div>
+      </li>
+    )
+  }
+  if (inv.type === 'ppf' || inv.type === 'ssy') {
+    // A PPF or SSY scheme: like an FD, valued at the total deposited.
+    return (
+      <li className="account-item">
+        <div>
+          <div className="account-item-name">
+            {inv.name} <span className="badge">{LOCK_IN_LABEL[inv.type]}</span>
+          </div>
+          <div className="muted small">
+            {LOCK_IN_YEARS[inv.type]}-year lock-in · funded from{' '}
+            {accountName(inv.fundingAccountId)} · {inv.currency}
+          </div>
+          <div className="muted small">
+            {inv.interestRatePct !== null
+              ? `${inv.interestRatePct}% p.a. · `
+              : ''}
+            matures {formatDate(inv.maturityDate)}
+          </div>
+        </div>
+        <div className="account-item-right">
+          <div className="account-item-balance">
+            {formatCurrency(investmentValue(inv), inv.currency)}
+          </div>
+          <div className="account-item-actions">
             <button
               className="text-link danger"
               onClick={() => onDelete(inv)}
@@ -701,7 +739,9 @@ export const InvestmentsPage = ({ store }: Props) => {
           onClose={() => setDeleting(null)}
         >
           <p>
-            {deleting.type === 'fixed_deposit'
+            {deleting.type === 'fixed_deposit' ||
+            deleting.type === 'ppf' ||
+            deleting.type === 'ssy'
               ? 'The principal will go back to the funding bank account.'
               : deleting.type === 'bond'
                 ? 'The bond and its transaction history will be removed.'
