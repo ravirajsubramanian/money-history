@@ -1,7 +1,7 @@
-// Investments & Debts: assets (fixed deposits, bonds, stocks and mutual
-// funds) and, later, liabilities. Investments are separate entities from
-// accounts — an FD is funded from a bank account but is not itself an account;
-// a security holds units transacted at recorded prices/NAV.
+// Investments & Debts: assets (fixed deposits, bonds, stocks, mutual funds
+// and real estate) and, later, liabilities. Investments are separate entities
+// from accounts — an FD is funded from a bank account but is not itself an
+// account; a security holds units transacted at recorded prices/NAV.
 import { useState } from 'react'
 import { Modal } from '../components/Modal'
 import { InvestmentForm } from '../components/InvestmentForm'
@@ -11,6 +11,8 @@ import { GoldForm } from '../components/GoldForm'
 import { GoldItemForm } from '../components/GoldItemForm'
 import { GoldSaleModal } from '../components/GoldSaleModal'
 import { SecurityTxForm } from '../components/SecurityTxForm'
+import { RealEstateForm } from '../components/RealEstateForm'
+import { RealEstateValueModal } from '../components/RealEstateValueModal'
 import { DebtForm } from '../components/DebtForm'
 import { DebtPayModal } from '../components/DebtPayModal'
 import {
@@ -66,6 +68,7 @@ const InvestmentItem = ({
   accountName,
   onRecord,
   onDelete,
+  onUpdateValue,
   onDeleteTransaction,
   onDeleteSecurityTransaction,
   onAddGoldItem,
@@ -78,6 +81,7 @@ const InvestmentItem = ({
   accountName: (id: string | null) => string
   onRecord: (bond: BondInvestment) => void
   onDelete: (inv: Investment) => void
+  onUpdateValue: (inv: Investment) => void
   onDeleteTransaction: (bond: BondInvestment, txn: BondTransaction) => void
   onDeleteSecurityTransaction: (
     inv: SecurityInvestment,
@@ -153,6 +157,51 @@ const InvestmentItem = ({
             {formatCurrency(investmentValue(inv), inv.currency)}
           </div>
           <div className="account-item-actions">
+            <button
+              className="text-link danger"
+              onClick={() => onDelete(inv)}
+              aria-label={`Delete ${inv.name}`}
+            >
+              Delete
+            </button>
+          </div>
+        </div>
+      </li>
+    )
+  }
+  if (inv.type === 'real_estate') {
+    return (
+      <li className="account-item">
+        <div>
+          <div className="account-item-name">
+            {inv.name} <span className="badge">Real estate</span>
+          </div>
+          <div className="muted small">
+            {inv.location ? `${inv.location} · ` : ''}
+            {inv.yieldsIncome ? 'Gives rent / returns' : 'No income'} · bought{' '}
+            {formatDate(inv.purchaseDate)} for{' '}
+            {formatCurrency(inv.purchasePrice, inv.currency)} ·{' '}
+            {inv.currency}
+          </div>
+          <div className="muted small">
+            {inv.fundingAccountId
+              ? `Funded from ${accountName(inv.fundingAccountId)}`
+              : 'No funding transaction'}
+            {inv.notes ? ` · ${inv.notes}` : ''}
+          </div>
+        </div>
+        <div className="account-item-right">
+          <div className="account-item-balance">
+            {formatCurrency(investmentValue(inv), inv.currency)}
+          </div>
+          <div className="account-item-actions">
+            <button
+              className="text-link"
+              onClick={() => onUpdateValue(inv)}
+              aria-label={`Update value of ${inv.name}`}
+            >
+              Update value
+            </button>
             <button
               className="text-link danger"
               onClick={() => onDelete(inv)}
@@ -342,6 +391,7 @@ export const InvestmentsPage = ({ store }: Props) => {
     bond: BondInvestment
     txn: BondTransaction
   } | null>(null)
+  const [updatingValue, setUpdatingValue] = useState<Investment | null>(null)
   const [goldItemForm, setGoldItemForm] = useState<{
     investment: GoldInvestment
     item: GoldItem | null // null = adding a new item
@@ -378,6 +428,7 @@ export const InvestmentsPage = ({ store }: Props) => {
           <InvestmentForm store={store} />
           <BondForm store={store} />
           <GoldForm store={store} />
+          <RealEstateForm store={store} />
         </div>
       </div>
 
@@ -385,8 +436,9 @@ export const InvestmentsPage = ({ store }: Props) => {
         <h2 className="widget-title">Investments</h2>
         {investments.length === 0 ? (
           <p className="empty">
-            No investments yet. Fixed deposits (emergency fund), bonds, stocks,
-            mutual funds and physical gold you add will show up here.
+            No investments yet. Fixed deposits (emergency fund), bonds,
+            stocks, mutual funds, physical gold and real-estate properties
+            you add will show up here.
           </p>
         ) : (
           <ul className="account-list">
@@ -398,6 +450,7 @@ export const InvestmentsPage = ({ store }: Props) => {
                 accountName={accountName}
                 onRecord={setRecordingBond}
                 onDelete={setDeleting}
+                onUpdateValue={setUpdatingValue}
                 onDeleteTransaction={(bond, txn) => setDeletingTxn({ bond, txn })}
                 onDeleteSecurityTransaction={(investment, tx) =>
                   setDeletingTx({ investment, tx, error: null })
@@ -694,6 +747,17 @@ export const InvestmentsPage = ({ store }: Props) => {
         </Modal>
       )}
 
+      {updatingValue && updatingValue.type === 'real_estate' && (
+        <RealEstateValueModal
+          investment={updatingValue}
+          onClose={() => setUpdatingValue(null)}
+          onConfirm={(currentValue) => {
+            store.updateRealEstateValue(updatingValue.id, currentValue)
+            setUpdatingValue(null)
+          }}
+        />
+      )}
+
       {deleting && (
         <Modal
           open
@@ -707,6 +771,8 @@ export const InvestmentsPage = ({ store }: Props) => {
                 ? 'The bond and its transaction history will be removed.'
                 : deleting.type === 'gold'
                   ? 'The gold holding and all its items will be removed.'
+                : deleting.type === 'real_estate'
+                  ? 'The property will be removed from your investments.'
                   : 'The holding and all its transactions will be removed.'}{' '}
             You can undo this for a few seconds afterwards.
           </p>
