@@ -96,7 +96,7 @@ export const CashFlowForm = ({ store }: Props) => {
     const lines: string[] = []
     const to = accounts.find((a) => a.id === accountIdTo)
     if (to) {
-      const projected = accountBalance(to, store.actions) + amt
+      const projected = accountBalance(to, store.actions, store.investments) + amt
       lines.push(
         `${to.name} will become ${formatCurrency(projected, to.currency)}`,
       )
@@ -105,7 +105,7 @@ export const CashFlowForm = ({ store }: Props) => {
       // Money leaves the paying account, so it is the one that shrinks.
       const from = accounts.find((a) => a.id === accountIdFrom)
       if (from) {
-        const projected = accountBalance(from, store.actions) - amt
+        const projected = accountBalance(from, store.actions, store.investments) - amt
         lines.push(
           `${from.name} will become ${formatCurrency(projected, from.currency)}`,
         )
@@ -117,7 +117,7 @@ export const CashFlowForm = ({ store }: Props) => {
       // are different; suppress the preview for a same-account "transfer".
       const from = accounts.find((a) => a.id === accountIdFrom)
       if (from && accountIdTo && from.id !== accountIdTo) {
-        const projected = accountBalance(from, store.actions) - amt
+        const projected = accountBalance(from, store.actions, store.investments) - amt
         lines.push(
           `${from.name} will become ${formatCurrency(projected, from.currency)}`,
         )
@@ -126,7 +126,7 @@ export const CashFlowForm = ({ store }: Props) => {
     // For creditBill the destination projection above already uses the
     // signed (negative) amount.
     return lines.length > 0 ? lines.join(' · ') : null
-  }, [amt, accounts, accountIdTo, accountIdFrom, store.actions, type])
+  }, [amt, accounts, accountIdTo, accountIdFrom, store.actions, store.investments, type])
 
   const save = () => {
     try {

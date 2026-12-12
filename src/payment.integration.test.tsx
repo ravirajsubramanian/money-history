@@ -143,7 +143,7 @@ describe('external payee payments', () => {
 
     // The money left the account: 100k opening − 15k rent.
     const account = store.accounts.find((a) => a.id === bankId)!
-    expect(accountBalance(account, store.actions)).toBe(85_000)
+    expect(accountBalance(account, store.actions, [])).toBe(85_000)
   })
 
   it('records a payment made from a credit card', async () => {
@@ -159,7 +159,7 @@ describe('external payee payments', () => {
     const action = store.actions[0]
     expect(action.accountIdFrom).toBe(cardId)
     const card = store.accounts.find((a) => a.id === cardId)!
-    expect(accountBalance(card, store.actions)).toBe(-2_000)
+    expect(accountBalance(card, store.actions, [])).toBe(-2_000)
     // The 100k bank account is untouched; the card is now 2k in debt.
     expect(store.netWorth).toBe(98_000)
   })
@@ -365,7 +365,7 @@ describe('external payee payments', () => {
     })
     expect(action.templateId).toBe(store.templates[0].id)
     const account = store.accounts.find((a) => a.id === bankId)!
-    expect(accountBalance(account, store.actions)).toBe(85_000)
+    expect(accountBalance(account, store.actions, [])).toBe(85_000)
     expect(store.netWorth).toBe(85_000)
 
     // The month is paid, so the repeat is gone for it but recurs next month.

@@ -51,6 +51,12 @@ Money moves through a set of accounts. The flow is:
   planned follow-up.
 - Bonds are always funded from, and pay coupons/redeems into, a tracked
   bank account (like FDs) — there are no off-books cash entries.
+- Physical gold is a holding of items (coins / jewellery), each with a weight
+  in grams and a purity in karats. Value is weight × the rate constant for
+  the karat (`GOLD_RATES_PER_GRAM` in `src/config.ts` — update by hand when
+  rates move); purchase date/price are stored for reference only. Selling an
+  item pays its proceeds into a tracked bank account and stops it counting
+  towards net worth.
 - Real-estate properties are investments whose net-worth value is their
   **buying value** only. The value never grows on assumptions without a
   transaction; it changes only when the user edits it explicitly. A purchase

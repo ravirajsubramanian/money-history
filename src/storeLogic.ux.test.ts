@@ -54,10 +54,10 @@ describe('accountBalanceAsOf / netWorthAsOf', () => {
       salary('s2', '2024-02-01', 999, 'a'),
       transfer('t1', '2024-01-20', 30, 'a', 'a'),
     ]
-    expect(accountBalanceAsOf(accounts[0], actions, '2024-01-31')).toBe(150)
+    expect(accountBalanceAsOf(accounts[0], actions, '2024-01-31', [])).toBe(150)
     expect(netWorthAsOf({ accounts, actions, investments: [], debts: [] }, '2024-01-31')).toBe(150)
     // Cutoff is inclusive.
-    expect(accountBalanceAsOf(accounts[0], actions, '2024-01-15')).toBe(150)
+    expect(accountBalanceAsOf(accounts[0], actions, '2024-01-15', [])).toBe(150)
   })
 })
 

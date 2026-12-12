@@ -9,6 +9,8 @@ import {
   AddBondTransactionPayload,
   AddDebtPayload,
   AddDebtPaymentPayload,
+  AddGoldPayload,
+  AddGoldItemPayload,
   AddInvestmentPayload,
   AddRealEstatePayload,
   AddTemplatePayload,
@@ -20,16 +22,22 @@ import {
   Debt,
   DebtPayment,
   FixedDepositInvestment,
+  GoldInvestment,
+  GoldItem,
+  GoldSale,
   Investment,
   RealEstateInvestment,
   SecurityInvestment,
   SecurityTransaction,
   PendingRepeat,
+  SellGoldItemPayload,
   Store,
   AddSecurityPayload,
   AddSecurityTransactionPayload,
   WorthSnapshot,
 } from './types'
+
+import { GOLD_RATES_PER_GRAM } from './config'
 
 // Re-exported for backwards compatibility; the canonical home is types.ts.
 export type { AddActionPayload, AddAccountPayload }
@@ -126,6 +134,15 @@ const investmentFlow = (
       }
       continue
     }
+    if (inv.type === 'gold') {
+      // Selling a gold item pays cash into a bank account.
+      for (const it of inv.items) {
+        if (!it.sold || it.sold.accountId !== accountId) continue
+        if (cutoffIso && it.sold.date > cutoffIso) continue
+        flow -= it.sold.amount
+      }
+      continue
+    }
     for (const tx of inv.transactions) {
       if (cutoffIso && tx.date > cutoffIso) continue
       const amount = tx.units * tx.unitPrice
@@ -137,11 +154,13 @@ const investmentFlow = (
 }
 
 // Compute the current balance of an account from its opening balance, actions
-// and the principal of any investments funded from it.
+// and the principal of any investments funded from it. `investments` is a
+// REQUIRED input (like WorthSnapshot): omitting it silently overstates any
+// account that funds an investment.
 export const accountBalance = (
   account: Account,
   actions: Action[],
-  investments: Investment[] = [],
+  investments: Investment[],
 ): number => {
   let balance = account.openingBalance
   for (const a of actions) {
@@ -159,7 +178,7 @@ export const accountBalanceAsOf = (
   account: Account,
   actions: Action[],
   cutoffIso: string,
-  investments: Investment[] = [],
+  investments: Investment[],
 ): number => {
   let balance = account.openingBalance
   for (const a of actions) {
@@ -173,7 +192,7 @@ export const accountBalanceAsOf = (
 export const balances = (
   accounts: Account[],
   actions: Action[],
-  investments: Investment[] = [],
+  investments: Investment[],
 ) =>
   accounts.reduce<Record<string, number>>(
     (acc, a) => {
@@ -204,11 +223,22 @@ const bondUnitsAsOf = (inv: BondInvestment, cutoffIso: string): number =>
     return sum
   }, 0)
 
-// The date a bond or FD started counting towards net worth.
+// The date an investment started counting towards net worth.
 export const investmentStartDate = (inv: Investment): string => {
   if (inv.type === 'fixed_deposit') return inv.startDate
   if (inv.type === 'bond') return inv.issueDate
   if (inv.type === 'real_estate') return inv.purchaseDate
+  if (inv.type === 'gold') {
+    // The holding starts with its earliest known purchase; items with an
+    // unknown date do not hold it back, and an all-unknown holding has no
+    // start date (it is then always counted, at zero value until items exist).
+    const dated = inv.items
+      .map((it) => it.purchaseDate)
+      .filter((d) => d !== '')
+    return dated.length
+      ? dated.reduce((first, d) => (d < first ? d : first), dated[0])
+      : ''
+  }
   // A security has no fixed start date; it begins with its first transaction.
   return inv.transactions.length
     ? inv.transactions.reduce(
@@ -223,12 +253,14 @@ export const investmentStartDate = (inv: Investment): string => {
 // value (units × face value per unit); coupons are income, not value. For a
 // security it is the units held times the most recently recorded price/NAV.
 // A real-estate holding is worth the user-edited current value (which starts
-// at the purchase price and never grows on assumptions).
+// at the purchase price and never grows on assumptions). A gold holding is
+// the sum of its unsold items, each at weight × the rate for its karat.
 export const investmentValue = (investment: Investment): number => {
   if (investment.type === 'fixed_deposit') return investment.principal
   if (investment.type === 'bond')
     return bondUnits(investment) * investment.faceValuePerUnit
   if (investment.type === 'real_estate') return investment.currentValue
+  if (investment.type === 'gold') return goldHoldingValue(investment)
   const units = securityUnits(investment)
   if (units === 0) return 0
   return units * currentUnitPrice(investment)
@@ -247,6 +279,20 @@ export const investmentValueAsOf = (
   // current value like an FD's principal; callers already gate inclusion on
   // the purchase date.
   if (investment.type === 'real_estate') return investment.currentValue
+  if (investment.type === 'gold') {
+    // Items sold after the cutoff still counted then, at their weight × rate;
+    // goldItemValue cannot be reused because it reads the (later) sale record.
+    return investment.items
+      .filter(
+        (it) =>
+          it.purchaseDate <= cutoffIso &&
+          !(it.sold && it.sold.date <= cutoffIso),
+      )
+      .reduce(
+        (sum, it) => sum + it.weightGrams * GOLD_RATES_PER_GRAM[it.karat],
+        0,
+      )
+  }
   const asOf: SecurityInvestment = {
     ...investment,
     transactions: investment.transactions.filter((tx) => tx.date <= cutoffIso),
@@ -294,21 +340,17 @@ export const netWorthAsOf = (
     0,
   ) +
   investments
-    .filter((inv) => investmentStartDate(inv) <= cutoffIso)
+    .filter(
+      (inv) =>
+        // Gold inclusion is decided per-item (the per-item cutoff filter in
+        // investmentValueAsOf), so an undated item grouped with dated ones
+        // is not dropped by the holding-level start date at earlier cutoffs.
+        inv.type === 'gold' || investmentStartDate(inv) <= cutoffIso,
+    )
     .reduce((sum, inv) => sum + investmentValueAsOf(inv, cutoffIso), 0) -
   debts
     .filter((d) => d.startDate <= cutoffIso)
     .reduce((sum, d) => sum + debtBalanceAsOf(d, cutoffIso), 0)
-
-// Returns the net worth for a single account.
-export const netWorthFor = (
-  accounts: Account[],
-  accountId: string,
-): number => {
-  const account = accounts.find((a) => a.id === accountId)
-  if (!account) return 0
-  return accountBalance(account, [])
-}
 
 // ---- Validation helpers (pure, used by both UI and tests). ----
 
@@ -766,6 +808,203 @@ export const restoreInvestment = (
   investment: Investment,
 ): Investment[] => [...store.investments, investment]
 
+// ---- Physical gold ----
+
+// Value of one item: weight × the current rate for its karat. A sold item
+// is worth nothing — its cash moved into a bank account instead.
+export const goldItemValue = (item: GoldItem): number =>
+  item.sold ? 0 : item.weightGrams * GOLD_RATES_PER_GRAM[item.karat]
+
+// Total value of the unsold items in a gold holding.
+export const goldHoldingValue = (inv: GoldInvestment): number =>
+  inv.items.reduce((sum, it) => sum + goldItemValue(it), 0)
+
+export const validateAddGold = (
+  _store: Store,
+  payload: AddGoldPayload,
+): void => {
+  if (!payload.name.trim()) {
+    throw new ValidationError('Gold name is required.')
+  }
+}
+
+// Creates an empty gold holding; items are added one at a time with
+// addGoldItem.
+export const addGold = (
+  _store: Store,
+  payload: AddGoldPayload,
+): GoldInvestment => ({
+  id: newId(),
+  type: 'gold',
+  name: payload.name.trim(),
+  currency: payload.currency,
+  items: [],
+})
+
+const goldFor = (store: Store, investmentId: string): GoldInvestment => {
+  const inv = store.investments.find((i) => i.id === investmentId)
+  if (!inv || inv.type !== 'gold') {
+    throw new ValidationError('Gold holding does not exist.')
+  }
+  return inv
+}
+
+export const validateAddGoldItem = (
+  _store: Store,
+  payload: AddGoldItemPayload,
+): void => {
+  if (!payload.name.trim()) {
+    throw new ValidationError('Item name is required.')
+  }
+  if (!Number.isFinite(payload.weightGrams) || payload.weightGrams <= 0) {
+    throw new ValidationError('Weight must be greater than zero.')
+  }
+  if (!(payload.karat in GOLD_RATES_PER_GRAM)) {
+    throw new ValidationError('Karat must be 24, 22, 18 or 14.')
+  }
+  if (
+    payload.purchasePrice !== null &&
+    (!Number.isFinite(payload.purchasePrice) || payload.purchasePrice < 0)
+  ) {
+    throw new ValidationError(
+      'Purchase price must be zero or greater, or left empty.',
+    )
+  }
+}
+
+export const addGoldItem = (
+  store: Store,
+  investmentId: string,
+  payload: AddGoldItemPayload,
+): GoldItem => {
+  goldFor(store, investmentId)
+  validateAddGoldItem(store, payload)
+  return {
+    id: newId(),
+    name: payload.name.trim(),
+    form: payload.form,
+    karat: payload.karat,
+    weightGrams: payload.weightGrams,
+    purchaseDate: payload.purchaseDate,
+    purchasePrice: payload.purchasePrice,
+    notes: payload.notes,
+    sold: null,
+  }
+}
+
+// Replace an item's editable fields. Identity (id) and the sale record are
+// preserved — editing never unsells or resells an item.
+export const updateGoldItem = (
+  store: Store,
+  investmentId: string,
+  itemId: string,
+  payload: AddGoldItemPayload,
+): GoldItem => {
+  const inv = goldFor(store, investmentId)
+  const item = inv.items.find((it) => it.id === itemId)
+  if (!item) {
+    throw new ValidationError('Gold item does not exist.')
+  }
+  validateAddGoldItem(store, payload)
+  // Editing a sold item must not backdate its purchase past the sale date;
+  // other edits to sold items stay available.
+  if (
+    item.sold &&
+    payload.purchaseDate !== '' &&
+    payload.purchaseDate > item.sold.date
+  ) {
+    throw new ValidationError(
+      'The purchase date cannot be after the sale date.',
+    )
+  }
+  return {
+    ...item,
+    name: payload.name.trim(),
+    form: payload.form,
+    karat: payload.karat,
+    weightGrams: payload.weightGrams,
+    purchaseDate: payload.purchaseDate,
+    purchasePrice: payload.purchasePrice,
+    notes: payload.notes,
+  }
+}
+
+// Record the sale of an item: the item stops counting towards value and its
+// proceeds pay into a bank account. Pure; the UI owns mutation timing.
+export const sellGoldItem = (
+  store: Store,
+  investmentId: string,
+  itemId: string,
+  payload: SellGoldItemPayload,
+): GoldSale => {
+  const inv = goldFor(store, investmentId)
+  const item = inv.items.find((it) => it.id === itemId)
+  if (!item) {
+    throw new ValidationError('Gold item does not exist.')
+  }
+  if (item.sold) {
+    throw new ValidationError('This item was already sold.')
+  }
+  if (!payload.date) {
+    throw new ValidationError('Sale date is required.')
+  }
+  if (!Number.isFinite(payload.amount) || payload.amount <= 0) {
+    throw new ValidationError('Amount received must be greater than zero.')
+  }
+  const acct = store.accounts.find((a) => a.id === payload.accountId)
+  if (!acct) {
+    throw new ValidationError('Account does not exist.')
+  }
+  if (acct.accountType !== 'savings') {
+    throw new ValidationError(
+      'Sale proceeds must be paid into a bank account.',
+    )
+  }
+  if (acct.currency !== inv.currency) {
+    throw new ValidationError(
+      'The account currency must match the gold holding currency.',
+    )
+  }
+  if (item.purchaseDate !== '' && payload.date < item.purchaseDate) {
+    throw new ValidationError(
+      'Sale date cannot be before the purchase date.',
+    )
+  }
+  return { date: payload.date, accountId: payload.accountId, amount: payload.amount }
+}
+
+// Drop one item from a gold holding. Undo re-inserts it with
+// restoreGoldItem.
+export const removeGoldItem = (
+  store: Store,
+  investmentId: string,
+  itemId: string,
+): Investment[] =>
+  store.investments.map((inv) =>
+    inv.id === investmentId && inv.type === 'gold'
+      ? { ...inv, items: inv.items.filter((it) => it.id !== itemId) }
+      : inv,
+  )
+
+// Undo support: re-insert a deleted gold item at its original slot (falls
+// back to the end when the slot is out of range).
+export const restoreGoldItem = (
+  store: Store,
+  investmentId: string,
+  item: GoldItem,
+  index?: number,
+): Investment[] =>
+  store.investments.map((inv) => {
+    if (inv.id !== investmentId || inv.type !== 'gold') return inv
+    const items = [...inv.items]
+    const at =
+      index !== undefined && index >= 0 && index <= items.length
+        ? index
+        : items.length
+    items.splice(at, 0, item)
+    return { ...inv, items }
+  })
+
 // ---- Bonds ----
 
 // Creates a bond holding and records its initial buy in one call (same UX
@@ -1085,6 +1324,9 @@ export const hasLinkedRecords = (store: Store, id: string): boolean =>
     }
     if (inv.type === 'real_estate') {
       return inv.fundingAccountId === id
+    }
+    if (inv.type === 'gold') {
+      return inv.items.some((it) => it.sold?.accountId === id)
     }
     // Bond and security transactions both name a destination account; only
     // security buys also name a source account.

@@ -38,15 +38,15 @@ const GroupedTotal = ({
 )
 
 export const HomePage = ({ store }: Props) => {
-  const { accounts: allAccounts, actions } = store
+  const { accounts: allAccounts, actions, investments } = store
   // Credit cards are debts, shown under Investments & Debts; the dashboard
   // account list shows bank accounts only.
   const accounts = bankAccounts(allAccounts)
   const bal = useMemo(() => {
     const b: Record<string, number> = {}
-    for (const a of accounts) b[a.id] = accountBalance(a, actions)
+    for (const a of accounts) b[a.id] = accountBalance(a, actions, investments)
     return b
-  }, [accounts, actions])
+  }, [accounts, actions, investments])
 
   // Track the current calendar month so the summary recomputes across a month
   // boundary even if no data changes and the page stays mounted.
