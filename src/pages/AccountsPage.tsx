@@ -35,7 +35,7 @@ export const AccountsPage = ({ store }: Props) => {
   // money to an account and block deletion.
   const investmentRefCount = (id: string) =>
     investments.reduce((sum, inv) => {
-      if (inv.type === 'fixed_deposit') {
+      if (inv.type === 'fixed_deposit' || inv.type === 'recurring_deposit') {
         return sum + (inv.fundingAccountId === id || inv.brokerAccountId === id ? 1 : 0)
       }
       if (

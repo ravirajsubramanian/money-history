@@ -53,6 +53,12 @@ Money moves through a set of accounts. The flow is:
   from a bank account and valued at the deposited principal — but with **no
   derived maturity date**: EPF has no fixed statutory term, and NPS locks in
   until age 60, which is not tracked.
+- A **recurring deposit (RD)** is like an FD whose principal is paid in
+  monthly instalments over a term: same funding, interest and maturity
+  properties, with the maturity date derived from the start date plus the
+  term in months. Its value is the sum of the deposits recorded so far — each
+  monthly deposit is recorded explicitly (it draws from the funding account),
+  so the value never grows on schedule assumptions.
 - Bonds are held at **face value** (units × face value per unit). Buying a
   bond below (or above) face value therefore moves net worth instantly by
   the discount (or premium) — amortization and cost-basis tracking are not

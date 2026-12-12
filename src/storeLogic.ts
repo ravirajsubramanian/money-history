@@ -13,6 +13,8 @@ import {
   AddGoldItemPayload,
   AddInvestmentPayload,
   AddLockInInvestmentPayload,
+  AddRDDepositPayload,
+  AddRecurringDepositPayload,
   AddRealEstatePayload,
   AddRetirementInvestmentPayload,
   AddTemplatePayload,
@@ -34,6 +36,8 @@ import {
   SecurityInvestment,
   SecurityTransaction,
   PendingRepeat,
+  RDDeposit,
+  RecurringDepositInvestment,
   SellGoldItemPayload,
   Store,
   AddSecurityPayload,
@@ -104,10 +108,11 @@ const isOutflow = (a: Action): boolean =>
 
 // Sum of the money that left an account for investments and the money that
 // came back from them: fixed-deposit, lock-in scheme and retirement scheme
-// principal (funding), bond transactions (buys draw from a bank account,
-// redeems/coupons pay into one), security transactions (buys draw from a
-// bank/broker account, redeems pay into one) and real-estate purchases
-// (drawn from a bank account when one is named).
+// principal (funding), recurring-deposit deposits (drawn one at a time),
+// bond transactions (buys draw from a bank account, redeems/coupons pay into
+// one), security transactions (buys draw from a bank/broker account,
+// redeems pay into one) and real-estate purchases (drawn from a bank account
+// when one is named).
 //
 // NOTE: investment transactions affect account balances and net worth, but
 // they are deliberately NOT cash-flow Actions — they do not appear in monthly
@@ -129,6 +134,14 @@ const investmentFlow = (
       if (inv.fundingAccountId !== accountId) continue
       if (cutoffIso && inv.startDate > cutoffIso) continue
       flow += inv.principal
+      continue
+    }
+    if (inv.type === 'recurring_deposit') {
+      // Each recorded deposit draws from the funding account on its own date.
+      for (const dep of inv.deposits) {
+        if (cutoffIso && dep.date > cutoffIso) continue
+        flow += dep.amount
+      }
       continue
     }
     if (inv.type === 'real_estate') {
@@ -237,6 +250,7 @@ const bondUnitsAsOf = (inv: BondInvestment, cutoffIso: string): number =>
 // The date an investment started counting towards net worth.
 export const investmentStartDate = (inv: Investment): string => {
   if (inv.type === 'fixed_deposit') return inv.startDate
+  if (inv.type === 'recurring_deposit') return inv.startDate
   if (
     inv.type === 'ppf' ||
     inv.type === 'ssy' ||
@@ -268,14 +282,16 @@ export const investmentStartDate = (inv: Investment): string => {
 }
 
 // Current value of an investment. For a fixed deposit this is simply the
-// principal; interest accrual is not modelled yet. A bond is held at face
-// value (units × face value per unit); coupons are income, not value. For a
+// principal; interest accrual is not modelled yet. A recurring deposit is
+// worth the deposits recorded so far. A bond is held at face value (units ×
+// face value per unit); coupons are income, not value. For a
 // security it is the units held times the most recently recorded price/NAV.
 // A real-estate holding is worth the user-edited current value (which starts
 // at the purchase price and never grows on assumptions). A gold holding is
 // the sum of its unsold items, each at weight × the rate for its karat.
 export const investmentValue = (investment: Investment): number => {
   if (investment.type === 'fixed_deposit') return investment.principal
+  if (investment.type === 'recurring_deposit') return rdDeposited(investment)
   if (
     investment.type === 'ppf' ||
     investment.type === 'ssy' ||
@@ -300,6 +316,11 @@ export const investmentValueAsOf = (
   cutoffIso: string,
 ): number => {
   if (investment.type === 'fixed_deposit') return investment.principal
+  if (investment.type === 'recurring_deposit') {
+    return investment.deposits
+      .filter((dep) => dep.date <= cutoffIso)
+      .reduce((sum, dep) => sum + dep.amount, 0)
+  }
   if (
     investment.type === 'ppf' ||
     investment.type === 'ssy' ||
@@ -541,6 +562,160 @@ export const addInvestment = (
 
 export const removeInvestment = (store: Store, id: string): Investment[] =>
   store.investments.filter((inv) => inv.id !== id)
+
+// ---- Recurring deposit ----
+
+// A date N months later, e.g. the maturity of a recurring deposit. The day
+// of month clamps to the last valid day of the target month (Jan 31 + 1
+// month = Feb 28/29).
+const addMonths = (iso: string, months: number): string => {
+  const [y, m, d] = iso.split('-').map(Number)
+  const total = (y * 12 + (m - 1)) + months
+  const year = Math.floor(total / 12)
+  const month = (total % 12) + 1
+  const day = Math.min(d, daysInMonth(year, month))
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+}
+
+// True when an investment is a recurring deposit (narrows the union).
+const isRecurringDeposit = (inv: Investment): inv is RecurringDepositInvestment =>
+  inv.type === 'recurring_deposit'
+
+// Total of the deposits recorded so far.
+export const rdDeposited = (inv: RecurringDepositInvestment): number =>
+  inv.deposits.reduce((sum, dep) => sum + dep.amount, 0)
+
+// Creates a recurring-deposit investment. The maturity date is derived from
+// the start date plus the term in months; deposits are recorded one at a
+// time afterwards with recordRDDeposit.
+export const addRecurringDeposit = (
+  _store: Store,
+  payload: AddRecurringDepositPayload,
+): RecurringDepositInvestment => ({
+  id: newId(),
+  type: 'recurring_deposit',
+  name: payload.name.trim(),
+  currency: payload.currency,
+  monthlyAmount: payload.monthlyAmount,
+  termMonths: payload.termMonths,
+  fundingAccountId: payload.fundingAccountId,
+  brokerAccountId: payload.brokerAccountId,
+  startDate: payload.startDate,
+  maturityDate: addMonths(payload.startDate, payload.termMonths),
+  interestRatePct: payload.interestRatePct,
+  interestPayout: payload.interestPayout,
+  maturityHandling: payload.maturityHandling,
+  deposits: [],
+})
+
+export const validateAddRecurringDeposit = (
+  store: Store,
+  payload: AddRecurringDepositPayload,
+): void => {
+  if (!payload.name.trim()) {
+    throw new ValidationError('Name is required.')
+  }
+  if (
+    !Number.isFinite(payload.monthlyAmount) ||
+    payload.monthlyAmount <= 0
+  ) {
+    throw new ValidationError('Monthly amount must be greater than zero.')
+  }
+  if (!Number.isInteger(payload.termMonths) || payload.termMonths <= 0) {
+    throw new ValidationError('Term must be a whole number of months.')
+  }
+  const from = store.accounts.find((a) => a.id === payload.fundingAccountId)
+  if (!from) {
+    throw new ValidationError('Funding account does not exist.')
+  }
+  if (from.accountType !== 'savings') {
+    throw new ValidationError(
+      'Investments must be funded from a bank account.',
+    )
+  }
+  if (payload.brokerAccountId) {
+    const broker = store.accounts.find((a) => a.id === payload.brokerAccountId)
+    if (!broker) {
+      throw new ValidationError('Broker account does not exist.')
+    }
+  }
+  if (!payload.startDate || !isValidISODate(payload.startDate)) {
+    throw new ValidationError(
+      'Start date must be a valid date (YYYY-MM-DD).',
+    )
+  }
+  if (
+    payload.interestRatePct !== null &&
+    (!Number.isFinite(payload.interestRatePct) || payload.interestRatePct < 0)
+  ) {
+    throw new ValidationError('Interest rate must be zero or greater.')
+  }
+}
+
+// Records one monthly deposit against a recurring deposit. The money is
+// always drawn from the deposit's funding account, so there is nothing to
+// choose — just the date and the amount paid.
+export const recordRDDeposit = (
+  store: Store,
+  investmentId: string,
+  payload: AddRDDepositPayload,
+): RDDeposit => {
+  validateRDDeposit(store, investmentId, payload)
+  return {
+    id: newId(),
+    date: payload.date,
+    amount: payload.amount,
+  }
+}
+
+export const validateRDDeposit = (
+  store: Store,
+  investmentId: string,
+  payload: AddRDDepositPayload,
+): void => {
+  const inv = store.investments.find((i) => i.id === investmentId)
+  if (!inv || !isRecurringDeposit(inv)) {
+    throw new ValidationError('Investment does not exist.')
+  }
+  if (!payload.date || !isValidISODate(payload.date)) {
+    throw new ValidationError(
+      'Deposit date must be a valid date (YYYY-MM-DD).',
+    )
+  }
+  if (!Number.isFinite(payload.amount) || payload.amount <= 0) {
+    throw new ValidationError('Deposit amount must be greater than zero.')
+  }
+}
+
+export const removeRDDeposit = (
+  store: Store,
+  investmentId: string,
+  depositId: string,
+): Investment[] =>
+  store.investments.map((inv) =>
+    isRecurringDeposit(inv) && inv.id === investmentId
+      ? { ...inv, deposits: inv.deposits.filter((d) => d.id !== depositId) }
+      : inv,
+  )
+
+export const restoreRDDeposit = (
+  store: Store,
+  investmentId: string,
+  deposit: RDDeposit,
+  index: number,
+): Investment[] =>
+  store.investments.map((inv) =>
+    isRecurringDeposit(inv) && inv.id === investmentId
+      ? {
+          ...inv,
+          deposits: [
+            ...inv.deposits.slice(0, index),
+            deposit,
+            ...inv.deposits.slice(index),
+          ],
+        }
+      : inv,
+  )
 
 // ---- PPF / SSY (government lock-in schemes) ----
 
@@ -1477,6 +1652,9 @@ export const hasLinkedRecords = (store: Store, id: string): boolean =>
   ) ||
   store.investments.some((inv) => {
     if (inv.type === 'fixed_deposit') {
+      return inv.fundingAccountId === id || inv.brokerAccountId === id
+    }
+    if (inv.type === 'recurring_deposit') {
       return inv.fundingAccountId === id || inv.brokerAccountId === id
     }
     if (
