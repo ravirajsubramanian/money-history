@@ -328,7 +328,7 @@ describe('securities UI flow', () => {
     await waitFor(() => {
       const inv = store.investments[0]
       expect(
-        inv.type !== 'fixed_deposit' && inv.transactions,
+        (inv.type === 'stock' || inv.type === 'mutual_fund') ? inv.transactions : undefined,
       ).toHaveLength(0)
     })
 
@@ -336,7 +336,7 @@ describe('securities UI flow', () => {
     await waitFor(() => {
       const inv = store.investments[0]
       expect(
-        inv.type !== 'fixed_deposit' && inv.transactions,
+        (inv.type === 'stock' || inv.type === 'mutual_fund') ? inv.transactions : undefined,
       ).toHaveLength(1)
     })
   })

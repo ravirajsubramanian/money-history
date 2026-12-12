@@ -30,13 +30,16 @@ export const AccountsPage = ({ store }: Props) => {
     actions.filter((a) => a.accountIdFrom === id || a.accountIdTo === id).length +
     templates.filter((t) => t.accountIdFrom === id || t.accountIdTo === id).length
 
-  // Investments (FD funding, bond buy/redeem/coupon and security
-  // buy/redeem transactions) also tie money to an account and block
-  // deletion.
+  // Investments (FD funding, bond buy/redeem/coupon, real-estate purchases
+  // and security buy/redeem transactions) also tie money to an account and
+  // block deletion.
   const investmentRefCount = (id: string) =>
     investments.reduce((sum, inv) => {
       if (inv.type === 'fixed_deposit') {
         return sum + (inv.fundingAccountId === id || inv.brokerAccountId === id ? 1 : 0)
+      }
+      if (inv.type === 'real_estate') {
+        return sum + (inv.fundingAccountId === id ? 1 : 0)
       }
       return (
         sum +

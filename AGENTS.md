@@ -51,6 +51,13 @@ Money moves through a set of accounts. The flow is:
   planned follow-up.
 - Bonds are always funded from, and pay coupons/redeems into, a tracked
   bank account (like FDs) — there are no off-books cash entries.
+- Real-estate properties are investments whose net-worth value is their
+  **buying value** only. The value never grows on assumptions without a
+  transaction; it changes only when the user edits it explicitly. A purchase
+  may optionally draw from a bank account; a property with no tracked funding
+  (e.g. owned before tracking started) records the purchase with no
+  transaction. Rent income is not tracked yet — the "gives rent" flag is
+  informational.
 
 ## Working Notes
 

@@ -1,13 +1,15 @@
-// Investments & Debts: assets (fixed deposits, bonds, stocks and mutual
-// funds) and, later, liabilities. Investments are separate entities from
-// accounts — an FD is funded from a bank account but is not itself an account;
-// a security holds units transacted at recorded prices/NAV.
+// Investments & Debts: assets (fixed deposits, bonds, stocks, mutual funds
+// and real estate) and, later, liabilities. Investments are separate entities
+// from accounts — an FD is funded from a bank account but is not itself an
+// account; a security holds units transacted at recorded prices/NAV.
 import { useState } from 'react'
 import { Modal } from '../components/Modal'
 import { InvestmentForm } from '../components/InvestmentForm'
 import { BondForm } from '../components/BondForm'
 import { BondTransactionModal } from '../components/BondTransactionModal'
 import { SecurityTxForm } from '../components/SecurityTxForm'
+import { RealEstateForm } from '../components/RealEstateForm'
+import { RealEstateValueModal } from '../components/RealEstateValueModal'
 import { DebtForm } from '../components/DebtForm'
 import { DebtPayModal } from '../components/DebtPayModal'
 import {
@@ -58,6 +60,7 @@ const InvestmentItem = ({
   accountName,
   onRecord,
   onDelete,
+  onUpdateValue,
   onDeleteTransaction,
   onDeleteSecurityTransaction,
 }: {
@@ -66,12 +69,58 @@ const InvestmentItem = ({
   accountName: (id: string | null) => string
   onRecord: (bond: BondInvestment) => void
   onDelete: (inv: Investment) => void
+  onUpdateValue: (inv: Investment) => void
   onDeleteTransaction: (bond: BondInvestment, txn: BondTransaction) => void
   onDeleteSecurityTransaction: (
     inv: SecurityInvestment,
     tx: SecurityTransaction,
   ) => void
 }) => {
+  if (inv.type === 'real_estate') {
+    return (
+      <li className="account-item">
+        <div>
+          <div className="account-item-name">
+            {inv.name} <span className="badge">Real estate</span>
+          </div>
+          <div className="muted small">
+            {inv.location ? `${inv.location} · ` : ''}
+            {inv.yieldsIncome ? 'Gives rent / returns' : 'No income'} · bought{' '}
+            {formatDate(inv.purchaseDate)} for{' '}
+            {formatCurrency(inv.purchasePrice, inv.currency)} ·{' '}
+            {inv.currency}
+          </div>
+          <div className="muted small">
+            {inv.fundingAccountId
+              ? `Funded from ${accountName(inv.fundingAccountId)}`
+              : 'No funding transaction'}
+            {inv.notes ? ` · ${inv.notes}` : ''}
+          </div>
+        </div>
+        <div className="account-item-right">
+          <div className="account-item-balance">
+            {formatCurrency(investmentValue(inv), inv.currency)}
+          </div>
+          <div className="account-item-actions">
+            <button
+              className="text-link"
+              onClick={() => onUpdateValue(inv)}
+              aria-label={`Update value of ${inv.name}`}
+            >
+              Update value
+            </button>
+            <button
+              className="text-link danger"
+              onClick={() => onDelete(inv)}
+              aria-label={`Delete ${inv.name}`}
+            >
+              Delete
+            </button>
+          </div>
+        </div>
+      </li>
+    )
+  }
   if (inv.type === 'bond') {
     const units = bondUnits(inv)
     return (
@@ -249,6 +298,7 @@ export const InvestmentsPage = ({ store }: Props) => {
     bond: BondInvestment
     txn: BondTransaction
   } | null>(null)
+  const [updatingValue, setUpdatingValue] = useState<Investment | null>(null)
 
   // Credit cards are accounts (they carry bills and get paid off with
   // transfers) but they are debts, so they are listed in the Debts section.
@@ -272,6 +322,7 @@ export const InvestmentsPage = ({ store }: Props) => {
         <div className="page-head-actions">
           <InvestmentForm store={store} />
           <BondForm store={store} />
+          <RealEstateForm store={store} />
         </div>
       </div>
 
@@ -279,8 +330,9 @@ export const InvestmentsPage = ({ store }: Props) => {
         <h2 className="widget-title">Investments</h2>
         {investments.length === 0 ? (
           <p className="empty">
-            No investments yet. Fixed deposits (emergency fund), bonds, stocks
-            and mutual funds you add will show up here.
+            No investments yet. Fixed deposits (emergency fund), bonds,
+            stocks, mutual funds and real-estate properties you add will show
+            up here.
           </p>
         ) : (
           <ul className="account-list">
@@ -292,6 +344,7 @@ export const InvestmentsPage = ({ store }: Props) => {
                 accountName={accountName}
                 onRecord={setRecordingBond}
                 onDelete={setDeleting}
+                onUpdateValue={setUpdatingValue}
                 onDeleteTransaction={(bond, txn) => setDeletingTxn({ bond, txn })}
                 onDeleteSecurityTransaction={(investment, tx) =>
                   setDeletingTx({ investment, tx, error: null })
@@ -524,6 +577,17 @@ export const InvestmentsPage = ({ store }: Props) => {
         </Modal>
       )}
 
+      {updatingValue && updatingValue.type === 'real_estate' && (
+        <RealEstateValueModal
+          investment={updatingValue}
+          onClose={() => setUpdatingValue(null)}
+          onConfirm={(currentValue) => {
+            store.updateRealEstateValue(updatingValue.id, currentValue)
+            setUpdatingValue(null)
+          }}
+        />
+      )}
+
       {deleting && (
         <Modal
           open
@@ -535,7 +599,9 @@ export const InvestmentsPage = ({ store }: Props) => {
               ? 'The principal will go back to the funding bank account.'
               : deleting.type === 'bond'
                 ? 'The bond and its transaction history will be removed.'
-                : 'The holding and all its transactions will be removed.'}{' '}
+                : deleting.type === 'real_estate'
+                  ? 'The property will be removed from your investments.'
+                  : 'The holding and all its transactions will be removed.'}{' '}
             You can undo this for a few seconds afterwards.
           </p>
           <div className="modal-actions">
