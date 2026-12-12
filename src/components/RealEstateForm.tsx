@@ -4,7 +4,6 @@
 // records a property with no tracked funding.
 import { useState } from 'react'
 import { Modal } from './Modal'
-import { bankAccounts } from '../storeLogic'
 import type { StoreApi } from '../useStore'
 import { CURRENCY } from '../config'
 import { todayISO } from '../format'
@@ -40,7 +39,9 @@ export const RealEstateForm = ({ store }: Props) => {
     setOpen(true)
   }
 
-  const accounts = bankAccounts(store.accounts)
+  // Only savings accounts can fund a purchase (validateAddRealEstate
+  // rejects anything else), so brokers are not offered here.
+  const accounts = store.accounts.filter((a) => a.accountType === 'savings')
 
   const price = parseFloat(purchasePrice)
   const canSave =

@@ -8,6 +8,8 @@ import { MemoryRouter } from 'react-router-dom'
 import { useStore } from './useStore'
 import { accountBalance } from './storeLogic'
 import { InvestmentsPage } from './pages/InvestmentsPage'
+import { HomePage } from './pages/HomePage'
+import { formatCurrency } from './format'
 import type { StoreApi } from './useStore'
 import type { ReactNode } from 'react'
 import type { RealEstateInvestment } from './types'
@@ -171,6 +173,48 @@ describe('real-estate store flow', () => {
     expect(accountBalance(bank, store.actions, store.investments)).toBe(
       10_000_000 - 4_500_000,
     )
+  })
+
+  it('shows funded purchases on the dashboard, unfunded ones leave it alone', async () => {
+    const store = mount((s) => <HomePage store={s} />, { router: true })
+    seedBank(store)
+    const bankId = store.accounts[0].id
+
+    // A funded purchase reduces the displayed bank balance.
+    act(() => {
+      store.addRealEstate({
+        name: 'Apartment',
+        currency: 'INR',
+        yieldsIncome: false,
+        location: '',
+        purchasePrice: 4_500_000,
+        purchaseDate: '2020-06-15',
+        fundingAccountId: bankId,
+        notes: '',
+      })
+    })
+    await waitFor(() => {
+      expect(screen.getAllByText(formatCurrency(5_500_000)).length).toBeGreaterThan(0)
+    })
+
+    // An unfunded property does not touch the bank balance.
+    act(() => {
+      store.addRealEstate({
+        name: 'Old plot',
+        currency: 'INR',
+        yieldsIncome: false,
+        location: '',
+        purchasePrice: 800_000,
+        purchaseDate: '2010-01-10',
+        fundingAccountId: null,
+        notes: '',
+      })
+    })
+    await waitFor(() => {
+      expect(screen.getAllByText(formatCurrency(5_500_000)).length).toBeGreaterThan(0)
+    })
+    const bank = store.accounts.find((a) => a.id === bankId)!
+    expect(accountBalance(bank, store.actions, store.investments)).toBe(5_500_000)
   })
 })
 
