@@ -10,6 +10,7 @@ import {
   accountBalanceAsOf,
   addLockInInvestment,
   createEmptyStore,
+  hasLinkedRecords,
   netWorth,
   netWorthAsOf,
   removeInvestment,
@@ -241,5 +242,12 @@ describe('lock-in removal and undo', () => {
     expect(removeInvestment(withInv, inv.id)).toHaveLength(0)
     const removedFrom: Store = { ...withInv, investments: [] }
     expect(restoreInvestment(removedFrom, inv)).toEqual([inv])
+  })
+
+  it('a funding bank account is linked and blocks deletion', () => {
+    const inv = addLockInInvestment(createEmptyStore(), lockInPayload())
+    const withInv: Store = { ...storeWith([bank('bank-1')]), investments: [inv] }
+    expect(hasLinkedRecords(withInv, 'bank-1')).toBe(true)
+    expect(hasLinkedRecords(withInv, 'bank-2')).toBe(false)
   })
 })

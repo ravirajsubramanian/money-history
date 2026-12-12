@@ -4,7 +4,9 @@ import type { GoldKarat } from './types'
 
 // Lock-in periods in years for the government schemes tracked as investment
 // types. PPF locks for 15 years and SSY (Sukanya Samriddhi Yojana) for 21;
-// the scheme's maturity date is the start date plus this term.
+// the scheme's maturity date is the start date plus this term. Stored
+// maturities are a snapshot of these constants at creation time — changing a
+// value here does not recompute existing investments' maturity.
 export const LOCK_IN_YEARS: Record<'ppf' | 'ssy', number> = {
   ppf: 15,
   ssy: 21,

@@ -4,10 +4,9 @@
 import { useState } from 'react'
 import { Modal } from './Modal'
 import type { StoreApi } from '../useStore'
-import { CURRENCY } from '../config'
+import { CURRENCY, LOCK_IN_YEARS } from '../config'
 import { todayISO } from '../format'
 import { LOCK_IN_LABEL, SECURITY_KIND_LABEL } from './labels'
-import { LOCK_IN_YEARS } from '../config'
 import type { InterestPayout, MaturityHandling } from '../types'
 
 interface Props {

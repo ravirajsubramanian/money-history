@@ -282,4 +282,23 @@ describe('lock-in investments UI flow', () => {
     act(() => store.undoDelete())
     await waitFor(() => expect(store.investments).toHaveLength(1))
   })
+
+  it('returns the principal to the bank when a scheme is deleted', async () => {
+    const store = mount((s) => <InvestmentsPage store={s} />, { router: true })
+    const bankId = seedBank(store)
+    openAndFillScheme(store)
+    fireEvent.click(screen.getByRole('button', { name: 'Add investment' }))
+    await waitFor(() => expect(store.investments).toHaveLength(1))
+
+    // While the scheme exists, its principal is out of the bank.
+    const bank = store.accounts.find((a) => a.id === bankId)!
+    expect(accountBalance(bank, store.actions, store.investments)).toBe(8500)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete My PPF' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete investment' }))
+    await waitFor(() => expect(store.investments).toHaveLength(0))
+
+    // Deleting puts the money back, as the confirmation copy promises.
+    expect(accountBalance(bank, store.actions, store.investments)).toBe(10_000)
+  })
 })
