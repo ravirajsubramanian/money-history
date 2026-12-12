@@ -501,7 +501,7 @@ export interface AddRealEstatePayload {
   location: string
   purchasePrice: number // > 0
   purchaseDate: string // ISO YYYY-MM-DD
-  fundingAccountId: string | null // '' from a form means no transaction
+  fundingAccountId: string | null // null = no transaction; '' is normalized to null
   notes: string
 }
 

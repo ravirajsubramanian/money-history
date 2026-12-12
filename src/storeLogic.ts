@@ -579,6 +579,14 @@ export const updateRealEstateValue = (
       'Current value must be zero or greater.',
     )
   }
+  // Refuse ids that match no real-estate holding instead of silently
+  // no-op'ing, so callers cannot report a success that changed nothing.
+  const target = store.investments.find(
+    (inv) => inv.id === id && inv.type === 'real_estate',
+  )
+  if (!target) {
+    throw new ValidationError('Real-estate holding does not exist.')
+  }
   return store.investments.map((inv) =>
     inv.id === id && inv.type === 'real_estate'
       ? { ...inv, currentValue }

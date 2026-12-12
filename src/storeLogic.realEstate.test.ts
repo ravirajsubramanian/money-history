@@ -8,6 +8,7 @@ import { describe, it, expect } from 'vitest'
 import {
   accountBalance,
   addRealEstate,
+  addInvestment,
   createEmptyStore,
   hasLinkedRecords,
   investmentStartDate,
@@ -174,6 +175,31 @@ describe('updateRealEstateValue', () => {
     expect(() =>
       updateRealEstateValue(storeWith([], [inv]), inv.id, -1),
     ).toThrow(/zero or greater/)
+  })
+
+  it('refuses an id that matches no real-estate holding', () => {
+    const inv = mkProperty()
+    const unknown = storeWith([], [inv])
+    expect(() =>
+      updateRealEstateValue(unknown, 'no-such-id', 1000),
+    ).toThrow(/does not exist/)
+    // An id matching a different investment kind is refused too.
+    const fd = addInvestment(storeWith([bank('bank-1')]), {
+      type: 'fixed_deposit',
+      name: 'FD',
+      currency: 'INR',
+      principal: 1000,
+      fundingAccountId: 'bank-1',
+      brokerAccountId: null,
+      startDate: '2024-01-15',
+      maturityDate: '2029-01-15',
+      interestRatePct: null,
+      interestPayout: 'on_maturity',
+      maturityHandling: 'reinvest_all',
+    })
+    expect(() =>
+      updateRealEstateValue(storeWith([], [fd]), fd.id, 1000),
+    ).toThrow(/does not exist/)
   })
 
   it('leaves other investments untouched', () => {
