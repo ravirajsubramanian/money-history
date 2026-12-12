@@ -80,7 +80,7 @@ describe('credit card store flow', () => {
         notes: 'January bill',
       })
     })
-    expect(accountBalance(card(), store.actions)).toBe(-2500)
+    expect(accountBalance(card(), store.actions, [])).toBe(-2500)
     expect(store.netWorth).toBe(10_000 - 2500)
 
     // Pay it off at once: transfer from Bank Account 2 into the card, which
@@ -97,8 +97,8 @@ describe('credit card store flow', () => {
         notes: 'Bill payment',
       })
     })
-    expect(accountBalance(card(), store.actions)).toBe(0)
-    expect(accountBalance(bank(), store.actions)).toBe(10_000 - 2500)
+    expect(accountBalance(card(), store.actions, [])).toBe(0)
+    expect(accountBalance(bank(), store.actions, [])).toBe(10_000 - 2500)
     expect(store.netWorth).toBe(10_000 - 2500)
 
     // Removing the payoff leaves the outstanding bill again.
@@ -106,7 +106,7 @@ describe('credit card store flow', () => {
       const payoff = store.actions.find((a) => a.type === 'transfer')!
       store.removeAction(payoff.id)
     })
-    expect(accountBalance(card(), store.actions)).toBe(-2500)
+    expect(accountBalance(card(), store.actions, [])).toBe(-2500)
     expect(store.netWorth).toBe(10_000 - 2500)
   })
 

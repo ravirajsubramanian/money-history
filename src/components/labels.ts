@@ -1,5 +1,5 @@
 // Human-readable labels for actions, pending repeats and templates.
-import type { Action, Account, ActionType, BondKind, CouponFrequency, DebtCategory, PendingRepeat, CashFlowTemplate } from '../types'
+import type { Action, Account, ActionType, BondKind, CouponFrequency, DebtCategory, GoldItemForm, PendingRepeat, CashFlowTemplate } from '../types'
 
 // Human-readable name for an account kind.
 export const accountTypeLabel = (accountType: string): string => {
@@ -33,6 +33,15 @@ export const BOND_KIND_LABEL: Record<BondKind, string> = {
   redeem: 'Redeem',
   coupon: 'Coupon',
 }
+
+// The kind of physical gold item, for the item form and holding cards.
+export const GOLD_FORM_LABEL: Record<GoldItemForm, string> = {
+  coin: 'Coin',
+  jewellery: 'Jewellery',
+}
+
+// A gold item's purity, e.g. "22K".
+export const goldKaratLabel = (karat: number): string => `${karat}K`
 
 export const actionLabel = (action: Action, accounts: Account[]): string => {
   if (action.type === 'salary') {

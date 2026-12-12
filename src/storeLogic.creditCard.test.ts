@@ -145,7 +145,7 @@ describe('credit-card balances', () => {
 
   it('a negative bill drives the card balance into debt', () => {
     const action = addAction(createEmptyStore(), bill())
-    expect(accountBalance(accounts[1], [action])).toBe(-2500)
+    expect(accountBalance(accounts[1], [action], [])).toBe(-2500)
   })
 
   it('a payoff transfer back into the card clears the debt', () => {
@@ -161,14 +161,14 @@ describe('credit-card balances', () => {
       notes: '',
     })
     const actions = [billAction, payoff]
-    expect(accountBalance(accounts[1], actions)).toBe(0)
-    expect(accountBalance(accounts[0], actions)).toBe(5000 - 2500)
+    expect(accountBalance(accounts[1], actions, [])).toBe(0)
+    expect(accountBalance(accounts[0], actions, [])).toBe(5000 - 2500)
   })
 
   it('accountBalanceAsOf respects the bill cutoff date', () => {
     const action = addAction(createEmptyStore(), bill())
-    expect(accountBalanceAsOf(accounts[1], [action], '2024-01-04')).toBe(0)
-    expect(accountBalanceAsOf(accounts[1], [action], '2024-01-05')).toBe(-2500)
+    expect(accountBalanceAsOf(accounts[1], [action], '2024-01-04', [])).toBe(0)
+    expect(accountBalanceAsOf(accounts[1], [action], '2024-01-05', [])).toBe(-2500)
   })
 
   it('netWorth includes card debt', () => {
@@ -181,10 +181,10 @@ describe('credit-card balances', () => {
     const withTwo = [bank('bank-2', 5000), card('card-1'), card('card-2')]
     const bill1 = addAction(createEmptyStore(), bill())
     const bill2 = addAction(createEmptyStore(), bill({ amount: -800, accountIdTo: 'card-2' }))
-    expect(accountBalance(withTwo[1], [bill1])).toBe(-2500)
-    expect(accountBalance(withTwo[1], [bill2])).toBe(0)
-    expect(accountBalance(withTwo[2], [bill1])).toBe(0)
-    expect(accountBalance(withTwo[2], [bill2])).toBe(-800)
+    expect(accountBalance(withTwo[1], [bill1], [])).toBe(-2500)
+    expect(accountBalance(withTwo[1], [bill2], [])).toBe(0)
+    expect(accountBalance(withTwo[2], [bill1], [])).toBe(0)
+    expect(accountBalance(withTwo[2], [bill2], [])).toBe(-800)
     expect(netWorth({ accounts: withTwo, actions: [bill1, bill2], investments: [], debts: [] })).toBe(5000 - 2500 - 800)
   })
 })
