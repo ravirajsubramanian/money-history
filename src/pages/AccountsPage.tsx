@@ -22,9 +22,9 @@ export const AccountsPage = ({ store }: Props) => {
 
   const bal = useMemo(() => {
     const b: Record<string, number> = {}
-    for (const a of accounts) b[a.id] = accountBalance(a, actions)
+    for (const a of accounts) b[a.id] = accountBalance(a, actions, investments)
     return b
-  }, [accounts, actions])
+  }, [accounts, actions, investments])
 
   const linkedCount = (id: string) =>
     actions.filter((a) => a.accountIdFrom === id || a.accountIdTo === id).length +

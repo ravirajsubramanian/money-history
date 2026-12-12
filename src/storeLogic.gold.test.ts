@@ -524,3 +524,31 @@ describe('persistence tolerance', () => {
     expect(gold.type).toBe('gold')
   })
 })
+describe('gold currency coherence', () => {
+  it('rejects a sale into an account in another currency', () => {
+    const base = storeWith([bank('bank-1')])
+    const { store: s1, gold } = holdingIn(base)
+    const usd: Account = { ...bank('usd-1'), currency: 'USD' }
+    const withUsd: Store = { ...s1, accounts: [...s1.accounts, usd] }
+    const item = addGoldItem(withUsd, gold.id, itemPayload())
+    const withItem: Store = {
+      ...withUsd,
+      investments: [{ ...gold, items: [item] }],
+    }
+    expect(() =>
+      sellGoldItem(withItem, gold.id, item.id, {
+        date: '2025-03-01',
+        accountId: 'usd-1',
+        amount: 100,
+      }),
+    ).toThrow(/currency/)
+    // A same-currency account is accepted.
+    expect(() =>
+      sellGoldItem(withItem, gold.id, item.id, {
+        date: '2025-03-01',
+        accountId: 'bank-1',
+        amount: 100,
+      }),
+    ).not.toThrow()
+  })
+})

@@ -87,10 +87,10 @@ describe('payment action balance effect', () => {
     }
     store.actions = [action]
 
-    expect(accountBalance(account, store.actions)).toBe(35_000)
+    expect(accountBalance(account, store.actions, [])).toBe(35_000)
     expect(netWorth(store)).toBe(35_000)
     expect(netWorthAsOf(store, '2024-01-31')).toBe(35_000)
-    expect(accountBalanceAsOf(account, store.actions, '2024-01-31')).toBe(35_000)
+    expect(accountBalanceAsOf(account, store.actions, '2024-01-31', [])).toBe(35_000)
   })
 
   it('deducts a payment made from a credit card too', () => {
@@ -111,7 +111,7 @@ describe('payment action balance effect', () => {
     }
     store.actions = [action]
 
-    expect(accountBalance(creditCard, store.actions)).toBe(-2_000)
+    expect(accountBalance(creditCard, store.actions, [])).toBe(-2_000)
     expect(netWorth(store)).toBe(-2_000)
   })
 
@@ -133,9 +133,9 @@ describe('payment action balance effect', () => {
     }
     store.actions = [action]
 
-    expect(accountBalanceAsOf(account, store.actions, '2024-01-31')).toBe(50_000)
+    expect(accountBalanceAsOf(account, store.actions, '2024-01-31', [])).toBe(50_000)
     expect(netWorthAsOf(store, '2024-01-31')).toBe(50_000)
-    expect(accountBalance(account, store.actions)).toBe(35_000)
+    expect(accountBalance(account, store.actions, [])).toBe(35_000)
   })
 })
 
@@ -306,7 +306,7 @@ describe('recurring payment templates', () => {
     expect(templates[0].lastRepeatDate).toBe('2024-03-05')
 
     const next = { ...store, actions: [action], templates }
-    expect(accountBalance(store.accounts[0], next.actions)).toBe(35_000)
+    expect(accountBalance(store.accounts[0], next.actions, [])).toBe(35_000)
     expect(netWorth(next)).toBe(35_000)
 
     // The month is now paid, so no repeat is regenerated for it.

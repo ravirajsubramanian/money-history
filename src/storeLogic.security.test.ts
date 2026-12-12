@@ -14,6 +14,7 @@ import {
   currentUnitPrice,
   hasLinkedRecords,
   investmentValue,
+  latestPriceDate,
   netWorth,
   netWorthAsOf,
   recordSecurityTransaction,
@@ -370,6 +371,8 @@ describe('securities in balances and net worth', () => {
     }
     expect(securityUnits(later)).toBe(12)
     expect(currentUnitPrice(later)).toBe(150)
+    // The price's provenance: the date it was recorded on.
+    expect(latestPriceDate(later)).toBe('2024-06-01')
     expect(investmentValue(later)).toBe(1800)
     expect(
       netWorth({ ...store, investments: [later] }),

@@ -29,7 +29,7 @@ describe('accountBalance', () => {
   const b = { ...a, id: 'acc-2', name: 'ICICI Savings' }
 
   it('starts at opening balance with no actions', () => {
-    expect(accountBalance(a, [])).toBe(1000)
+    expect(accountBalance(a, [], [])).toBe(1000)
   })
 
   it('adds salary that flows into the account', () => {
@@ -45,7 +45,7 @@ describe('accountBalance', () => {
       notes: '',
       status: 'manual' as const,
     }
-    expect(accountBalance(a, [salary])).toBe(6000)
+    expect(accountBalance(a, [salary], [])).toBe(6000)
   })
 
   it('subtracts transfers out and adds transfers in', () => {
@@ -61,8 +61,8 @@ describe('accountBalance', () => {
       notes: '',
       status: 'manual' as const,
     }
-    expect(accountBalance(a, [toB])).toBe(1000 - 2000)
-    expect(accountBalance(b, [toB])).toBe(1000 + 2000)
+    expect(accountBalance(a, [toB], [])).toBe(1000 - 2000)
+    expect(accountBalance(b, [toB], [])).toBe(1000 + 2000)
   })
 
   it('ignores transfers that do not touch this account', () => {
@@ -78,7 +78,7 @@ describe('accountBalance', () => {
       notes: '',
       status: 'manual' as const,
     }
-    expect(accountBalance(a, [other])).toBe(1000)
+    expect(accountBalance(a, [other], [])).toBe(1000)
   })
 })
 
@@ -106,7 +106,7 @@ describe('balances + netWorth', () => {
       status: 'manual' as const,
     }
     const [accA, accB] = [a, b]
-    const bal = balances([accA, accB], [salary])
+    const bal = balances([accA, accB], [salary], [])
     expect(bal['acc-1']).toBe(1000)
     expect(bal['acc-2']).toBe(0)
     expect(netWorth({ accounts: [accA, accB], actions: [salary], investments: [], debts: [] })).toBe(1000)

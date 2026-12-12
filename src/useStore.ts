@@ -82,8 +82,9 @@ type StorageState = {
 }
 
 const loadStore = (): Store => {
+  let raw: string | null = null
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
+    raw = localStorage.getItem(STORAGE_KEY)
     if (!raw) return createEmptyStore()
     const parsed = JSON.parse(raw) as Partial<Store>
     return {
@@ -94,6 +95,15 @@ const loadStore = (): Store => {
       debts: Array.isArray(parsed.debts) ? parsed.debts : [],
     }
   } catch {
+    // Corrupt save: keep a recoverable copy under a side key BEFORE the
+    // empty store gets persisted back over the original on first render.
+    if (raw !== null) {
+      try {
+        localStorage.setItem(`${STORAGE_KEY}.corrupt`, raw)
+      } catch {
+        // Storage full or unavailable; nothing more we can do.
+      }
+    }
     return createEmptyStore()
   }
 }

@@ -424,6 +424,58 @@ describe('bonds UI flow', () => {
     expect(bondUnits(bondOf(store))).toBe(10)
   })
 
+  it('refuses to delete a bond transaction that later redemptions depend on', async () => {
+    const store = mount((s) => <InvestmentsPage store={s} />, { router: true })
+    const bankId = seedBank(store)
+    openAndFillBond(store)
+    fireEvent.click(screen.getByRole('button', { name: 'Add bond' }))
+    await waitFor(() => expect(store.investments).toHaveLength(1))
+
+    // Buy 5 more units, then redeem 12 — the redemption depends on the
+    // initial buy, so deleting that buy must be refused.
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Record transaction for Govt Bond 2029' }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Buy' }))
+    fireEvent.change(screen.getByLabelText(/^Units/), {
+      target: { value: '5' },
+    })
+    fireEvent.change(screen.getByLabelText('Buy price / unit *'), {
+      target: { value: '1000' },
+    })
+    fireEvent.change(screen.getByLabelText('Paid from (bank account) *'), {
+      target: { value: bankId },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Record transaction' }))
+    await waitFor(() => expect(bondOf(store).transactions).toHaveLength(2))
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Record transaction for Govt Bond 2029' }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Redeem' }))
+    fireEvent.change(screen.getByLabelText(/^Units/), {
+      target: { value: '12' },
+    })
+    fireEvent.change(screen.getByLabelText('Paid to (bank account) *'), {
+      target: { value: bankId },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Record transaction' }))
+    await waitFor(() => expect(bondOf(store).transactions).toHaveLength(3))
+
+    // The initial buy is the first history row (transactions render in
+    // insertion order).
+    const buyRows = screen.getAllByRole('button', {
+      name: /Delete Buy .* on Govt Bond 2029/,
+    })
+    fireEvent.click(buyRows[0])
+    fireEvent.click(screen.getByRole('button', { name: 'Delete transaction' }))
+    await waitFor(() => {
+      expect(screen.getByText(/cannot be deleted/)).toBeInTheDocument()
+    })
+    // Nothing changed: the transaction is still there.
+    expect(bondOf(store).transactions).toHaveLength(3)
+  })
+
   it('rejects an over-redemption through the UI', async () => {
     const store = mount((s) => <InvestmentsPage store={s} />, { router: true })
     seedBank(store)

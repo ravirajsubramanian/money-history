@@ -145,11 +145,13 @@ const investmentFlow = (
 }
 
 // Compute the current balance of an account from its opening balance, actions
-// and the principal of any investments funded from it.
+// and the principal of any investments funded from it. `investments` is a
+// REQUIRED input (like WorthSnapshot): omitting it silently overstates any
+// account that funds an investment.
 export const accountBalance = (
   account: Account,
   actions: Action[],
-  investments: Investment[] = [],
+  investments: Investment[],
 ): number => {
   let balance = account.openingBalance
   for (const a of actions) {
@@ -167,7 +169,7 @@ export const accountBalanceAsOf = (
   account: Account,
   actions: Action[],
   cutoffIso: string,
-  investments: Investment[] = [],
+  investments: Investment[],
 ): number => {
   let balance = account.openingBalance
   for (const a of actions) {
@@ -181,7 +183,7 @@ export const accountBalanceAsOf = (
 export const balances = (
   accounts: Account[],
   actions: Action[],
-  investments: Investment[] = [],
+  investments: Investment[],
 ) =>
   accounts.reduce<Record<string, number>>(
     (acc, a) => {
@@ -305,6 +307,17 @@ export const currentUnitPrice = (inv: SecurityInvestment): number => {
   return price
 }
 
+// The date of that most recent transaction ('' when there are none) — the
+// "price last updated" provenance shown next to the latest NAV, so a stale
+// price is visible rather than silently valuing today's holdings.
+export const latestPriceDate = (inv: SecurityInvestment): string => {
+  let latest = ''
+  for (const tx of inv.transactions) {
+    if (tx.date >= latest) latest = tx.date
+  }
+  return latest
+}
+
 export const netWorth = ({ accounts, actions, investments, debts }: WorthSnapshot): number =>
   accounts.reduce((sum, a) => sum + accountBalance(a, actions, investments), 0) +
   investments.reduce((sum, inv) => sum + investmentValue(inv), 0) -
@@ -327,16 +340,6 @@ export const netWorthAsOf = (
   debts
     .filter((d) => d.startDate <= cutoffIso)
     .reduce((sum, d) => sum + debtBalanceAsOf(d, cutoffIso), 0)
-
-// Returns the net worth for a single account.
-export const netWorthFor = (
-  accounts: Account[],
-  accountId: string,
-): number => {
-  const account = accounts.find((a) => a.id === accountId)
-  if (!account) return 0
-  return accountBalance(account, [])
-}
 
 // ---- Validation helpers (pure, used by both UI and tests). ----
 
@@ -856,6 +859,11 @@ export const sellGoldItem = (
       'Sale proceeds must be paid into a bank account.',
     )
   }
+  if (acct.currency !== inv.currency) {
+    throw new ValidationError(
+      'The account currency must match the gold holding currency.',
+    )
+  }
   if (item.purchaseDate !== '' && payload.date < item.purchaseDate) {
     throw new ValidationError(
       'Sale date cannot be before the purchase date.',
@@ -972,6 +980,11 @@ export const validateAddBond = (
   if (from.accountType !== 'savings') {
     throw new ValidationError('Bonds must be funded from a bank account.')
   }
+  if (from.currency !== payload.currency) {
+    throw new ValidationError(
+      'The funding account currency must match the bond currency.',
+    )
+  }
   if (!Number.isFinite(payload.initialUnits) || payload.initialUnits <= 0) {
     throw new ValidationError('Initial units must be greater than zero.')
   }
@@ -1021,6 +1034,11 @@ export const validateBondTransaction = (
         'Bond transactions must use a bank account.',
       )
     }
+    if (acct.currency !== inv.currency) {
+      throw new ValidationError(
+        'The account currency must match the bond currency.',
+      )
+    }
   }
   if (payload.kind === 'buy') {
     if (payload.date > inv.maturityDate) {
@@ -1060,6 +1078,24 @@ export const validateBondTransaction = (
       )
     }
     requireBankAccount(payload.accountIdTo)
+    // The final total is not enough for backdated entries: verify the
+    // running balance of the resulting dated history stays nonnegative,
+    // the same guard the securities ledger uses.
+    validateBondHistory(
+      [
+        ...inv.transactions,
+        {
+          id: '',
+          date: payload.date,
+          kind: payload.kind,
+          units: payload.units,
+          unitPrice: 0,
+          accountIdTo: payload.accountIdTo,
+          amount: 0,
+        },
+      ],
+      'This redemption is dated before enough units were bought.',
+    )
     return inv
   }
   // coupon
@@ -1109,8 +1145,53 @@ export const recordBondTransaction = (
   }
 }
 
+// The running unit balance of a dated bond history must never dip below
+// zero (with an epsilon for floating-point noise). Buys add, redeems
+// subtract; the history is read in chronological order with recording order
+// kept for same-day ties. Coupons never change units.
+export const validateBondHistory = (
+  transactions: BondTransaction[],
+  message = 'This redemption exceeds the units held on its date.',
+): void => {
+  const dated = [...transactions].sort((a, b) => a.date.localeCompare(b.date))
+  let running = 0
+  for (const t of dated) {
+    running += t.kind === 'buy' ? t.units : t.kind === 'redeem' ? -t.units : 0
+    if (running < -1e-9) {
+      throw new ValidationError(message)
+    }
+  }
+}
+
+// Deleting a transaction can leave retained redemptions unfunded (e.g. the
+// buy those units were drawn from). Returns the error message when the
+// deletion would break the holding, or null when it is safe.
+export const removeBondTransactionError = (
+  store: Store,
+  investmentId: string,
+  transactionId: string,
+): string | null => {
+  let inv: BondInvestment
+  try {
+    inv = bondFor(store, investmentId)
+  } catch {
+    return 'Bond does not exist.'
+  }
+  const remaining = inv.transactions.filter((t) => t.id !== transactionId)
+  try {
+    validateBondHistory(
+      remaining,
+      'This transaction cannot be deleted: the remaining redemptions depend on its units.',
+    )
+    return null
+  } catch (e) {
+    return e instanceof Error ? e.message : 'Cannot delete the transaction.'
+  }
+}
+
 // Drop one transaction from a bond. Undo re-inserts it with
-// restoreBondTransaction.
+// restoreBondTransaction; the delete modal guards with
+// removeBondTransactionError first.
 export const removeBondTransaction = (
   store: Store,
   investmentId: string,
@@ -1128,23 +1209,27 @@ export const removeBondTransaction = (
 // Undo support: re-insert a deleted bond transaction at its original slot
 // (the over-redemption check reads the transaction list in order, so an undo
 // that appended a back-dated entry last would change what is considered
-// held). If the slot is now out of range, fall back to the end.
+// held). If the slot is now out of range, fall back to the end. Throws when
+// the restored history would be invalid (e.g. a redeem restored after a
+// later redeem already cleared the units).
 export const restoreBondTransaction = (
   store: Store,
   investmentId: string,
   transaction: BondTransaction,
   index?: number,
-): Investment[] =>
-  store.investments.map((inv) => {
-    if (inv.id !== investmentId || inv.type !== 'bond') return inv
-    const next = [...inv.transactions]
-    const at =
-      index !== undefined && index >= 0 && index <= next.length
-        ? index
-        : next.length
-    next.splice(at, 0, transaction)
-    return { ...inv, transactions: next }
-  })
+): Investment[] => {
+  const inv = bondFor(store, investmentId)
+  const transactions = [...inv.transactions]
+  const at =
+    index !== undefined && index >= 0 && index <= transactions.length
+      ? index
+      : transactions.length
+  transactions.splice(at, 0, transaction)
+  validateBondHistory(transactions)
+  return store.investments.map((i) =>
+    i.id === investmentId && i.type === 'bond' ? { ...i, transactions } : i,
+  )
+}
 
 // Payments per year implied by the coupon frequency, for the suggested
 // coupon amount.

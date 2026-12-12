@@ -19,9 +19,12 @@ import {
   netWorthAsOf,
   recordBondTransaction,
   removeBondTransaction,
+  removeBondTransactionError,
   restoreBondTransaction,
   suggestedCouponAmount,
   validateAddBond,
+  validateBondHistory,
+  validateBondTransaction,
   ValidationError,
 } from './storeLogic'
 import type {
@@ -636,5 +639,130 @@ describe('persistence tolerance', () => {
       ],
     }
     expect(netWorth({ accounts: [], actions: [], investments: legacy.investments, debts: [] })).toBe(5_000)
+  })
+})
+describe('bond ledger guards (date-order running balance)', () => {
+  // mkBond holds 10 units bought on 2024-01-15, maturing 2029-01-15.
+  const laterBuy = (over: Partial<BondTransaction> = {}): BondTransaction =>
+    txn({ kind: 'buy', units: 5, unitPrice: 1000, amount: 5_000, date: '2025-01-01', ...over })
+
+  it('validateBondHistory rejects a dip below zero and ignores coupons', () => {
+    expect(() =>
+      validateBondHistory([
+        txn({ kind: 'buy', units: 10, date: '2024-01-15' }),
+        txn({ kind: 'redeem', units: 12, date: '2026-01-01' }),
+      ]),
+    ).toThrow(ValidationError)
+    expect(() =>
+      validateBondHistory([
+        txn({ kind: 'buy', units: 10, date: '2024-01-15' }),
+        txn({ date: '2025-01-15' }), // coupon: no unit change
+        txn({ kind: 'redeem', units: 10, date: '2026-01-01' }),
+      ]),
+    ).not.toThrow()
+  })
+
+  it('rejects a redemption dated before enough units were bought', () => {
+    const initial = mkBond().transactions[0]
+    const bond: BondInvestment = {
+      ...mkBond(),
+      transactions: [initial, laterBuy()],
+    }
+    const store: Store = { ...withBond(bond) }
+    // Final total (12) is within the 15 units held, but on 2024-06-01 only
+    // the original 10 were bought — the backdated redeem must be refused.
+    expect(() =>
+      validateBondTransaction(store, bond.id, {
+        date: '2024-06-01',
+        kind: 'redeem',
+        units: 12,
+        unitPrice: 0,
+        accountIdTo: 'bank-1',
+        amount: 0,
+      }),
+    ).toThrow(/before enough units were bought/)
+    // The same redemption dated after the second buy is fine.
+    expect(() =>
+      validateBondTransaction(store, bond.id, {
+        date: '2025-06-01',
+        kind: 'redeem',
+        units: 12,
+        unitPrice: 0,
+        accountIdTo: 'bank-1',
+        amount: 0,
+      }),
+    ).not.toThrow()
+  })
+
+  it('removeBondTransactionError guards a deletion that leaves redemptions unfunded', () => {
+    const initial = mkBond().transactions[0]
+    const bond: BondInvestment = {
+      ...mkBond(),
+      transactions: [
+        initial,
+        laterBuy({ id: 'txn-2' }),
+        txn({ kind: 'redeem', units: 12, date: '2026-01-01', id: 'txn-3' }),
+      ],
+    }
+    const store: Store = { ...withBond(bond) }
+    // Deleting the second buy would strand the 12-unit redeem (only the
+    // original 10 remain on its date).
+    expect(removeBondTransactionError(store, bond.id, 'txn-2')).toMatch(
+      /cannot be deleted/,
+    )
+    // Deleting the redeem is always safe; deleting the initial buy is not
+    // (the redeem depends on it).
+    expect(removeBondTransactionError(store, bond.id, 'txn-3')).toBeNull()
+    expect(removeBondTransactionError(store, bond.id, initial.id)).toMatch(
+      /cannot be deleted/,
+    )
+    expect(removeBondTransactionError(store, 'nope', 'txn-1')).toBe(
+      'Bond does not exist.',
+    )
+  })
+
+  it('restoreBondTransaction throws when the restored history is invalid', () => {
+    const bond = mkBond()
+    // Undoing a delete re-inserts the transaction at its slot and re-validates:
+    // a redeem restored into a holding that never bought those units fails.
+    expect(() =>
+      restoreBondTransaction(
+        { ...withBond(bond), investments: [{ ...bond, transactions: [] }] },
+        bond.id,
+        txn({ kind: 'redeem', units: 5, date: '2026-01-01' }),
+        0,
+      ),
+    ).toThrow(ValidationError)
+  })
+})
+
+describe('bond currency coherence', () => {
+  const usdBank = (id: string): Account => ({
+    ...bank(id),
+    currency: 'USD',
+  })
+
+  it('rejects funding a bond from an account in another currency', () => {
+    const store = storeWith([bank('bank-1'), usdBank('usd-1')])
+    expect(() =>
+      validateAddBond(store, bondPayload({ fundingAccountId: 'usd-1' })),
+    ).toThrow(/currency/)
+    expect(() =>
+      validateAddBond(store, bondPayload({ fundingAccountId: 'bank-1' })),
+    ).not.toThrow()
+  })
+
+  it('rejects a bond transaction that uses an account in another currency', () => {
+    const store: Store = { ...withBond(mkBond()), accounts: [usdBank('usd-1')] }
+    expect(() =>
+      validateBondTransaction(store, store.investments[0].id as string, {
+        date: '2024-06-01',
+        kind: 'coupon',
+        units: 0,
+        unitPrice: 0,
+        accountIdTo: 'usd-1',
+        amount: 10,
+      }),
+    ).toThrow(/currency/)
   })
 })
