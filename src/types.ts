@@ -28,6 +28,8 @@ export type InvestmentType =
   | 'stock'
   | 'mutual_fund'
   | 'gold'
+  | 'ppf'
+  | 'ssy'
   | 'real_estate'
 
 // What a securities transaction does to the holding: 'buy' adds units (money
@@ -158,6 +160,30 @@ export interface GoldInvestment extends InvestmentBase {
   items: GoldItem[]
 }
 
+// ---- Government lock-in schemes (PPF and SSY) ----
+
+// Public fixed-income schemes modelled like FDs — funded from a bank
+// account, valued at the total deposited principal — but with a fixed lock-in
+// term set by the scheme (15 years for PPF, 21 for SSY) rather than a user-
+// chosen maturity date. The two schemes are separate interfaces (rather than
+// one with a 'ppf' | 'ssy' discriminant) so `inv.type === 'ppf'` narrows
+// like every other investment kind.
+interface LockInScheme extends InvestmentBase {
+  principal: number // total deposited, > 0
+  fundingAccountId: string // bank account the investment was funded from
+  startDate: string // ISO YYYY-MM-DD, the lock-in anchor
+  maturityDate: string // ISO YYYY-MM-DD, derived: start + the scheme's lock-in
+  interestRatePct: number | null // annual interest rate in %, optional
+}
+
+export interface PpfInvestment extends LockInScheme {
+  type: 'ppf'
+}
+
+export interface SsyInvestment extends LockInScheme {
+  type: 'ssy'
+}
+
 // A stock or mutual-fund holding: value comes entirely from its transactions.
 // Currency lives on the holding itself (one currency per security); buys and
 // redeems do not carry a per-transaction currency.
@@ -188,7 +214,11 @@ export type Investment =
   | BondInvestment
   | SecurityInvestment
   | GoldInvestment
+  | PpfInvestment
+  | SsyInvestment
   | RealEstateInvestment
+
+export type LockInInvestment = PpfInvestment | SsyInvestment
 
 // ---- Debts (liabilities, separate entities from accounts) ----
 
@@ -339,6 +369,7 @@ export interface StoreApi {
   advanceMonth: (yearMonth: string) => void
   reset: () => void
   addInvestment: (payload: AddInvestmentPayload) => Investment
+  addLockInInvestment: (payload: AddLockInInvestmentPayload) => Investment
   removeInvestment: (id: string) => void
   addBond: (payload: AddBondPayload) => BondInvestment
   recordBondTransaction: (
@@ -441,6 +472,18 @@ export interface AddInvestmentPayload {
   interestRatePct: number | null
   interestPayout: InterestPayout
   maturityHandling: MaturityHandling
+}
+
+// PPF / SSY payload; the maturity date is derived from the scheme's lock-in
+// (see LOCK_IN_YEARS in config.ts), so it is not entered.
+export interface AddLockInInvestmentPayload {
+  type: 'ppf' | 'ssy'
+  name: string
+  currency: string
+  principal: number
+  fundingAccountId: string
+  startDate: string
+  interestRatePct: number | null
 }
 
 export interface AddBondPayload {

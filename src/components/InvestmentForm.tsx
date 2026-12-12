@@ -4,21 +4,28 @@
 import { useState } from 'react'
 import { Modal } from './Modal'
 import type { StoreApi } from '../useStore'
-import { CURRENCY } from '../config'
+import { CURRENCY, LOCK_IN_YEARS } from '../config'
 import { todayISO } from '../format'
-import { SECURITY_KIND_LABEL } from './labels'
+import { LOCK_IN_LABEL, SECURITY_KIND_LABEL } from './labels'
 import type { InterestPayout, MaturityHandling } from '../types'
 
 interface Props {
   store: StoreApi
 }
 
-type InvestmentKind = 'fixed_deposit' | 'stock' | 'mutual_fund'
+type InvestmentKind = 'fixed_deposit' | 'ppf' | 'ssy' | 'stock' | 'mutual_fund'
 
 const KIND_LABEL: Record<InvestmentKind, string> = {
   fixed_deposit: 'Fixed deposit',
+  ...LOCK_IN_LABEL,
   ...SECURITY_KIND_LABEL,
 }
+
+// The kinds whose fields mirror a fixed deposit's (funded, interest-bearing,
+// lock-in terms).
+type DepositKind = 'fixed_deposit' | 'ppf' | 'ssy'
+const isDepositKind = (kind: InvestmentKind): kind is DepositKind =>
+  kind === 'fixed_deposit' || kind === 'ppf' || kind === 'ssy'
 
 const INTEREST_PAYOUT_LABEL: Record<InterestPayout, string> = {
   monthly: 'Monthly',
@@ -76,18 +83,34 @@ export const InvestmentForm = ({ store }: Props) => {
   )
 
   const amt = parseFloat(principal)
-  const isFixedDeposit = kind === 'fixed_deposit'
+  const isDeposit = isDepositKind(kind)
+  const isLockIn = kind === 'ppf' || kind === 'ssy'
   const canSave =
     name.trim().length > 0 &&
-    (!isFixedDeposit ||
+    (!isDeposit ||
       (Number.isFinite(amt) &&
         amt > 0 &&
         fundingAccountId !== '' &&
-        maturityDate !== ''))
+        // Lock-ins derive maturity from the scheme's lock-in; the start
+        // date is their anchor, so it is required instead.
+        (isLockIn ? startDate !== '' : maturityDate !== '')))
 
   const save = () => {
     try {
-      if (kind === 'fixed_deposit') {
+      if (kind === 'ppf' || kind === 'ssy') {
+        store.addLockInInvestment({
+          type: kind,
+          name: name.trim(),
+          currency: CURRENCY,
+          principal: amt,
+          fundingAccountId,
+          startDate,
+          interestRatePct:
+            interestRatePct.trim() === ''
+              ? null
+              : parseFloat(interestRatePct),
+        })
+      } else if (kind === 'fixed_deposit') {
         store.addInvestment({
           type: 'fixed_deposit',
           name: name.trim(),
@@ -144,7 +167,7 @@ export const InvestmentForm = ({ store }: Props) => {
               </button>
             ))}
           </div>
-          {kind !== 'fixed_deposit' && (
+          {kind !== 'fixed_deposit' && !isDeposit && (
             <p className="muted small">
               Creates an empty holding. Record buys and redeems from the
               investments list — a buy can move money from a bank or broker
@@ -163,7 +186,7 @@ export const InvestmentForm = ({ store }: Props) => {
           />
         </div>
 
-        {kind === 'fixed_deposit' && (
+        {isDeposit && (
           <>
             <div className="field">
               <label htmlFor="inv-principal">Principal *</label>
@@ -198,21 +221,23 @@ export const InvestmentForm = ({ store }: Props) => {
               )}
             </div>
 
-            <div className="field">
-              <label htmlFor="inv-broker">Broker account (optional)</label>
-              <select
-                id="inv-broker"
-                value={brokerAccountId}
-                onChange={(e) => setBrokerAccountId(e.target.value)}
-              >
-                <option value="">None</option>
-                {brokerAccounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {!isLockIn && (
+              <div className="field">
+                <label htmlFor="inv-broker">Broker account (optional)</label>
+                <select
+                  id="inv-broker"
+                  value={brokerAccountId}
+                  onChange={(e) => setBrokerAccountId(e.target.value)}
+                >
+                  <option value="">None</option>
+                  {brokerAccounts.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             <div className="field">
               <label htmlFor="inv-rate">Interest rate % p.a. (optional)</label>
@@ -229,7 +254,7 @@ export const InvestmentForm = ({ store }: Props) => {
 
             <div className="field two-col">
               <div>
-                <label htmlFor="inv-start">Start date</label>
+                <label htmlFor="inv-start">Start date{isLockIn ? ' *' : ''}</label>
                 <input
                   id="inv-start"
                   type="date"
@@ -237,54 +262,67 @@ export const InvestmentForm = ({ store }: Props) => {
                   onChange={(e) => setStartDate(e.target.value)}
                 />
               </div>
-              <div>
-                <label htmlFor="inv-maturity">Maturity date *</label>
-                <input
-                  id="inv-maturity"
-                  type="date"
-                  value={maturityDate}
-                  onChange={(e) => setMaturityDate(e.target.value)}
-                />
-              </div>
+              {!isLockIn && (
+                <div>
+                  <label htmlFor="inv-maturity">Maturity date *</label>
+                  <input
+                    id="inv-maturity"
+                    type="date"
+                    value={maturityDate}
+                    onChange={(e) => setMaturityDate(e.target.value)}
+                  />
+                </div>
+              )}
             </div>
 
-            <div className="field">
-              <label>Interest payout</label>
-              <div className="segmented">
-                {(Object.keys(INTEREST_PAYOUT_LABEL) as InterestPayout[]).map(
-                  (mode) => (
-                    <button
-                      key={mode}
-                      type="button"
-                      className={`segmented-btn ${interestPayout === mode ? 'active' : ''}`}
-                      aria-pressed={interestPayout === mode}
-                      onClick={() => setInterestPayout(mode)}
-                    >
-                      {INTEREST_PAYOUT_LABEL[mode]}
-                    </button>
-                  ),
-                )}
-              </div>
-            </div>
+            {isLockIn && (
+              <p className="muted small">
+                {LOCK_IN_LABEL[kind]} locks in for{' '}
+                {LOCK_IN_YEARS[kind]} years from the start date.
+              </p>
+            )}
 
-            <div className="field">
-              <label htmlFor="inv-maturity-handling">On maturity</label>
-              <select
-                id="inv-maturity-handling"
-                value={maturityHandling}
-                onChange={(e) =>
-                  setMaturityHandling(e.target.value as MaturityHandling)
-                }
-              >
-                {(Object.keys(MATURITY_HANDLING_LABEL) as MaturityHandling[]).map(
-                  (handling) => (
-                    <option key={handling} value={handling}>
-                      {MATURITY_HANDLING_LABEL[handling]}
-                    </option>
-                  ),
-                )}
-              </select>
-            </div>
+            {!isLockIn && (
+              <>
+                <div className="field">
+                  <label>Interest payout</label>
+                  <div className="segmented">
+                    {(Object.keys(INTEREST_PAYOUT_LABEL) as InterestPayout[]).map(
+                      (mode) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          className={`segmented-btn ${interestPayout === mode ? 'active' : ''}`}
+                          aria-pressed={interestPayout === mode}
+                          onClick={() => setInterestPayout(mode)}
+                        >
+                          {INTEREST_PAYOUT_LABEL[mode]}
+                        </button>
+                      ),
+                    )}
+                  </div>
+                </div>
+
+                <div className="field">
+                  <label htmlFor="inv-maturity-handling">On maturity</label>
+                  <select
+                    id="inv-maturity-handling"
+                    value={maturityHandling}
+                    onChange={(e) =>
+                      setMaturityHandling(e.target.value as MaturityHandling)
+                    }
+                  >
+                    {(Object.keys(MATURITY_HANDLING_LABEL) as MaturityHandling[]).map(
+                      (handling) => (
+                        <option key={handling} value={handling}>
+                          {MATURITY_HANDLING_LABEL[handling]}
+                        </option>
+                      ),
+                    )}
+                  </select>
+                </div>
+              </>
+            )}
           </>
         )}
 

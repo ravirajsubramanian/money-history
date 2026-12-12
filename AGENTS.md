@@ -44,6 +44,11 @@ Money moves through a set of accounts. The flow is:
 
 ## Investments
 
+- **PPF** and **SSY** are tracked as their own investment types, like FDs:
+  funded from a bank account and valued at the deposited principal. Their
+  lock-in is fixed by the scheme (15 years for PPF, 21 for SSY — see
+  `LOCK_IN_YEARS` in `src/config.ts`), so the maturity date is derived from
+  the start date, never entered.
 - Bonds are held at **face value** (units × face value per unit). Buying a
   bond below (or above) face value therefore moves net worth instantly by
   the discount (or premium) — amortization and cost-basis tracking are not

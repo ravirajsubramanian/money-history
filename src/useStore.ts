@@ -29,6 +29,8 @@ import {
   markAsPaid,
   deletePendingRepeat,
   addInvestment,
+  addLockInInvestment,
+  validateAddLockInInvestment,
   validateAddInvestment,
   removeInvestment,
   restoreInvestment,
@@ -68,6 +70,7 @@ import type {
   AddGoldPayload,
   AddGoldItemPayload,
   AddInvestmentPayload,
+  AddLockInInvestmentPayload,
   AddRealEstatePayload,
   AddSecurityPayload,
   AddSecurityTransactionPayload,
@@ -496,6 +499,24 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
         viewedYearMonth: stateRef.current.viewedYearMonth,
       }
       flush()
+    },
+    [flush],
+  )
+
+  const addLockInInvestmentAction = useCallback(
+    (payload: AddLockInInvestmentPayload) => {
+      validateAddLockInInvestment(stateRef.current.store, payload)
+      const investment = addLockInInvestment(stateRef.current.store, payload)
+      stateRef.current = {
+        store: {
+          ...stateRef.current.store,
+          investments: [...stateRef.current.store.investments, investment],
+        },
+        error: null,
+        viewedYearMonth: stateRef.current.viewedYearMonth,
+      }
+      flush()
+      return investment
     },
     [flush],
   )
@@ -951,6 +972,7 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       advanceMonth: advanceMonth,
       reset: resetStore,
       addInvestment: addInvestmentAction,
+      addLockInInvestment: addLockInInvestmentAction,
       removeInvestment: removeInvestmentAction,
       addRealEstate: addRealEstateAction,
       updateRealEstateValue: updateRealEstateValueAction,
