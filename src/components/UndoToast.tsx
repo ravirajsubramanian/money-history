@@ -11,6 +11,7 @@ const KIND_LABEL: Record<string, string> = {
   repeat: 'Pending payment',
   investment: 'Investment',
   bond_transaction: 'Bond transaction',
+  rd_deposit: 'Recurring deposit instalment',
   gold_item: 'Gold item',
   debt: 'Debt',
 }

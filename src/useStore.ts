@@ -29,6 +29,12 @@ import {
   markAsPaid,
   deletePendingRepeat,
   addInvestment,
+  addRecurringDeposit,
+  validateAddRecurringDeposit,
+  recordRDDeposit,
+  validateRDDeposit,
+  removeRDDeposit,
+  restoreRDDeposit,
   addLockInInvestment,
   addRetirementInvestment,
   validateAddLockInInvestment,
@@ -73,6 +79,8 @@ import type {
   AddGoldItemPayload,
   AddInvestmentPayload,
   AddLockInInvestmentPayload,
+  AddRDDepositPayload,
+  AddRecurringDepositPayload,
   AddRetirementInvestmentPayload,
   AddRealEstatePayload,
   AddSecurityPayload,
@@ -82,6 +90,7 @@ import type {
   CashFlowTemplateStatus,
   GoldItem,
   PendingRepeat,
+  RDDeposit,
   SellGoldItemPayload,
 } from './types'
 
@@ -312,6 +321,16 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
           deleted.index,
         ),
       }
+    } else if (deleted.kind === 'rd_deposit') {
+      store = {
+        ...s,
+        investments: restoreRDDeposit(
+          s,
+          deleted.investmentId,
+          deleted.item,
+          deleted.index,
+        ),
+      }
     } else if (deleted.kind === 'gold_item') {
       store = {
         ...s,
@@ -497,6 +516,80 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
         store: {
           ...stateRef.current.store,
           investments: removeInvestment(stateRef.current.store, id),
+        },
+        error: null,
+        viewedYearMonth: stateRef.current.viewedYearMonth,
+      }
+      flush()
+    },
+    [flush],
+  )
+
+  const addRecurringDepositAction = useCallback(
+    (payload: AddRecurringDepositPayload) => {
+      validateAddRecurringDeposit(stateRef.current.store, payload)
+      const investment = addRecurringDeposit(stateRef.current.store, payload)
+      stateRef.current = {
+        store: {
+          ...stateRef.current.store,
+          investments: [...stateRef.current.store.investments, investment],
+        },
+        error: null,
+        viewedYearMonth: stateRef.current.viewedYearMonth,
+      }
+      flush()
+      return investment
+    },
+    [flush],
+  )
+
+  const recordRDDepositAction = useCallback(
+    (investmentId: string, payload: AddRDDepositPayload) => {
+      validateRDDeposit(stateRef.current.store, investmentId, payload)
+      const deposit = recordRDDeposit(
+        stateRef.current.store,
+        investmentId,
+        payload,
+      )
+      const investments = stateRef.current.store.investments.map((inv) =>
+        inv.id === investmentId && inv.type === 'recurring_deposit'
+          ? { ...inv, deposits: [...inv.deposits, deposit] }
+          : inv,
+      )
+      stateRef.current = {
+        store: { ...stateRef.current.store, investments },
+        error: null,
+        viewedYearMonth: stateRef.current.viewedYearMonth,
+      }
+      flush()
+      return deposit
+    },
+    [flush],
+  )
+
+  const removeRDDepositAction = useCallback(
+    (investmentId: string, depositId: string) => {
+      const inv = stateRef.current.store.investments.find(
+        (i) => i.id === investmentId,
+      )
+      let item: RDDeposit | undefined
+      let index = -1
+      if (inv && inv.type === 'recurring_deposit') {
+        index = inv.deposits.findIndex((d) => d.id === depositId)
+        if (index >= 0) item = inv.deposits[index]
+      }
+      deletedRef.current =
+        item !== undefined
+          ? { kind: 'rd_deposit', investmentId, item, index }
+          : null
+      stateRef.current = {
+        store: {
+          ...stateRef.current.store,
+          investments: removeRDDeposit(
+            stateRef.current.store,
+            investmentId,
+            depositId,
+          ),
         },
         error: null,
         viewedYearMonth: stateRef.current.viewedYearMonth,
@@ -993,6 +1086,9 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       advanceMonth: advanceMonth,
       reset: resetStore,
       addInvestment: addInvestmentAction,
+      addRecurringDeposit: addRecurringDepositAction,
+      recordRDDeposit: recordRDDepositAction,
+      removeRDDeposit: removeRDDepositAction,
       addLockInInvestment: addLockInInvestmentAction,
       addRetirementInvestment: addRetirementInvestmentAction,
       removeInvestment: removeInvestmentAction,

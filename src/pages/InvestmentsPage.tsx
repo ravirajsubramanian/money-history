@@ -13,6 +13,7 @@ import { GoldSaleModal } from '../components/GoldSaleModal'
 import { SecurityTxForm } from '../components/SecurityTxForm'
 import { RealEstateForm } from '../components/RealEstateForm'
 import { RealEstateValueModal } from '../components/RealEstateValueModal'
+import { RDDepositForm } from '../components/RDDepositForm'
 import { DebtForm } from '../components/DebtForm'
 import { DebtPayModal } from '../components/DebtPayModal'
 import {
@@ -351,6 +352,64 @@ const InvestmentItem = ({
       </li>
     )
   }
+  if (inv.type === 'recurring_deposit') {
+    // A recurring deposit: like an FD paid monthly. Its value is the sum of
+    // the deposits recorded so far.
+    return (
+      <li className="account-item">
+        <div>
+          <div className="account-item-name">
+            {inv.name} <span className="badge">Recurring deposit</span>
+          </div>
+          <div className="muted small">
+            {formatCurrency(inv.monthlyAmount, inv.currency)}/month ×{' '}
+            {inv.termMonths} months · funded from{' '}
+            {accountName(inv.fundingAccountId)} · {inv.currency}
+          </div>
+          <div className="muted small">
+            {inv.interestRatePct !== null
+              ? `${inv.interestRatePct}% p.a. · `
+              : ''}
+            {INTEREST_PAYOUT_LABEL[inv.interestPayout]} · matures{' '}
+            {formatDate(inv.maturityDate)} ·{' '}
+            {MATURITY_HANDLING_LABEL[inv.maturityHandling]}
+          </div>
+          {inv.deposits.length > 0 && (
+            <ul className="txn-list muted small">
+              {inv.deposits.map((dep) => (
+                <li key={dep.id}>
+                  {formatDate(dep.date)} ·{' '}
+                  {formatCurrency(dep.amount, inv.currency)}{' '}
+                  <button
+                    className="text-link danger"
+                    onClick={() => store.removeRDDeposit(inv.id, dep.id)}
+                    aria-label={`Delete deposit of ${formatDate(dep.date)} on ${inv.name}`}
+                  >
+                    Delete
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <RDDepositForm store={store} investment={inv} />
+        </div>
+        <div className="account-item-right">
+          <div className="account-item-balance">
+            {formatCurrency(investmentValue(inv), inv.currency)}
+          </div>
+          <div className="account-item-actions">
+            <button
+              className="text-link danger"
+              onClick={() => onDelete(inv)}
+              aria-label={`Delete ${inv.name}`}
+            >
+              Delete
+            </button>
+          </div>
+        </div>
+      </li>
+    )
+  }
   if (inv.type !== 'fixed_deposit') {
     // A stock or mutual-fund holding.
     return (
@@ -511,9 +570,9 @@ export const InvestmentsPage = ({ store }: Props) => {
         <h2 className="widget-title">Investments</h2>
         {investments.length === 0 ? (
           <p className="empty">
-            No investments yet. Fixed deposits (emergency fund), bonds,
-            stocks, mutual funds, physical gold and real-estate properties
-            you add will show up here.
+            No investments yet. Fixed deposits, recurring deposits,
+            bonds, stocks, mutual funds, physical gold and real-estate
+            properties you add will show up here.
           </p>
         ) : (
           <ul className="account-list">
@@ -846,7 +905,9 @@ export const InvestmentsPage = ({ store }: Props) => {
             deleting.type === 'epf' ||
             deleting.type === 'nps'
               ? 'The principal will go back to the funding bank account.'
-              : deleting.type === 'bond'
+              : deleting.type === 'recurring_deposit'
+                ? 'The deposits recorded will go back to the funding bank account.'
+                : deleting.type === 'bond'
                 ? 'The bond and its transaction history will be removed.'
                 : deleting.type === 'gold'
                   ? 'The gold holding and all its items will be removed.'
