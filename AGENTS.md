@@ -58,7 +58,9 @@ Money moves through a set of accounts. The flow is:
   properties, with the maturity date derived from the start date plus the
   term in months. Its value is the sum of the deposits recorded so far — each
   monthly deposit is recorded explicitly (it draws from the funding account),
-  so the value never grows on schedule assumptions.
+  so the value never grows on schedule assumptions. Each deposit's date must
+  fall within the RD's term window, and at most `termMonths` deposits can be
+  recorded.
 - Bonds are held at **face value** (units × face value per unit). Buying a
   bond below (or above) face value therefore moves net worth instantly by
   the discount (or premium) — amortization and cost-basis tracking are not

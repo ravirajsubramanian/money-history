@@ -107,7 +107,9 @@ export const InvestmentForm = ({ store }: Props) => {
 
   const amt = parseFloat(principal)
   const monthly = parseFloat(monthlyAmount)
-  const months = parseInt(termMonths, 10)
+  // Number() keeps '1.5' as 1.5 so the Number.isInteger check below rejects
+  // a fractional term instead of parseInt silently truncating it to 1.
+  const months = termMonths.trim() === '' ? NaN : Number(termMonths)
   const isDeposit = isDepositKind(kind)
   const isRD = kind === 'recurring_deposit'
   const isLockIn = kind === 'ppf' || kind === 'ssy'
@@ -233,7 +235,9 @@ export const InvestmentForm = ({ store }: Props) => {
               </button>
             ))}
           </div>
-          {kind !== 'fixed_deposit' && kind !== 'recurring_deposit' && !isDeposit && (
+          {/* Securities create an empty holding; every funded kind records
+              its money at creation. */}
+          {!isRD && !isDeposit && (
             <p className="muted small">
               Creates an empty holding. Record buys and redeems from the
               investments list — a buy can move money from a bank or broker

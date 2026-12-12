@@ -559,6 +559,9 @@ export interface AddRecurringDepositPayload {
   maturityHandling: MaturityHandling
 }
 
+// One monthly deposit. The date must fall within the RD's term window
+// (start date to maturity date) and the number of deposits can never exceed
+// termMonths — validateRDDeposit enforces both.
 export interface AddRDDepositPayload {
   date: string // ISO YYYY-MM-DD
   amount: number // > 0

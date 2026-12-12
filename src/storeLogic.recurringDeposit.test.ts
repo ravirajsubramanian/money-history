@@ -302,6 +302,57 @@ describe('validateRDDeposit', () => {
     }
   })
 
+  it('rejects a deposit dated before the start date', () => {
+    const store = storeWith([bank('bank-1')])
+    const rd = addRecurringDeposit(store, rdPayload())
+    const withRd: Store = { ...store, investments: [rd] }
+    expect(() =>
+      validateRDDeposit(withRd, rd.id, deposit({ date: '2024-01-14' })),
+    ).toThrow(/before the start date/)
+  })
+
+  it('rejects a deposit dated after the maturity date', () => {
+    const store = storeWith([bank('bank-1')])
+    const rd = addRecurringDeposit(store, rdPayload())
+    const withRd: Store = { ...store, investments: [rd] }
+    // 12 months from 2024-01-15; a day later is past the term.
+    expect(() =>
+      validateRDDeposit(withRd, rd.id, deposit({ date: '2025-01-16' })),
+    ).toThrow(/after the maturity date/)
+    // The maturity date itself is inside the window.
+    expect(() =>
+      validateRDDeposit(withRd, rd.id, deposit({ date: '2025-01-15' })),
+    ).not.toThrow()
+  })
+
+  it('refuses a further deposit once the term is fully recorded', () => {
+    const store = storeWith([bank('bank-1', 100_000)])
+    const rd = addRecurringDeposit(
+      store,
+      rdPayload({ termMonths: 2, startDate: '2024-01-01' }),
+    )
+    const first = recordRDDeposit(store, rd.id, {
+      date: '2024-01-01',
+      amount: 5_000,
+    })
+    const second = recordRDDeposit(store, rd.id, {
+      date: '2024-02-01',
+      amount: 5_000,
+    })
+    const withRd: Store = {
+      ...store,
+      investments: [{ ...rd, deposits: [first, second] }],
+    }
+    expect(() =>
+      validateRDDeposit(withRd, rd.id, deposit({ date: '2024-03-01' })),
+    ).toThrow(/already recorded/)
+    // After deleting one, another deposit is allowed again.
+    const withOne = removeRDDeposit(withRd, rd.id, first.id)
+    expect(() =>
+      validateRDDeposit({ ...withRd, investments: withOne }, rd.id, deposit({ date: '2024-03-01' })),
+    ).not.toThrow()
+  })
+
   it('rejects a deposit with an invalid date', () => {
     const store = storeWith([bank('bank-1')])
     const rd = addRecurringDeposit(store, rdPayload())

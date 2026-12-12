@@ -565,18 +565,6 @@ export const removeInvestment = (store: Store, id: string): Investment[] =>
 
 // ---- Recurring deposit ----
 
-// A date N months later, e.g. the maturity of a recurring deposit. The day
-// of month clamps to the last valid day of the target month (Jan 31 + 1
-// month = Feb 28/29).
-const addMonths = (iso: string, months: number): string => {
-  const [y, m, d] = iso.split('-').map(Number)
-  const total = (y * 12 + (m - 1)) + months
-  const year = Math.floor(total / 12)
-  const month = (total % 12) + 1
-  const day = Math.min(d, daysInMonth(year, month))
-  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
-}
-
 // True when an investment is a recurring deposit (narrows the union).
 const isRecurringDeposit = (inv: Investment): inv is RecurringDepositInvestment =>
   inv.type === 'recurring_deposit'
@@ -654,19 +642,17 @@ export const validateAddRecurringDeposit = (
 
 // Records one monthly deposit against a recurring deposit. The money is
 // always drawn from the deposit's funding account, so there is nothing to
-// choose — just the date and the amount paid.
+// choose — just the date and the amount paid. Callers must validate with
+// validateRDDeposit first (the store action and the form both do).
 export const recordRDDeposit = (
-  store: Store,
-  investmentId: string,
+  _store: Store,
+  _investmentId: string,
   payload: AddRDDepositPayload,
-): RDDeposit => {
-  validateRDDeposit(store, investmentId, payload)
-  return {
-    id: newId(),
-    date: payload.date,
-    amount: payload.amount,
-  }
-}
+): RDDeposit => ({
+  id: newId(),
+  date: payload.date,
+  amount: payload.amount,
+})
 
 export const validateRDDeposit = (
   store: Store,
@@ -684,6 +670,24 @@ export const validateRDDeposit = (
   }
   if (!Number.isFinite(payload.amount) || payload.amount <= 0) {
     throw new ValidationError('Deposit amount must be greater than zero.')
+  }
+  // The term window is enforced so deposits.length can never exceed
+  // termMonths and a dated snapshot is never distorted by a deposit the RD
+  // could not have received.
+  if (payload.date < inv.startDate) {
+    throw new ValidationError(
+      'Deposit date cannot be before the start date.',
+    )
+  }
+  if (payload.date > inv.maturityDate) {
+    throw new ValidationError(
+      'Deposit date cannot be after the maturity date.',
+    )
+  }
+  if (inv.deposits.length >= inv.termMonths) {
+    throw new ValidationError(
+      `All ${inv.termMonths} deposits are already recorded. Delete one to record a different one.`,
+    )
   }
 }
 
@@ -719,14 +723,22 @@ export const restoreRDDeposit = (
 
 // ---- PPF / SSY (government lock-in schemes) ----
 
-// A date N years later, e.g. the maturity of a lock-in scheme. Feb 29 clamps
-// to Feb 28 in a non-leap target year. Only ever called with a date that
-// passed isValidISODate.
-const addYears = (iso: string, years: number): string => {
+// A date N months later. The day of month clamps to the last valid day of
+// the target month (Jan 31 + 1 month = Feb 28/29). Only ever called with a
+// date that passed isValidISODate.
+const addMonths = (iso: string, months: number): string => {
   const [y, m, d] = iso.split('-').map(Number)
-  const day = Math.min(d, new Date(y + years, m, 0).getDate())
-  return `${y + years}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+  const total = y * 12 + (m - 1) + months
+  const year = Math.floor(total / 12)
+  const month = (total % 12) + 1
+  const day = Math.min(d, daysInMonth(year, month))
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
 }
+
+// A date N years later, e.g. the maturity of a lock-in scheme. Feb 29
+// clamps to Feb 28 in a non-leap target year (same clamping as addMonths).
+const addYears = (iso: string, years: number): string =>
+  addMonths(iso, years * 12)
 
 // True for a well-formed ISO date: 'YYYY-MM-DD' with a real calendar day
 // (e.g. '2024-02-30' is rejected, '2024-02-29' in a leap year is not).

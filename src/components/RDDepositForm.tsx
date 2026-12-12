@@ -5,8 +5,7 @@ import { useState } from 'react'
 import { Modal } from './Modal'
 import { validateRDDeposit } from '../storeLogic'
 import type { StoreApi } from '../useStore'
-import { todayISO } from '../format'
-import { formatCurrency } from '../format'
+import { formatCurrency, todayISO } from '../format'
 import type { RecurringDepositInvestment } from '../types'
 
 interface Props {
