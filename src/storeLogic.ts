@@ -9,6 +9,7 @@ import {
   AddBondTransactionPayload,
   AddDebtPayload,
   AddDebtPaymentPayload,
+  AddForeignHoldingPayload,
   AddGoldPayload,
   AddGoldItemPayload,
   AddInvestmentPayload,
@@ -26,6 +27,7 @@ import {
   Debt,
   DebtPayment,
   FixedDepositInvestment,
+  ForeignInvestment,
   GoldInvestment,
   GoldItem,
   GoldSale,
@@ -33,6 +35,7 @@ import {
   LockInInvestment,
   RetirementInvestment,
   RealEstateInvestment,
+  RsuInvestment,
   SecurityInvestment,
   SecurityTransaction,
   PendingRepeat,
@@ -45,7 +48,7 @@ import {
   WorthSnapshot,
 } from './types'
 
-import { GOLD_RATES_PER_GRAM, LOCK_IN_YEARS } from './config'
+import { GOLD_RATES_PER_GRAM, LOCK_IN_YEARS, SUPPORTED_CURRENCIES } from './config'
 
 // Re-exported for backwards compatibility; the canonical home is types.ts.
 export type { AddActionPayload, AddAccountPayload }
@@ -134,6 +137,11 @@ const investmentFlow = (
       if (inv.fundingAccountId !== accountId) continue
       if (cutoffIso && inv.startDate > cutoffIso) continue
       flow += inv.principal
+      continue
+    }
+    if (inv.type === 'rsu' || inv.type === 'foreign_investment') {
+      // Foreign holdings have no funding account: their value is entered
+      // manually and never moves money through an account.
       continue
     }
     if (inv.type === 'recurring_deposit') {
@@ -261,6 +269,11 @@ export const investmentStartDate = (inv: Investment): string => {
   }
   if (inv.type === 'bond') return inv.issueDate
   if (inv.type === 'real_estate') return inv.purchaseDate
+  if (inv.type === 'rsu' || inv.type === 'foreign_investment') {
+    // Foreign holdings are undated: their manually entered value always
+    // counts, like a security with no transactions yet.
+    return ''
+  }
   if (inv.type === 'gold') {
     // The holding starts with its earliest known purchase; items with an
     // unknown date do not hold it back, and an all-unknown holding has no
@@ -304,6 +317,8 @@ export const investmentValue = (investment: Investment): number => {
     return bondUnits(investment) * investment.faceValuePerUnit
   if (investment.type === 'real_estate') return investment.currentValue
   if (investment.type === 'gold') return goldHoldingValue(investment)
+  if (investment.type === 'rsu' || investment.type === 'foreign_investment')
+    return investment.currentValue
   const units = securityUnits(investment)
   if (units === 0) return 0
   return units * currentUnitPrice(investment)
@@ -335,6 +350,8 @@ export const investmentValueAsOf = (
   // current value like an FD's principal; callers already gate inclusion on
   // the purchase date.
   if (investment.type === 'real_estate') return investment.currentValue
+  if (investment.type === 'rsu' || investment.type === 'foreign_investment')
+    return investment.currentValue
   if (investment.type === 'gold') {
     // Items sold after the cutoff still counted then, at their weight × rate;
     // goldItemValue cannot be reused because it reads the (later) sale record.
@@ -929,6 +946,79 @@ export const updateRealEstateValue = (
       : inv,
   )
 }
+
+// ---- RSUs and foreign investments ----
+
+// Creates an RSU or foreign-investment holding. Its value is the manually
+// entered amount in the holding's own currency and only ever changes through
+// an explicit edit (updateForeignHoldingValue). No money moves: there is no
+// funding account and no transaction history.
+export const addForeignHolding = (
+  _store: Store,
+  payload: AddForeignHoldingPayload,
+): RsuInvestment | ForeignInvestment => ({
+  id: newId(),
+  type: payload.type,
+  name: payload.name.trim(),
+  currency: payload.currency,
+  currentValue: payload.currentValue,
+})
+
+export const validateAddForeignHolding = (
+  _store: Store,
+  payload: AddForeignHoldingPayload,
+): void => {
+  if (!payload.name.trim()) {
+    throw new ValidationError('Name is required.')
+  }
+  if (!SUPPORTED_CURRENCIES.includes(payload.currency)) {
+    throw new ValidationError(
+      `Currency must be one of ${SUPPORTED_CURRENCIES.join(', ')}.`,
+    )
+  }
+  if (
+    !Number.isFinite(payload.currentValue) ||
+    payload.currentValue <= 0
+  ) {
+    throw new ValidationError(
+      'Value must be greater than zero.',
+    )
+  }
+}
+
+// Edit the value of an RSU or foreign-investment holding. Like the
+// real-estate edit, only the (undated) current value moves; the stored
+// currency never changes.
+export const updateForeignHoldingValue = (
+  store: Store,
+  id: string,
+  currentValue: number,
+): Investment[] => {
+  if (!Number.isFinite(currentValue) || currentValue < 0) {
+    throw new ValidationError(
+      'Current value must be zero or greater.',
+    )
+  }
+  // Refuse ids that match no foreign holding instead of silently no-op'ing,
+  // so callers cannot report a success that changed nothing.
+  const target = store.investments.find(
+    (inv) => inv.id === id && isForeignHolding(inv),
+  )
+  if (!target) {
+    throw new ValidationError('Foreign holding does not exist.')
+  }
+  return store.investments.map((inv) =>
+    inv.id === id && isForeignHolding(inv)
+      ? { ...inv, currentValue }
+      : inv,
+  )
+}
+
+// True for RSU and foreign-investment holdings (narrows the union).
+export const isForeignHolding = (
+  inv: Investment,
+): inv is RsuInvestment | ForeignInvestment =>
+  inv.type === 'rsu' || inv.type === 'foreign_investment'
 
 // ---- Stocks & mutual funds (securities) ----
 
@@ -1679,6 +1769,10 @@ export const hasLinkedRecords = (store: Store, id: string): boolean =>
     }
     if (inv.type === 'real_estate') {
       return inv.fundingAccountId === id
+    }
+    if (isForeignHolding(inv)) {
+      // Foreign holdings never name an account.
+      return false
     }
     if (inv.type === 'gold') {
       return inv.items.some((it) => it.sold?.accountId === id)

@@ -52,6 +52,10 @@ export const AccountsPage = ({ store }: Props) => {
       if (inv.type === 'gold') {
         return sum + inv.items.filter((it) => it.sold?.accountId === id).length
       }
+      // RSUs and foreign investments never name an account.
+      if (inv.type === 'rsu' || inv.type === 'foreign_investment') {
+        return sum
+      }
       return (
         sum +
         inv.transactions.filter(

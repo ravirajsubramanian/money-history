@@ -34,6 +34,8 @@ export type InvestmentType =
   | 'epf'
   | 'nps'
   | 'real_estate'
+  | 'rsu'
+  | 'foreign_investment'
 
 // What a securities transaction does to the holding: 'buy' adds units (money
 // leaves a bank or broker account, or nothing moves at all for an initial
@@ -264,6 +266,26 @@ export interface RealEstateInvestment extends InvestmentBase {
   notes: string // free-form
 }
 
+// ---- RSUs and foreign investments ----
+
+// Holdings in foreign-currency stocks/ETFs — an RSU grant or a foreign
+// investment — whose value is entered manually by the user and stored in the
+// holding's own currency (USD, GBP, EUR, AED, JPY, …). There is no funding
+// account, no transaction history and no derived maturity: the value only
+// changes through an explicit edit (updateForeignHoldingValue). Amounts are
+// stored as-is and are not converted to the app currency anywhere yet.
+interface ForeignHolding extends InvestmentBase {
+  currentValue: number // user-entered value in the holding's currency, > 0 at creation
+}
+
+export interface RsuInvestment extends ForeignHolding {
+  type: 'rsu'
+}
+
+export interface ForeignInvestment extends ForeignHolding {
+  type: 'foreign_investment'
+}
+
 export type Investment =
   | FixedDepositInvestment
   | RecurringDepositInvestment
@@ -275,9 +297,12 @@ export type Investment =
   | EpfInvestment
   | NpsInvestment
   | RealEstateInvestment
+  | RsuInvestment
+  | ForeignInvestment
 
 export type LockInInvestment = PpfInvestment | SsyInvestment
 export type RetirementInvestment = EpfInvestment | NpsInvestment
+export type ForeignHoldingInvestment = RsuInvestment | ForeignInvestment
 
 // ---- Debts (liabilities, separate entities from accounts) ----
 
@@ -470,6 +495,8 @@ export interface StoreApi {
   ) => void
   addRealEstate: (payload: AddRealEstatePayload) => Investment
   updateRealEstateValue: (id: string, currentValue: number) => void
+  addForeignHolding: (payload: AddForeignHoldingPayload) => Investment
+  updateForeignHoldingValue: (id: string, currentValue: number) => void
   addDebt: (payload: AddDebtPayload) => Debt
   removeDebt: (id: string) => void
   addDebtPayment: (
@@ -652,6 +679,15 @@ export interface AddRealEstatePayload {
   purchaseDate: string // ISO YYYY-MM-DD
   fundingAccountId: string | null // null = no transaction; '' is normalized to null
   notes: string
+}
+
+// RSU / foreign-investment payload. The value is entered manually in the
+// holding's currency; there is no funding account and no transaction.
+export interface AddForeignHoldingPayload {
+  type: 'rsu' | 'foreign_investment'
+  name: string
+  currency: string // one of SUPPORTED_CURRENCIES
+  currentValue: number // > 0
 }
 
 export interface AddSecurityTransactionPayload {

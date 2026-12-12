@@ -13,6 +13,7 @@ import { GoldSaleModal } from '../components/GoldSaleModal'
 import { SecurityTxForm } from '../components/SecurityTxForm'
 import { RealEstateForm } from '../components/RealEstateForm'
 import { RealEstateValueModal } from '../components/RealEstateValueModal'
+import { ForeignValueModal } from '../components/ForeignValueModal'
 import { RDDepositForm } from '../components/RDDepositForm'
 import { DebtForm } from '../components/DebtForm'
 import { DebtPayModal } from '../components/DebtPayModal'
@@ -22,6 +23,7 @@ import {
   debtBalance,
   goldItemValue,
   investmentValue,
+  isForeignHolding,
   removeSecurityTransactionError,
   securityUnits,
   accountBalance,
@@ -30,6 +32,7 @@ import {
 import {
   BOND_KIND_LABEL,
   COUPON_FREQUENCY_LABEL,
+  FOREIGN_KIND_LABEL,
   GOLD_FORM_LABEL,
   LOCK_IN_LABEL,
   RETIREMENT_LABEL,
@@ -352,6 +355,43 @@ const InvestmentItem = ({
       </li>
     )
   }
+  if (isForeignHolding(inv)) {
+    // An RSU or foreign-investment holding: valued at the manually entered
+    // amount in its own currency.
+    return (
+      <li className="account-item">
+        <div>
+          <div className="account-item-name">
+            {inv.name} <span className="badge">{FOREIGN_KIND_LABEL[inv.type]}</span>
+          </div>
+          <div className="muted small">
+            Manually valued · {inv.currency}
+          </div>
+        </div>
+        <div className="account-item-right">
+          <div className="account-item-balance">
+            {formatCurrency(inv.currentValue, inv.currency)}
+          </div>
+          <div className="account-item-actions">
+            <button
+              className="text-link"
+              onClick={() => onUpdateValue(inv)}
+              aria-label={`Update value of ${inv.name}`}
+            >
+              Update value
+            </button>
+            <button
+              className="text-link danger"
+              onClick={() => onDelete(inv)}
+              aria-label={`Delete ${inv.name}`}
+            >
+              Delete
+            </button>
+          </div>
+        </div>
+      </li>
+    )
+  }
   if (inv.type === 'recurring_deposit') {
     // A recurring deposit: like an FD paid monthly. Its value is the sum of
     // the deposits recorded so far.
@@ -570,9 +610,9 @@ export const InvestmentsPage = ({ store }: Props) => {
         <h2 className="widget-title">Investments</h2>
         {investments.length === 0 ? (
           <p className="empty">
-            No investments yet. Fixed deposits, recurring deposits,
-            bonds, stocks, mutual funds, physical gold and real-estate
-            properties you add will show up here.
+            No investments yet. Fixed deposits, recurring deposits, bonds,
+            stocks, mutual funds, physical gold, real-estate properties and
+            RSU / foreign holdings you add will show up here.
           </p>
         ) : (
           <ul className="account-list">
@@ -892,6 +932,17 @@ export const InvestmentsPage = ({ store }: Props) => {
         />
       )}
 
+      {updatingValue && isForeignHolding(updatingValue) && (
+        <ForeignValueModal
+          investment={updatingValue}
+          onClose={() => setUpdatingValue(null)}
+          onConfirm={(currentValue) => {
+            store.updateForeignHoldingValue(updatingValue.id, currentValue)
+            setUpdatingValue(null)
+          }}
+        />
+      )}
+
       {deleting && (
         <Modal
           open
@@ -911,9 +962,11 @@ export const InvestmentsPage = ({ store }: Props) => {
                 ? 'The bond and its transaction history will be removed.'
                 : deleting.type === 'gold'
                   ? 'The gold holding and all its items will be removed.'
-                : deleting.type === 'real_estate'
-                  ? 'The property will be removed from your investments.'
-                  : 'The holding and all its transactions will be removed.'}{' '}
+                  : deleting.type === 'real_estate'
+                    ? 'The property will be removed from your investments.'
+                    : isForeignHolding(deleting)
+                      ? 'The holding and its manually entered value will be removed.'
+                      : 'The holding and all its transactions will be removed.'}{' '}
             You can undo this for a few seconds afterwards.
           </p>
           <div className="modal-actions">

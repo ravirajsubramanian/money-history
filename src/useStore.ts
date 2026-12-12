@@ -45,6 +45,9 @@ import {
   addRealEstate,
   validateAddRealEstate,
   updateRealEstateValue,
+  addForeignHolding,
+  validateAddForeignHolding,
+  updateForeignHoldingValue,
   addBond,
   validateAddBond,
   recordBondTransaction,
@@ -75,6 +78,7 @@ import type {
   AddBondTransactionPayload,
   AddDebtPayload,
   AddDebtPaymentPayload,
+  AddForeignHoldingPayload,
   AddGoldPayload,
   AddGoldItemPayload,
   AddInvestmentPayload,
@@ -910,6 +914,49 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
     [flush],
   )
 
+  const addForeignHoldingAction = useCallback(
+    (payload: AddForeignHoldingPayload) => {
+      validateAddForeignHolding(stateRef.current.store, payload)
+      const investment = addForeignHolding(stateRef.current.store, payload)
+      stateRef.current = {
+        store: {
+          ...stateRef.current.store,
+          investments: [...stateRef.current.store.investments, investment],
+        },
+        error: null,
+        viewedYearMonth: stateRef.current.viewedYearMonth,
+      }
+      flush()
+      return investment
+    },
+    [flush],
+  )
+
+  const updateForeignHoldingValueAction = useCallback(
+    (id: string, currentValue: number) => {
+      try {
+        const investments = updateForeignHoldingValue(
+          stateRef.current.store,
+          id,
+          currentValue,
+        )
+        stateRef.current = {
+          store: { ...stateRef.current.store, investments },
+          error: null,
+          viewedYearMonth: stateRef.current.viewedYearMonth,
+        }
+        flush()
+      } catch (e) {
+        stateRef.current = {
+          ...stateRef.current,
+          error: e instanceof Error ? e.message : 'Could not update value.',
+        }
+        flush()
+      }
+    },
+    [flush],
+  )
+
   const addDebtAction = useCallback(
     (payload: AddDebtPayload) => {
       validateAddDebt(stateRef.current.store, payload)
@@ -1094,6 +1141,8 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       removeInvestment: removeInvestmentAction,
       addRealEstate: addRealEstateAction,
       updateRealEstateValue: updateRealEstateValueAction,
+      addForeignHolding: addForeignHoldingAction,
+      updateForeignHoldingValue: updateForeignHoldingValueAction,
       addBond: addBondAction,
       recordBondTransaction: recordBondTransactionAction,
       removeBondTransaction: removeBondTransactionAction,

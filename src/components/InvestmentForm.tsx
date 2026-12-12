@@ -4,9 +4,10 @@
 import { useState } from 'react'
 import { Modal } from './Modal'
 import type { StoreApi } from '../useStore'
-import { CURRENCY, LOCK_IN_YEARS } from '../config'
+import { CURRENCY, LOCK_IN_YEARS, SUPPORTED_CURRENCIES } from '../config'
 import { todayISO } from '../format'
 import {
+  FOREIGN_KIND_LABEL,
   LOCK_IN_LABEL,
   RETIREMENT_LABEL,
   SECURITY_KIND_LABEL,
@@ -26,6 +27,8 @@ type InvestmentKind =
   | 'nps'
   | 'stock'
   | 'mutual_fund'
+  | 'rsu'
+  | 'foreign_investment'
 
 const KIND_LABEL: Record<InvestmentKind, string> = {
   fixed_deposit: 'Fixed deposit',
@@ -33,6 +36,7 @@ const KIND_LABEL: Record<InvestmentKind, string> = {
   ...LOCK_IN_LABEL,
   ...RETIREMENT_LABEL,
   ...SECURITY_KIND_LABEL,
+  ...FOREIGN_KIND_LABEL,
 }
 
 // The kinds whose fields mirror a fixed deposit's (funded from a bank
@@ -73,6 +77,8 @@ export const InvestmentForm = ({ store }: Props) => {
     useState<InterestPayout>('on_maturity')
   const [maturityHandling, setMaturityHandling] =
     useState<MaturityHandling>('reinvest_all')
+  const [currency, setCurrency] = useState(CURRENCY)
+  const [value, setValue] = useState('')
   const [error, setError] = useState<string | null>(null)
 
   const resetForm = () => {
@@ -88,6 +94,8 @@ export const InvestmentForm = ({ store }: Props) => {
     setMaturityDate('')
     setInterestPayout('on_maturity')
     setMaturityHandling('reinvest_all')
+    setCurrency(CURRENCY)
+    setValue('')
     setError(null)
   }
 
@@ -114,9 +122,16 @@ export const InvestmentForm = ({ store }: Props) => {
   const isRD = kind === 'recurring_deposit'
   const isLockIn = kind === 'ppf' || kind === 'ssy'
   const isRetirement = kind === 'epf' || kind === 'nps'
+  const isForeign = kind === 'rsu' || kind === 'foreign_investment'
+  const amount = isForeign ? parseFloat(value) : amt
   const canSave =
     name.trim().length > 0 &&
-    (isRD
+    (isForeign
+      ? // An RSU or foreign investment is valued by a manually entered
+        // amount in the holding's own currency.
+        Number.isFinite(amount) &&
+        amount > 0
+      : isRD
       ? // A recurring deposit pays a monthly amount over a whole number of
         // months; the maturity date is derived, like the lock-ins'.
         (Number.isFinite(monthly) &&
@@ -136,7 +151,14 @@ export const InvestmentForm = ({ store }: Props) => {
 
   const save = () => {
     try {
-      if (isRD) {
+      if (isForeign) {
+        store.addForeignHolding({
+          type: kind,
+          name: name.trim(),
+          currency,
+          currentValue: amount,
+        })
+      } else if (isRD) {
         store.addRecurringDeposit({
           name: name.trim(),
           currency: CURRENCY,
@@ -237,7 +259,7 @@ export const InvestmentForm = ({ store }: Props) => {
           </div>
           {/* Securities create an empty holding; every funded kind records
               its money at creation. */}
-          {!isRD && !isDeposit && (
+          {!isRD && !isDeposit && !isForeign && (
             <p className="muted small">
               Creates an empty holding. Record buys and redeems from the
               investments list — a buy can move money from a bank or broker
@@ -255,6 +277,44 @@ export const InvestmentForm = ({ store }: Props) => {
             placeholder="e.g. Emergency Fund FD"
           />
         </div>
+
+        {isForeign && (
+          <>
+            <div className="field">
+              <label htmlFor="inv-currency">Currency *</label>
+              <select
+                id="inv-currency"
+                value={currency}
+                onChange={(e) => setCurrency(e.target.value)}
+              >
+                {SUPPORTED_CURRENCIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="field">
+              <label htmlFor="inv-value">Current value *</label>
+              <input
+                id="inv-value"
+                type="number"
+                min="0"
+                step="0.01"
+                value={value}
+                onChange={(e) => setValue(e.target.value)}
+                placeholder="e.g. 12500"
+              />
+            </div>
+
+            <p className="muted small">
+              The value is entered by you in the holding's own currency and is
+              stored as-is — amounts are not converted to {CURRENCY} yet.
+              Update it from the investments list as it changes.
+            </p>
+          </>
+        )}
 
         {isRD && (
           <>

@@ -27,6 +27,14 @@ export const RETIREMENT_LABEL: Record<'epf' | 'nps', string> = {
   nps: 'NPS',
 }
 
+// Human-readable names for the foreign-currency holdings (RSUs and foreign
+// investments). Both are valued by a manually entered amount in the
+// holding's own currency.
+export const FOREIGN_KIND_LABEL: Record<'rsu' | 'foreign_investment', string> = {
+  rsu: 'RSU',
+  foreign_investment: 'Foreign investment',
+}
+
 // Human-readable name for a debt category. Credit cards are accounts shown
 // in the Debts section, so there is no credit-card debt category.
 export const debtCategoryLabel = (category: DebtCategory): string =>
