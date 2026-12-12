@@ -1,6 +1,6 @@
 // Application-level configuration.
 
-import type { GoldKarat } from './types'
+import type { GoldKarat } from './sections/investments/gold/types'
 
 // Lock-in periods in years for the government schemes tracked as investment
 // types. PPF locks for 15 years and SSY (Sukanya Samriddhi Yojana) for 21;

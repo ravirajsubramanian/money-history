@@ -152,20 +152,33 @@ npm run typecheck     # type-check without emitting
 
 ## Project Layout
 
+Modularised by section: each section owns its types, pure logic, UI and
+ tests; changing one section should never require reading another.
+
 ```
 src/
   main.tsx          # React entrypoint (sets up Router + styles)
-  App.tsx           # Route definitions (Home / Cash Flow / Accounts) + undo toast
-  config.ts         # App-level config (single CURRENCY constant)
-  types.ts          # Account, Action, Store data types + StoreApi
-  storeLogic.ts     # Pure logic: balances, net worth, add/remove/update, undo, validation
-  useStore.ts       # React hook: wires storeLogic to localStorage + reactivity
-  dataTransfer.ts   # JSON/CSV export + import validation
-  format.ts         # Currency + date formatting helpers
-  components/       # Layout, NetWorth, Modal, forms (incl. shared PayeeFields),
-                    # UndoToast, Tip, DataPanel, labels
-  pages/            # HomePage, CashFlowPage, AccountsPage
+  App.tsx           # Route definitions (Home / Cash Flow / Accounts / Investments & Debts)
+  config.ts         # App-level config (CURRENCY, lock-in years, gold rates, currencies)
+  shared/           # Common code: dates, ids, ValidationError, formatting, labels
+  ui/               # Generic UI: Layout, Modal, Tip, UndoToast
+  core/             # Store composition: types (Store/StoreApi), storage,
+                    # netWorth, link checks, useStore (wires sections to React)
+  sections/
+    accounts/       # Accounts: types, logic (balances), page, form
+    cash-flow/      # Actions (salary/transfer/bill/payment): types, logic, page, forms
+    templates/      # Recurring templates + pending repeats: types, logic, UI
+    debts/          # Debts (loans) + credit cards listing: types, logic, section UI
+    dashboard/      # Home page + NetWorth widget
+    investments/    # Investment union + valuation; per-kind folders:
+      fixed-deposit/  recurring-deposit/  bonds/  securities/  gold/
+      lock-in/  retirement/  real-estate/  foreign/
+  tests/            # Cross-section behaviour tests (undo, credit cards, …)
 ```
+
+Each investment kind folder holds `types.ts`, `logic.ts`, its form fields,
+its list item and its tests. Store methods are grouped per section as
+`<Section>Api` interfaces, composed into `StoreApi` in `core/types.ts`.
 
 ## Design Notes
 

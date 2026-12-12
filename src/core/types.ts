@@ -1,0 +1,77 @@
+// Core store composition: the persisted store shape, the public store API
+// (composed from every section's API), and the undo bookkeeping.
+import type { Account } from '../sections/accounts/types'
+import type { AccountsApi } from '../sections/accounts/types'
+import type { Action } from '../sections/cash-flow/types'
+import type { CashFlowApi } from '../sections/cash-flow/types'
+import type {
+  CashFlowTemplate,
+  PendingRepeat,
+  TemplatesApi,
+} from '../sections/templates/types'
+import type { Debt } from '../sections/debts/types'
+import type { DebtsApi } from '../sections/debts/types'
+import type { Investment } from '../sections/investments/types'
+import type { InvestmentsApi } from '../sections/investments/types'
+import type { BondTransaction } from '../sections/investments/bonds/types'
+import type { RDDeposit } from '../sections/investments/recurring-deposit/types'
+import type { GoldItem } from '../sections/investments/gold/types'
+import type { SecurityTransaction } from '../sections/investments/securities/types'
+
+export const STORAGE_KEY = 'money-history.v1'
+
+export interface Store {
+  accounts: Account[]
+  actions: Action[]
+  templates: CashFlowTemplate[]
+  investments: Investment[]
+  debts: Debt[]
+}
+
+/** The lists net worth is computed from. A named snapshot object (rather than
+** parallel positional parameters) so a caller can never silently omit one of
+** the inputs and get a wrong number. */
+export interface WorthSnapshot {
+  accounts: Account[]
+  actions: Action[]
+  investments: Investment[]
+  debts: Debt[]
+}
+
+/** A record of the last destructive operation, so the UI can offer undo. */
+export type DeletedRef =
+  | { kind: 'action'; item: Action }
+  | { kind: 'account'; item: Account; index: number }
+  | { kind: 'template'; item: CashFlowTemplate }
+  | { kind: 'repeat'; item: PendingRepeat }
+  | { kind: 'investment'; item: Investment }
+  | { kind: 'bond_transaction'; investmentId: string; item: BondTransaction; index: number }
+  | { kind: 'rd_deposit'; investmentId: string; item: RDDeposit; index: number }
+  | { kind: 'gold_item'; investmentId: string; item: GoldItem; index: number }
+  | { kind: 'transaction'; investmentId: string; index: number; item: SecurityTransaction }
+  | { kind: 'debt'; item: Debt; index: number }
+
+// Session-only undo support for the last destructive operation.
+export interface UndoApi {
+  lastDeleted: DeletedRef | null
+  undoDelete: () => void
+  clearDeleted: () => void
+}
+
+/** Public store API returned by useStore: every section's API plus the
+** app-level meta (net worth, errors, refresh, reset). Returned object
+** identity is stable across renders; its data fields are mutated in place
+** on updates. */
+export interface StoreApi
+  extends
+    AccountsApi,
+    CashFlowApi,
+    TemplatesApi,
+    DebtsApi,
+    InvestmentsApi,
+    UndoApi {
+  netWorth: number
+  error: string | null
+  refresh: () => void
+  reset: () => void
+}
