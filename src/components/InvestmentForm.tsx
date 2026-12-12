@@ -6,26 +6,43 @@ import { Modal } from './Modal'
 import type { StoreApi } from '../useStore'
 import { CURRENCY, LOCK_IN_YEARS } from '../config'
 import { todayISO } from '../format'
-import { LOCK_IN_LABEL, SECURITY_KIND_LABEL } from './labels'
+import {
+  LOCK_IN_LABEL,
+  RETIREMENT_LABEL,
+  SECURITY_KIND_LABEL,
+} from './labels'
 import type { InterestPayout, MaturityHandling } from '../types'
 
 interface Props {
   store: StoreApi
 }
 
-type InvestmentKind = 'fixed_deposit' | 'ppf' | 'ssy' | 'stock' | 'mutual_fund'
+type InvestmentKind =
+  | 'fixed_deposit'
+  | 'ppf'
+  | 'ssy'
+  | 'epf'
+  | 'nps'
+  | 'stock'
+  | 'mutual_fund'
 
 const KIND_LABEL: Record<InvestmentKind, string> = {
   fixed_deposit: 'Fixed deposit',
   ...LOCK_IN_LABEL,
+  ...RETIREMENT_LABEL,
   ...SECURITY_KIND_LABEL,
 }
 
-// The kinds whose fields mirror a fixed deposit's (funded, interest-bearing,
-// lock-in terms).
-type DepositKind = 'fixed_deposit' | 'ppf' | 'ssy'
+// The kinds whose fields mirror a fixed deposit's (funded from a bank
+// account, optional interest rate). Lock-ins add a derived maturity; the
+// retirement schemes have none.
+type DepositKind = 'fixed_deposit' | 'ppf' | 'ssy' | 'epf' | 'nps'
 const isDepositKind = (kind: InvestmentKind): kind is DepositKind =>
-  kind === 'fixed_deposit' || kind === 'ppf' || kind === 'ssy'
+  kind === 'fixed_deposit' ||
+  kind === 'ppf' ||
+  kind === 'ssy' ||
+  kind === 'epf' ||
+  kind === 'nps'
 
 const INTEREST_PAYOUT_LABEL: Record<InterestPayout, string> = {
   monthly: 'Monthly',
@@ -85,19 +102,34 @@ export const InvestmentForm = ({ store }: Props) => {
   const amt = parseFloat(principal)
   const isDeposit = isDepositKind(kind)
   const isLockIn = kind === 'ppf' || kind === 'ssy'
+  const isRetirement = kind === 'epf' || kind === 'nps'
   const canSave =
     name.trim().length > 0 &&
     (!isDeposit ||
       (Number.isFinite(amt) &&
         amt > 0 &&
         fundingAccountId !== '' &&
-        // Lock-ins derive maturity from the scheme's lock-in; the start
-        // date is their anchor, so it is required instead.
-        (isLockIn ? startDate !== '' : maturityDate !== '')))
+        // Lock-ins derive maturity from the scheme's lock-in and retirement
+        // schemes have no maturity at all; the start date is the anchor for
+        // both, so it is required instead.
+        (isLockIn || isRetirement ? startDate !== '' : maturityDate !== '')))
 
   const save = () => {
     try {
-      if (kind === 'ppf' || kind === 'ssy') {
+      if (isRetirement) {
+        store.addRetirementInvestment({
+          type: kind,
+          name: name.trim(),
+          currency: CURRENCY,
+          principal: amt,
+          fundingAccountId,
+          startDate,
+          interestRatePct:
+            interestRatePct.trim() === ''
+              ? null
+              : parseFloat(interestRatePct),
+        })
+      } else if (isLockIn) {
         store.addLockInInvestment({
           type: kind,
           name: name.trim(),
@@ -221,7 +253,7 @@ export const InvestmentForm = ({ store }: Props) => {
               )}
             </div>
 
-            {!isLockIn && (
+            {!isLockIn && !isRetirement && (
               <div className="field">
                 <label htmlFor="inv-broker">Broker account (optional)</label>
                 <select
@@ -254,7 +286,7 @@ export const InvestmentForm = ({ store }: Props) => {
 
             <div className="field two-col">
               <div>
-                <label htmlFor="inv-start">Start date{isLockIn ? ' *' : ''}</label>
+                <label htmlFor="inv-start">Start date{isLockIn || isRetirement ? ' *' : ''}</label>
                 <input
                   id="inv-start"
                   type="date"
@@ -262,7 +294,7 @@ export const InvestmentForm = ({ store }: Props) => {
                   onChange={(e) => setStartDate(e.target.value)}
                 />
               </div>
-              {!isLockIn && (
+              {!isLockIn && !isRetirement && (
                 <div>
                   <label htmlFor="inv-maturity">Maturity date *</label>
                   <input
@@ -282,7 +314,14 @@ export const InvestmentForm = ({ store }: Props) => {
               </p>
             )}
 
-            {!isLockIn && (
+            {isRetirement && (
+              <p className="muted small">
+                {RETIREMENT_LABEL[kind]} has no derived maturity date — it is
+                valued at the total deposited.
+              </p>
+            )}
+
+            {!isLockIn && !isRetirement && (
               <>
                 <div className="field">
                   <label>Interest payout</label>

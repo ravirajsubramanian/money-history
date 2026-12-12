@@ -38,7 +38,12 @@ export const AccountsPage = ({ store }: Props) => {
       if (inv.type === 'fixed_deposit') {
         return sum + (inv.fundingAccountId === id || inv.brokerAccountId === id ? 1 : 0)
       }
-      if (inv.type === 'ppf' || inv.type === 'ssy') {
+      if (
+        inv.type === 'ppf' ||
+        inv.type === 'ssy' ||
+        inv.type === 'epf' ||
+        inv.type === 'nps'
+      ) {
         return sum + (inv.fundingAccountId === id ? 1 : 0)
       }
       if (inv.type === 'real_estate') {

@@ -30,6 +30,8 @@ export type InvestmentType =
   | 'gold'
   | 'ppf'
   | 'ssy'
+  | 'epf'
+  | 'nps'
   | 'real_estate'
 
 // What a securities transaction does to the holding: 'buy' adds units (money
@@ -184,6 +186,29 @@ export interface SsyInvestment extends LockInScheme {
   type: 'ssy'
 }
 
+// ---- Retirement schemes (EPF and NPS) ----
+
+// Retirement schemes funded from a bank account and valued at the total
+// deposited principal — like the lock-in schemes above — but with no derived
+// maturity date: EPF has no fixed statutory term, and NPS locks in until age
+// 60, which the app does not track. Separate interfaces (rather than one with
+// an 'epf' | 'nps' discriminant) so `inv.type === 'epf'` narrows like every
+// other investment kind; the shared fields live on RetirementScheme.
+interface RetirementScheme extends InvestmentBase {
+  principal: number // total deposited, > 0
+  fundingAccountId: string // bank account the investment was funded from
+  startDate: string // ISO YYYY-MM-DD, when contributions started
+  interestRatePct: number | null // annual interest rate in %, optional
+}
+
+export interface EpfInvestment extends RetirementScheme {
+  type: 'epf'
+}
+
+export interface NpsInvestment extends RetirementScheme {
+  type: 'nps'
+}
+
 // A stock or mutual-fund holding: value comes entirely from its transactions.
 // Currency lives on the holding itself (one currency per security); buys and
 // redeems do not carry a per-transaction currency.
@@ -216,9 +241,12 @@ export type Investment =
   | GoldInvestment
   | PpfInvestment
   | SsyInvestment
+  | EpfInvestment
+  | NpsInvestment
   | RealEstateInvestment
 
 export type LockInInvestment = PpfInvestment | SsyInvestment
+export type RetirementInvestment = EpfInvestment | NpsInvestment
 
 // ---- Debts (liabilities, separate entities from accounts) ----
 
@@ -370,6 +398,9 @@ export interface StoreApi {
   reset: () => void
   addInvestment: (payload: AddInvestmentPayload) => Investment
   addLockInInvestment: (payload: AddLockInInvestmentPayload) => Investment
+  addRetirementInvestment: (
+    payload: AddRetirementInvestmentPayload,
+  ) => Investment
   removeInvestment: (id: string) => void
   addBond: (payload: AddBondPayload) => BondInvestment
   recordBondTransaction: (
@@ -478,6 +509,19 @@ export interface AddInvestmentPayload {
 // (see LOCK_IN_YEARS in config.ts), so it is not entered.
 export interface AddLockInInvestmentPayload {
   type: 'ppf' | 'ssy'
+  name: string
+  currency: string
+  principal: number
+  fundingAccountId: string
+  startDate: string
+  interestRatePct: number | null
+}
+
+// EPF / NPS payload; like PPF / SSY but no maturity date is derived — EPF
+// has no fixed statutory term and NPS locks in until age 60, which is not
+// tracked (see LOCK_IN_YEARS in config.ts for the lock-in schemes).
+export interface AddRetirementInvestmentPayload {
+  type: 'epf' | 'nps'
   name: string
   currency: string
   principal: number

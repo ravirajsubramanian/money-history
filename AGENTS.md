@@ -49,6 +49,10 @@ Money moves through a set of accounts. The flow is:
   lock-in is fixed by the scheme (15 years for PPF, 21 for SSY — see
   `LOCK_IN_YEARS` in `src/config.ts`), so the maturity date is derived from
   the start date, never entered.
+- **EPF** and **NPS** are retirement schemes tracked like PPF and SSY — funded
+  from a bank account and valued at the deposited principal — but with **no
+  derived maturity date**: EPF has no fixed statutory term, and NPS locks in
+  until age 60, which is not tracked.
 - Bonds are held at **face value** (units × face value per unit). Buying a
   bond below (or above) face value therefore moves net worth instantly by
   the discount (or premium) — amortization and cost-basis tracking are not
