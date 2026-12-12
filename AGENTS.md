@@ -87,6 +87,19 @@ Money moves through a set of accounts. The flow is:
   transaction. Rent income is not tracked yet — the "gives rent" flag is
   informational.
 
+## Project Structure
+
+The app is modularised by section under `src/sections/<name>/`. Each
+section owns its `types.ts` (data types + its `<Section>Api` store
+interface), `logic.ts` (pure logic + validation), its UI components and
+its tests. Investment kinds live under
+`src/sections/investments/<kind>/`. Common code is in `src/shared/`
+(dates, ids, errors, formatting, labels) and `src/ui/` (Layout, Modal,
+Tip, UndoToast); `src/core/` composes the sections (Store/StoreApi
+types, localStorage, net worth, `useStore`). Cross-section behaviour
+tests live in `src/tests/`. When changing a section, you should only
+need that section's folder plus `shared/` and `core/types.ts`.
+
 ## Working Notes
 
 - This is a personal, single-user tool. Keep it simple.

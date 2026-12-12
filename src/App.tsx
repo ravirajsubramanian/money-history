@@ -1,11 +1,11 @@
 import { Route, Routes } from 'react-router-dom'
-import { useStore } from './useStore'
-import { Layout } from './components/Layout'
-import { UndoToast } from './components/UndoToast'
-import { HomePage } from './pages/HomePage'
-import { CashFlowPage } from './pages/CashFlowPage'
-import { AccountsPage } from './pages/AccountsPage'
-import { InvestmentsPage } from './pages/InvestmentsPage'
+import { useStore } from './core/useStore'
+import { Layout } from './ui/Layout'
+import { UndoToast } from './ui/UndoToast'
+import { HomePage } from './sections/dashboard/HomePage'
+import { CashFlowPage } from './sections/cash-flow/CashFlowPage'
+import { AccountsPage } from './sections/accounts/AccountsPage'
+import { InvestmentsPage } from './sections/investments/InvestmentsPage'
 
 export const App = () => {
   const store = useStore()

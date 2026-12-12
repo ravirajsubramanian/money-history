@@ -1,0 +1,200 @@
+// Recurring-deposit fields for the add-investment form: monthly amount,
+// term, funding and broker accounts, interest rate, start date, interest
+// payout and maturity handling. The maturity date is derived, so it is not
+// entered. Readiness and payload building live with this kind too.
+import type { Account } from '../../accounts/types'
+import { CURRENCY } from '../../../config'
+import type { InvestmentFormValues } from '../types'
+import {
+  INTEREST_PAYOUT_LABEL,
+  MATURITY_HANDLING_LABEL,
+} from '../labels'
+import type {
+  InterestPayout,
+  MaturityHandling,
+} from '../fixed-deposit/types'
+import type { AddRecurringDepositPayload } from './types'
+
+interface Props {
+  values: InvestmentFormValues
+  update: (patch: Partial<InvestmentFormValues>) => void
+  bankAccounts: Account[]
+  brokerAccounts: Account[]
+}
+
+// A recurring deposit pays a monthly amount over a whole number of months;
+// the maturity date is derived, like the lock-ins'.
+export const canSaveRecurringDeposit = (
+  values: InvestmentFormValues,
+): boolean => {
+  const monthly = parseFloat(values.monthlyAmount)
+  // Number() keeps '1.5' as 1.5 so the Number.isInteger check rejects a
+  // fractional term instead of parseInt silently truncating it to 1.
+  const months =
+    values.termMonths.trim() === '' ? NaN : Number(values.termMonths)
+  return (
+    values.name.trim().length > 0 &&
+    Number.isFinite(monthly) &&
+    monthly > 0 &&
+    Number.isInteger(months) &&
+    months > 0 &&
+    values.fundingAccountId !== '' &&
+    values.startDate !== ''
+  )
+}
+
+export const recurringDepositPayload = (
+  values: InvestmentFormValues,
+): AddRecurringDepositPayload => ({
+  name: values.name.trim(),
+  currency: CURRENCY,
+  monthlyAmount: parseFloat(values.monthlyAmount),
+  termMonths: Number(values.termMonths),
+  fundingAccountId: values.fundingAccountId,
+  brokerAccountId: values.brokerAccountId || null,
+  startDate: values.startDate,
+  interestRatePct:
+    values.interestRatePct.trim() === ''
+      ? null
+      : parseFloat(values.interestRatePct),
+  interestPayout: values.interestPayout,
+  maturityHandling: values.maturityHandling,
+})
+
+export const RecurringDepositFields = ({
+  values,
+  update,
+  bankAccounts,
+  brokerAccounts,
+}: Props) => (
+  <>
+    <div className="field two-col">
+      <div>
+        <label htmlFor="inv-monthly">Monthly amount *</label>
+        <input
+          id="inv-monthly"
+          type="number"
+          min="0"
+          step="0.01"
+          value={values.monthlyAmount}
+          onChange={(e) => update({ monthlyAmount: e.target.value })}
+        />
+      </div>
+      <div>
+        <label htmlFor="inv-term">Term (months) *</label>
+        <input
+          id="inv-term"
+          type="number"
+          min="1"
+          step="1"
+          value={values.termMonths}
+          onChange={(e) => update({ termMonths: e.target.value })}
+        />
+      </div>
+    </div>
+
+    <div className="field">
+      <label htmlFor="inv-funding">Funded from (bank account) *</label>
+      <select
+        id="inv-funding"
+        value={values.fundingAccountId}
+        onChange={(e) => update({ fundingAccountId: e.target.value })}
+      >
+        <option value="">Select…</option>
+        {bankAccounts.map((a) => (
+          <option key={a.id} value={a.id}>
+            {a.name}
+          </option>
+        ))}
+      </select>
+      {bankAccounts.length === 0 && (
+        <p className="muted small">
+          No bank accounts yet — add one from the Accounts page first.
+        </p>
+      )}
+    </div>
+
+    <div className="field">
+      <label htmlFor="inv-broker">Broker account (optional)</label>
+      <select
+        id="inv-broker"
+        value={values.brokerAccountId}
+        onChange={(e) => update({ brokerAccountId: e.target.value })}
+      >
+        <option value="">None</option>
+        {brokerAccounts.map((a) => (
+          <option key={a.id} value={a.id}>
+            {a.name}
+          </option>
+        ))}
+      </select>
+    </div>
+
+    <div className="field">
+      <label htmlFor="inv-rate">Interest rate % p.a. (optional)</label>
+      <input
+        id="inv-rate"
+        type="number"
+        min="0"
+        step="0.01"
+        value={values.interestRatePct}
+        onChange={(e) => update({ interestRatePct: e.target.value })}
+        placeholder="e.g. 7.1"
+      />
+    </div>
+
+    <div className="field two-col">
+      <div>
+        <label htmlFor="inv-start">Start date *</label>
+        <input
+          id="inv-start"
+          type="date"
+          value={values.startDate}
+          onChange={(e) => update({ startDate: e.target.value })}
+        />
+      </div>
+    </div>
+
+    <p className="muted small">
+      Pays the monthly amount every month from the start date for the term;
+      maturity is derived. Record each deposit from the investments list as
+      it is paid.
+    </p>
+
+    <div className="field">
+      <label>Interest payout</label>
+      <div className="segmented">
+        {(Object.keys(INTEREST_PAYOUT_LABEL) as InterestPayout[]).map((mode) => (
+          <button
+            key={mode}
+            type="button"
+            className={`segmented-btn ${values.interestPayout === mode ? 'active' : ''}`}
+            aria-pressed={values.interestPayout === mode}
+            onClick={() => update({ interestPayout: mode })}
+          >
+            {INTEREST_PAYOUT_LABEL[mode]}
+          </button>
+        ))}
+      </div>
+    </div>
+
+    <div className="field">
+      <label htmlFor="inv-maturity-handling">On maturity</label>
+      <select
+        id="inv-maturity-handling"
+        value={values.maturityHandling}
+        onChange={(e) =>
+          update({ maturityHandling: e.target.value as MaturityHandling })
+        }
+      >
+        {(Object.keys(MATURITY_HANDLING_LABEL) as MaturityHandling[]).map(
+          (handling) => (
+            <option key={handling} value={handling}>
+              {MATURITY_HANDLING_LABEL[handling]}
+            </option>
+          ),
+        )}
+      </select>
+    </div>
+  </>
+)
