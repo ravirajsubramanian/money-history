@@ -103,10 +103,11 @@ const isOutflow = (a: Action): boolean =>
   a.type === 'transfer' || a.type === 'payment'
 
 // Sum of the money that left an account for investments and the money that
-// came back from them: fixed-deposit principal (funding), bond transactions
-// (buys draw from a bank account, redeems/coupons pay into one), security
-// transactions (buys draw from a bank/broker account, redeems pay into one)
-// and real-estate purchases (drawn from a bank account when one is named).
+// came back from them: fixed-deposit, lock-in scheme and retirement scheme
+// principal (funding), bond transactions (buys draw from a bank account,
+// redeems/coupons pay into one), security transactions (buys draw from a
+// bank/broker account, redeems pay into one) and real-estate purchases
+// (drawn from a bank account when one is named).
 //
 // NOTE: investment transactions affect account balances and net worth, but
 // they are deliberately NOT cash-flow Actions — they do not appear in monthly
@@ -236,8 +237,14 @@ const bondUnitsAsOf = (inv: BondInvestment, cutoffIso: string): number =>
 // The date an investment started counting towards net worth.
 export const investmentStartDate = (inv: Investment): string => {
   if (inv.type === 'fixed_deposit') return inv.startDate
-  if (inv.type === 'ppf' || inv.type === 'ssy') return inv.startDate
-  if (inv.type === 'epf' || inv.type === 'nps') return inv.startDate
+  if (
+    inv.type === 'ppf' ||
+    inv.type === 'ssy' ||
+    inv.type === 'epf' ||
+    inv.type === 'nps'
+  ) {
+    return inv.startDate
+  }
   if (inv.type === 'bond') return inv.issueDate
   if (inv.type === 'real_estate') return inv.purchaseDate
   if (inv.type === 'gold') {
@@ -269,10 +276,14 @@ export const investmentStartDate = (inv: Investment): string => {
 // the sum of its unsold items, each at weight × the rate for its karat.
 export const investmentValue = (investment: Investment): number => {
   if (investment.type === 'fixed_deposit') return investment.principal
-  if (investment.type === 'ppf' || investment.type === 'ssy')
+  if (
+    investment.type === 'ppf' ||
+    investment.type === 'ssy' ||
+    investment.type === 'epf' ||
+    investment.type === 'nps'
+  ) {
     return investment.principal
-  if (investment.type === 'epf' || investment.type === 'nps')
-    return investment.principal
+  }
   if (investment.type === 'bond')
     return bondUnits(investment) * investment.faceValuePerUnit
   if (investment.type === 'real_estate') return investment.currentValue
@@ -289,10 +300,14 @@ export const investmentValueAsOf = (
   cutoffIso: string,
 ): number => {
   if (investment.type === 'fixed_deposit') return investment.principal
-  if (investment.type === 'ppf' || investment.type === 'ssy')
+  if (
+    investment.type === 'ppf' ||
+    investment.type === 'ssy' ||
+    investment.type === 'epf' ||
+    investment.type === 'nps'
+  ) {
     return investment.principal
-  if (investment.type === 'epf' || investment.type === 'nps')
-    return investment.principal
+  }
   if (investment.type === 'bond')
     return bondUnitsAsOf(investment, cutoffIso) * investment.faceValuePerUnit
   // A real-estate value edit is undated, so a historical snapshot reads the
@@ -1464,10 +1479,12 @@ export const hasLinkedRecords = (store: Store, id: string): boolean =>
     if (inv.type === 'fixed_deposit') {
       return inv.fundingAccountId === id || inv.brokerAccountId === id
     }
-    if (inv.type === 'ppf' || inv.type === 'ssy') {
-      return inv.fundingAccountId === id
-    }
-    if (inv.type === 'epf' || inv.type === 'nps') {
+    if (
+      inv.type === 'ppf' ||
+      inv.type === 'ssy' ||
+      inv.type === 'epf' ||
+      inv.type === 'nps'
+    ) {
       return inv.fundingAccountId === id
     }
     if (inv.type === 'real_estate') {

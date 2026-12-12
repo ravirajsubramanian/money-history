@@ -182,11 +182,17 @@ describe('validateAddRetirementInvestment', () => {
     ).not.toThrow()
   })
 
-  it('rejects a negative interest rate but allows null', () => {
+  it('rejects a negative or non-finite interest rate but allows null', () => {
     expect(() =>
       validateAddRetirementInvestment(
         store,
         retirementPayload({ interestRatePct: -1 }),
+      ),
+    ).toThrow(ValidationError)
+    expect(() =>
+      validateAddRetirementInvestment(
+        store,
+        retirementPayload({ interestRatePct: NaN }),
       ),
     ).toThrow(ValidationError)
     expect(() =>

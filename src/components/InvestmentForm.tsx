@@ -33,8 +33,9 @@ const KIND_LABEL: Record<InvestmentKind, string> = {
   ...SECURITY_KIND_LABEL,
 }
 
-// The kinds whose fields mirror a fixed deposit's (funded, interest-bearing,
-// lock-in terms).
+// The kinds whose fields mirror a fixed deposit's (funded from a bank
+// account, optional interest rate). Lock-ins add a derived maturity; the
+// retirement schemes have none.
 type DepositKind = 'fixed_deposit' | 'ppf' | 'ssy' | 'epf' | 'nps'
 const isDepositKind = (kind: InvestmentKind): kind is DepositKind =>
   kind === 'fixed_deposit' ||

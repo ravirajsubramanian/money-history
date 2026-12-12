@@ -193,21 +193,20 @@ export interface SsyInvestment extends LockInScheme {
 // maturity date: EPF has no fixed statutory term, and NPS locks in until age
 // 60, which the app does not track. Separate interfaces (rather than one with
 // an 'epf' | 'nps' discriminant) so `inv.type === 'epf'` narrows like every
-// other investment kind.
-export interface EpfInvestment extends InvestmentBase {
-  type: 'epf'
+// other investment kind; the shared fields live on RetirementScheme.
+interface RetirementScheme extends InvestmentBase {
   principal: number // total deposited, > 0
   fundingAccountId: string // bank account the investment was funded from
   startDate: string // ISO YYYY-MM-DD, when contributions started
   interestRatePct: number | null // annual interest rate in %, optional
 }
 
-export interface NpsInvestment extends InvestmentBase {
+export interface EpfInvestment extends RetirementScheme {
+  type: 'epf'
+}
+
+export interface NpsInvestment extends RetirementScheme {
   type: 'nps'
-  principal: number // total deposited, > 0
-  fundingAccountId: string // bank account the investment was funded from
-  startDate: string // ISO YYYY-MM-DD, when contributions started
-  interestRatePct: number | null // annual interest rate in %, optional
 }
 
 // A stock or mutual-fund holding: value comes entirely from its transactions.
