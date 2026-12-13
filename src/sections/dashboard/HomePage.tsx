@@ -6,6 +6,8 @@ import { NetWorth } from './NetWorth'
 import { BackupPanel } from './BackupPanel'
 import { AccountForm } from '../accounts/AccountForm'
 import { PendingSips } from '../investments/securities/PendingSips'
+import { UpcomingAlerts } from './UpcomingAlerts'
+import { AssetAllocation } from './AssetAllocation'
 import { Tip } from '../../ui/Tip'
 import { formatCurrency } from '../../shared/format'
 import { accountTypeLabel } from '../../shared/labels'
@@ -105,6 +107,14 @@ export const HomePage = ({ store }: Props) => {
         actions={actions}
         investments={store.investments}
         debts={store.debts}
+      />
+
+      <UpcomingAlerts store={store} />
+
+      <AssetAllocation
+        accounts={accounts}
+        balances={bal}
+        investments={store.investments}
       />
 
       <BackupPanel store={store} />
