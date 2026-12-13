@@ -88,7 +88,7 @@ const redeemPayload = (
 const storeWith = (
   accounts: Account[],
   investments: Store['investments'] = [],
-): Store => ({ accounts, actions: [], templates: [], investments, debts: [] })
+): Store => ({ accounts, actions: [], templates: [], investments, debts: [], snapshots: [] })
 
 // A stock holding with one buy already applied.
 const stockWith = (buy: Partial<AddSecurityTransactionPayload> = {}) => {

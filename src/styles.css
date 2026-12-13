@@ -770,3 +770,42 @@ body {
   padding: 8px 10px;
   margin-bottom: 12px;
 }
+
+/* History tables (dashboard, Debts and Investments sections) */
+.history-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.history-table th {
+  text-align: left;
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 12px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.history-table td {
+  padding: 8px;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.history-table tr:last-child td {
+  border-bottom: none;
+}
+
+.history-delta.up {
+  color: var(--positive);
+}
+
+.history-delta.down {
+  color: var(--danger);
+}
+
+/* Horizontal scroll for the per-investment-kind history table */
+.history-scroll {
+  overflow-x: auto;
+}

@@ -82,6 +82,7 @@ const storeWith = (accounts: Account[]): Store => ({
   templates: [],
   investments: [],
   debts: [],
+  snapshots: [],
 })
 
 describe('addInvestment', () => {

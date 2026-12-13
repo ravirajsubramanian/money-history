@@ -6,6 +6,7 @@ import type {
   CouponFrequency,
 } from '../sections/investments/bonds/types'
 import type { DebtCategory } from '../sections/debts/types'
+import type { InvestmentType } from '../sections/investments/types'
 import type { GoldItemForm } from '../sections/investments/gold/types'
 import type {
   CashFlowTemplate,
@@ -42,6 +43,40 @@ export const RETIREMENT_LABEL: Record<'epf' | 'nps', string> = {
 // investments). Both are valued by a manually entered amount in the
 // holding's own currency.
 export const FOREIGN_KIND_LABEL: Record<'rsu' | 'foreign_investment', string> = {
+  rsu: 'RSU',
+  foreign_investment: 'Foreign investment',
+}
+
+// Human-readable names for every investment kind, in declaration order.
+// Used by the history tables, whose columns are per investment kind.
+export const INVESTMENT_TYPE_ORDER: readonly InvestmentType[] = [
+  'fixed_deposit',
+  'recurring_deposit',
+  'bond',
+  'stock',
+  'mutual_fund',
+  'gold',
+  'ppf',
+  'ssy',
+  'epf',
+  'nps',
+  'real_estate',
+  'rsu',
+  'foreign_investment',
+]
+
+export const INVESTMENT_TYPE_LABEL: Record<InvestmentType, string> = {
+  fixed_deposit: 'Fixed deposit',
+  recurring_deposit: 'Recurring deposit',
+  bond: 'Bonds',
+  stock: 'Stocks',
+  mutual_fund: 'Mutual funds',
+  gold: 'Gold',
+  ppf: 'PPF',
+  ssy: 'SSY',
+  epf: 'EPF',
+  nps: 'NPS',
+  real_estate: 'Real estate',
   rsu: 'RSU',
   foreign_investment: 'Foreign investment',
 }

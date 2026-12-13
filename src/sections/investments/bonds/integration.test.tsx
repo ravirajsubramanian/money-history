@@ -256,6 +256,7 @@ describe('bond store flow', () => {
         actions: [],
         templates: [],
         debts: [],
+        snapshots: [],
         investments: [
           {
             id: 'fd-1',

@@ -44,6 +44,7 @@ const withTemplate = (
   templates,
   investments: [],
   debts: [],
+  snapshots: [],
 })
 
 const tpl = (overrides: Partial<CashFlowTemplate> = {}): CashFlowTemplate => ({
@@ -82,7 +83,7 @@ const templateWithStore = (
     dismissedMonths: [],
     ...overrides,
   }
-  return { template, store: { accounts: [acc], actions: [], templates: [template], investments: [], debts: [] }, acc }
+  return { template, store: { accounts: [acc], actions: [], templates: [template], investments: [], debts: [], snapshots: [] }, acc }
 }
 
 describe('clampDayOfMonth', () => {

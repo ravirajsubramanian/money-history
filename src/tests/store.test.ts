@@ -23,7 +23,7 @@ import {
 describe('createEmptyStore', () => {
   it('returns empty accounts and actions', () => {
     const store = createEmptyStore()
-    expect(store).toEqual({ accounts: [], actions: [], templates: [], investments: [], debts: [] })
+    expect(store).toEqual({ accounts: [], actions: [], templates: [], investments: [], debts: [], snapshots: [] })
   })
 })
 
@@ -147,6 +147,7 @@ describe('validateAddAction', () => {
     templates: [],
     investments: [],
   debts: [],
+  snapshots: [],
   }
 
   const base = (over: Partial<AddActionPayload> = {}): AddActionPayload => ({

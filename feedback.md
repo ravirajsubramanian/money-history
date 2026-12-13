@@ -1,143 +1,55 @@
-# Architect Review: issue-27-rsu-foreign-investments (RSUs & foreign investments)
+# Architect Review: `feature/26-historical-data` (issue #26 — stored history for debts, investments, net worth)
 
-## Summary
+**Review basis:** working tree at HEAD `7b89f69` (branch tip). No shell available, so `git diff origin/main..HEAD` was not executed; scope was established from the new `src/sections/history/` section and every integration seam found by exhaustive search (`core/types.ts`, `core/storage.ts`, `core/useStore.ts`, `ui/UndoToast.tsx`, `dashboard/HomePage.tsx`, `investments/InvestmentsPage.tsx`, `debts/DebtsSection.tsx`, `styles.css`, `shared/labels.ts`, and all `Store` literals in tests). All seams read as one coherent change.
 
-Well-scoped, honest implementation of issue #27. The data model follows the
-established union-plus-shared-base pattern exactly (`ForeignHolding` base with
-`RsuzInvestment`/`ForeignInvestment` discriminants, mirroring
-`LockInScheme` and `RetirementScheme` in `src/types.ts`), and every seam —
-pure store logic, validation, useStore actions, form, list card, edit modal,
-delete copy — is touched consistently. The deliberate limitation (value stored
-as entered in the holding's own currency, **not** converted to INR) is stated
-in the issue and is communicated clearly in the add form
-(`src/components/InvestmentForm.tsx`), the edit modal
-(`src/components/ForeignValueModal.tsx`), the list card subline
-("Manually valued · USD", `src/pages/InvestmentsPage.tsx:364`), the config
-comment (`src/config.ts:24-28`), the type comments (`src/types.ts`), AGENTS.md,
-and the tests. `updateForeignHoldingValue` refusing wrong-kind ids instead of
-silent no-ops is better than the minimum, and tests cover add/edit/delete/undo,
-persistence, validation, net-worth impact, and historical snapshots.
+## Correct (verified)
 
-Findings below are minor. The one worth deciding on before merge is that the
-headline Net Worth widget silently sums foreign-currency amounts into an
-INR-labelled total; that is the single place the no-conversion limitation is
-*not* visible to the user.
+- **Section conventions followed exactly.** `src/sections/history/` owns `types.ts` (data type + `HistoryApi` store interface), `logic.ts` (pure logic), UI components, and both `logic.test.ts` and `integration.test.tsx` — matching the AGENTS.md module contract. `StoreApi` extends `HistoryApi` (`src/core/types.ts`), logic reuses existing pure seams (`netWorth`, `investmentValue`, `debtBalance`, `newId`, `todayISO`) instead of duplicating valuation rules.
+- **Store composition is complete and consistent.** `Store.snapshots` added (`core/types.ts`), `WorthSnapshot` deliberately untouched (snapshots are not a net-worth input — right call), `DeletedRef` gains a `'snapshot'` variant with `index` (`core/types.ts`), undo restores at the original slot (`core/useStore.ts` `undoDeleteAction`, `restoreSnapshot` in `logic.ts`), `UndoToast` has a `'Snapshot'` label, and the `objRef` mutation branch updates `o.snapshots`.
+- **Storage is backward compatible.** `loadStore` defaults `snapshots` to `[]` for pre-existing persisted stores (`src/core/storage.ts:27`), and the empty-store shape test was updated (`src/tests/store.test.ts:26`).
+- **The stored-vs-derived design decision is honest and documented.** `src/sections/history/types.ts:1-6` explains why snapshots are stored rather than derived (manually valued kinds can't be reconstructed), which is consistent with how `investmentValueAsOf` retroactively reads *current* values for real estate / RSUs (`src/sections/investments/valuation.ts:184-189`).
+- **Ordering logic is correct and non-mutating.** `snapshotsNewestFirst` (`logic.ts`) sorts a mapped copy, breaks same-day ties by insertion order (latest first), and is tested including the no-mutation property (`logic.test.ts:146-160`). Dashboard deltas compare each row to its chronological neighbour (`HistorySection.tsx:19-26`), which stays correct after a mid-list deletion.
+- **Undo edge cases check out.** `restoreSnapshot` clamps out-of-range indices by appending (`logic.ts`, tested); since new snapshots are only appended, restoring at the captured index after an intervening add still preserves chronological order.
+- **Test coverage is good for the feature's size.** Capture arithmetic (incl. same-kind summation, empty store), ordering, removal, restore, column derivation, dashboard record/delete/undo, both section tables, empty-state hiding, and localStorage round-trip are all covered (`logic.test.ts`, `integration.test.tsx`).
 
 ## Findings
 
-### 1. [medium] Net Worth widget mixes currencies into an INR total without disclosure
+### 1. [minor] New history surfaces show mixed-currency / foreign-currency amounts as ₹ with no disclosure
+- **Files:** `src/sections/history/DebtHistory.tsx:29`, `src/sections/history/InvestmentHistory.tsx:46`, `src/sections/history/HistorySection.tsx:61`
+- **Evidence:** `HistorySnapshot.debts` sums `debtBalance` across debts of any currency (`logic.ts:26`), and per-kind investment totals include `rsu` / `foreign_investment` values stored in the holding's own currency (AGENTS.md: "amounts are **not** converted to INR anywhere yet"). All three tables render these sums via `formatCurrency` with its default INR currency. `NetWorth.tsx:60-66` sets the precedent for a disclosure line when foreign holdings exist; the new tables lack it.
+- **Suggested fix:** smallest fix — replicate the muted note from `NetWorth.tsx` (e.g. when `isForeignHolding` is present in the store or snapshot) under the History/Debt-history/Investment-history tables. Per-currency subtotals inside snapshots would be more correct but is a larger step; deferring it is fine if the disclosure ships.
 
-- **File:** `src/components/NetWorth.tsx:32-52` (reached by this diff via
-  `netWorth` → `investmentValue`, `src/storeLogic.ts:352-353`)
-- **Description:** After this change, adding a USD 12,500 RSU increases
-  "Total Net Worth" — rendered with `formatCurrency(nw)` at the default INR
-  locale — by ₹12,500 of unconverted dollars. The limitation is disclosed on
-  the investment form, the edit modal, and the holding card, but the one place
-  a user actually reads a number (the headline net-worth widget, also on the
-  home page via `src/pages/HomePage.tsx:101`) shows a currency symbol that
-  silently lies. The issue asks for no conversion, and none is required here —
-  the finding is about honesty of the total, not conversion.
-- **Suggested fix:** Smallest honest fix: in `NetWorth.tsx`, when
-  `investments.some(isForeignHolding)` is true, render a one-line muted note
-  under the value (e.g. "Includes foreign-currency holdings counted as
-  entered — no conversion") or drop the ₹ symbol from the total when such
-  holdings exist. No FX code needed.
+### 2. [minor] Persisted snapshots are trusted without shape validation; one malformed record crashes the whole app
+- **Files:** `src/core/storage.ts:27`, `src/sections/history/logic.ts:76`
+- **Evidence:** `loadStore` only checks `Array.isArray(parsed.snapshots)`. `snapshotInvestmentTypes` does `Object.keys(s.investments)` unguarded; a hand-edited, legacy, or truncated snapshot lacking `investments` throws a `TypeError` during `InvestmentHistory`'s render, which blanks every page (the tables render on the Investments page). The trust model matches the rest of the store (pre-existing), but the new surface is the first to *render* on every route rather than only being summed arithmetically.
+- **Suggested fix:** in `loadStore`, filter snapshots to well-formed ones (string `id`/`date`, finite `netWorth`/`debts`, object `investments`); or guard `logic.ts:76` with `s.investments && typeof s.investments === 'object'`. The `loadStore` filter is the better single choke point.
 
-### 2. [low] `SUPPORTED_CURRENCIES` comment says "in addition to the app currency" but includes INR
+### 3. [minor] The dashboard now carries two overlapping "history" numbers with different semantics and nothing explains the difference
+- **Files:** `src/sections/dashboard/NetWorth.tsx:42-52` vs `src/sections/history/HistorySection.tsx`
+- **Evidence:** the NetWorth widget's "since end of \<month\>" delta is *derived* (`netWorthAsOf`) and retroactively re-values manually-entered kinds at their **current** values; the History table holds *recorded* point-in-time values. Editing a real-estate value today silently rewrites the derived delta for past months while leaving recorded history untouched, so the same historical date can show two different numbers on one page. The rationale is documented in `history/types.ts:1-6` but is invisible to the user.
+- **Suggested fix:** copy-only — a one-line muted footnote (or existing `Tip`) on the History widget, e.g. "Recorded snapshots keep true point-in-time values; the delta above re-values edited holdings at today's value." No code change.
 
-- **File:** `src/config.ts:24-33`
-- **Description:** The comment describes the list as foreign-currency options
-  "in addition to the app currency", yet `'INR'` is the first entry and the
-  form's currency select (`src/components/InvestmentForm.tsx:296-306`) offers
-  it, so a "foreign investment" can be recorded in INR. Allowing that is
-  defensible (some RSUs are India-listed), but the comment misstates the list.
-- **Suggested fix:** Either amend the comment to "currencies a foreign holding
-  may be recorded in (the app currency included)", or exclude `'INR'` from the
-  list if INR-denominated foreign holdings should not be modelled this way.
-  Comment fix is the smaller change.
+### 4. [nit] "Record snapshot" is offered on a completely empty store, producing an all-zero row
+- **File:** `src/sections/history/HistorySection.tsx:31-38`
+- **Evidence:** with no accounts/investments/debts, clicking records a snapshot of `0 / 0 / {}` (behaviour is explicitly tested at `logic.test.ts` "captures an empty store as zeros"), so the first rows of the history can be meaningless zeros.
+- **Suggested fix:** optionally disable the button (or swap the empty-state copy) until `store.accounts.length + store.investments.length + store.debts > 0`. Harmless as-is; acceptable to defer.
 
-### 3. [low] `AccountsPage` re-spells the discriminant instead of using the exported guard
+### 5. [nit] Snapshots grow unbounded in localStorage with no pruning or export
+- **Files:** `src/sections/history/types.ts:9-19`, `src/core/storage.ts`
+- **Evidence:** `Store.snapshots` is append-only; records are small, so at manual cadence this is fine for a single-user tool, but there's no cap or export path if it's ever recorded daily for years.
+- **Suggested fix:** none now; note for a later small step (cap oldest, or an export button) if usage grows.
 
-- **File:** `src/pages/AccountsPage.tsx:55-58`
-- **Description:** `storeLogic` exports `isForeignHolding`
-  (`src/storeLogic.ts:1018-1021`) and `InvestmentsPage` uses it
-  (`src/pages/InvestmentsPage.tsx:358,935,967`), but `AccountsPage`
-  duplicates `inv.type === 'rsu' || inv.type === 'foreign_investment'`. The
-  guard is the better pattern (same rationale as the `isSecurity` precedent),
-  and one duplicated site is exactly how a future rename misses a spot.
-- **Suggested fix:** Replace the literal check with `isForeignHolding(inv)`
-  in `investmentRefCount`. Optional polish; behaviour is correct as is.
+### 6. [nit] Misleading integration-test name
+- **File:** `src/sections/history/integration.test.tsx:166` — "shows the debt history at the top of the Debts section" mounts `InvestmentsPage`. The behaviour is actually correct (`DebtsSection` is embedded in that page and renders `DebtHistory` first, `DebtsSection.tsx:39`), but renaming to "…at the top of the Debts section of the Investments page" would avoid implying a standalone Debts route exists.
 
-### 4. [low] Historical snapshots and the MoM delta treat the new kind as always-ancient
+## Verified, not a finding
 
-- **File:** `src/storeLogic.ts:272-276` (`investmentStartDate` returns `''`),
-  `src/storeLogic.ts:352-353`, `src/storeLogic.ts:415-422` (`netWorthAsOf`
-  filter), tested in `src/storeLogic.foreign.test.ts:132-136`
-- **Description:** An undated holding is included in *every* past snapshot at
-  its current value. Consequence: a holding added today retroactively appears
-  in last month's snapshot, so the NetWorth widget's month-over-month delta
-  does not move when the user adds one. This is the accepted real-estate
-  precedent (`src/storeLogic.ts:349-351`) and is explicitly tested, so it is
-  consistent — but the delta quirk is new surface and worth knowing.
-- **Suggested fix:** No change required. If it ever matters, the honest small
-  step is a `startDate` entered at creation (then the existing cutoff filter
-  gates it); for now just be aware of the delta semantics.
+- Same-day ordering, undo-at-index restore (incl. after an intervening add), storage migration default, `UndoToast` label, `StoreApi` composition and mutation branch, and the `WorthSnapshot`-vs-`Store` distinction were each checked against source and tests and are correct.
+- All `Store` literals across the test suite include `snapshots` (exhaustive grep); `netWorth`/`netWorthAsOf` call sites correctly keep taking `WorthSnapshot`.
+- **Not verified by execution:** no shell in this runtime, so `npm run typecheck` and `npm test` were not run. The supervisor should run `npm run typecheck && npm test` before merge; both should pass based on the code as read.
 
-### 5. [low] Test coverage gaps around the new branches in UI code
+## Overall verdict
 
-- **File:** `src/storeLogic.foreign.test.ts`, `src/foreign.integration.test.tsx`
-- **Description:** Good coverage overall (unit + integration: add, edit,
-  delete/undo, persistence, validation, net-worth, snapshots, wrong-kind id).
-  Two new branches are untested: (a) `AccountsPage.investmentRefCount`'s
-  foreign branch (`src/pages/AccountsPage.tsx:56`) — no test that an account
-  is not blocked from deletion because of a foreign holding (only the
-  `hasLinkedRecords` twin in `storeLogic` is covered); (b) the foreign branch
-  of the delete-confirmation copy ("The holding and its manually entered value
-  will be removed.", `src/pages/InvestmentsPage.tsx:967-968`) is never
-  asserted.
-- **Suggested fix:** Add one Accounts-page integration test that an account
-  with a foreign holding still shows the delete button, and one assertion on
-  the delete-modal copy. Both small; the feature is acceptable without them.
+**OK with notes** — nothing blocks merge. The feature is a well-contained, convention-respecting increment that reuses existing pure seams and ships honest tests; the stored-snapshot design is the right call given manually valued holdings. Finding 1 (currency disclosure) is the one worth addressing before release; findings 2 and 3 are cheap hardening/clarity fixes that fit the same small-step style; the rest are nits.
 
-### 6. [low] Stale/omitted doc comments on the functions this diff extends
-
-- **File:** `src/storeLogic.ts:296-304` (`investmentValue` doc),
-  `src/storeLogic.ts:327-331` (`investmentValueAsOf` doc),
-  `src/components/InvestmentForm.tsx:1-3` (file header)
-- **Description:** The `investmentValue` doc comment enumerates each kind's
-  valuation rule but omits foreign holdings (the branch itself carries a fine
-  inline comment). `InvestmentForm`'s header still describes the form as
-  "a fixed deposit, or a stocks / mutual-funds holding" — stale before this
-  PR, but this PR adds two more kinds to the same form without updating it.
-- **Suggested fix:** One clause each: "An RSU or foreign holding is worth its
-  manually entered value" in the two docs; refresh the form header to name all
-  kinds (or drop the enumeration).
-
-## Notes (no action)
-
-- Type design (`ForeignHolding` base + `RsuInvestment` / `ForeignInvestment`
-  discriminants + `ForeignHoldingInvestment` union alias) matches the
-  lock-in/retirement precedent exactly and narrows cleanly; not a finding.
-- `validateAddForeignHolding` (name, currency whitelist, value > 0) and the
-  `updateForeignHoldingValue` guard (finite, ≥ 0, wrong-kind ids refused)
-  are correct and consistent with the real-estate pair; the add-requires->0 /
-  edit-allows->0 asymmetry is the same accepted pattern as real estate and is
-  documented in `src/types.ts`.
-- `investmentFlow`, `hasLinkedRecords` and `AccountsPage` all explicitly skip
-  foreign holdings — correct, since the kind has no funding account; the
-  "foreign holdings never name an account" comments make the intent auditable.
-- Undo/restore reuses the generic `removeInvestment` /
-  `restoreInvestment` path (`src/useStore.ts:316-317,513-528`); the
-  integration test covers delete + undo end to end.
-- `formatCurrency` (`src/format.ts`) already accepts a currency parameter and
-  `Intl.NumberFormat` renders USD/GBP/EUR/AED/JPY correctly under `en-IN`;
-  the holding card formats with the holding's own currency.
-- **Not verified by execution:** this review runtime has no shell, so
-  `npm run typecheck` and `npm test` were not run. Both should pass based on
-  the code as read (no exhaustiveness hazards found), but the supervisor
-  should run them before merge.
-
-## Verdict
-
-**approve with notes** — nothing blocks merge; finding 1 (net-worth widget
-disclosure) is the one worth addressing before release, the rest are polish.
+*(Artifact note: this content is the `feedback.md` the task requested; I have no write tool, so please persist it over the stale issue-#27 review currently at `feedback.md`.)*

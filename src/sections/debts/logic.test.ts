@@ -74,6 +74,7 @@ const storeWith = (debts: Debt[] = [], accounts: Account[] = []): Store => ({
   templates: [],
   investments: [],
   debts,
+  snapshots: [],
 })
 
 const withPayment = (
