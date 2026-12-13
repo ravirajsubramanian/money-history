@@ -10,6 +10,7 @@ import { FixedDepositInvestmentItem } from './fixed-deposit/FixedDepositInvestme
 import { RecurringDepositInvestmentItem } from './recurring-deposit/RecurringDepositInvestmentItem'
 import { BondInvestmentItem } from './bonds/BondInvestmentItem'
 import { SecurityInvestmentItem } from './securities/SecurityInvestmentItem'
+import { PendingSips } from './securities/PendingSips'
 import { GoldInvestmentItem } from './gold/GoldInvestmentItem'
 import { LockInInvestmentItem } from './lock-in/LockInInvestmentItem'
 import { RetirementInvestmentItem } from './retirement/RetirementInvestmentItem'
@@ -103,6 +104,8 @@ export const InvestmentsPage = ({ store }: Props) => {
         </div>
       </div>
 
+
+      <PendingSips store={store} />
 
       <section className="widget">
         <h2 className="widget-title">Investments</h2>

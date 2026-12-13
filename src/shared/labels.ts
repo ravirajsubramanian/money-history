@@ -117,6 +117,12 @@ export const actionLabel = (action: Action, accounts: Account[]): string => {
     const to = accounts.find((a) => a.id === action.accountIdTo)
     return `Card bill${to ? ` – ${to.name}` : ''}`
   }
+  if (action.type === 'donation') {
+    return `Donation${action.payee ? ` – ${action.payee}` : ''}`
+  }
+  if (action.type === 'sip') {
+    return 'SIP deduction'
+  }
   if (action.type === 'payment') {
     return `Paid ${action.payee || 'external payee'}`
   }
@@ -133,6 +139,12 @@ export const pendingLabel = (
   if (p.type === 'creditBill') {
     const to = accounts.find((a) => a.id === p.accountIdTo)
     return `Card bill${to ? ` – ${to.name}` : ''}`
+  }
+  if (p.type === 'donation') {
+    return `Donation${p.payee ? ` – ${p.payee}` : ''}`
+  }
+  if (p.type === 'sip') {
+    return 'SIP deduction'
   }
   if (p.type === 'payment') {
     return `Paid ${p.payee || 'external payee'}`
@@ -159,6 +171,13 @@ export const pendingDetail = (
     const from = accounts.find((a) => a.id === p.accountIdFrom)
     return `${from ? from.name : 'Account'} → ${p.payee || 'external payee'}`
   }
+  if (p.type === 'donation') {
+    const from = accounts.find((a) => a.id === p.accountIdFrom)
+    return `${from ? from.name : 'Account'} → ${p.payee || 'donation'}`
+  }
+  if (p.type === 'sip') {
+    return 'Automatic mutual-fund SIP'
+  }
   const from = accounts.find((a) => a.id === p.accountIdFrom)
   const to = accounts.find((a) => a.id === p.accountIdTo)
   return `${from ? from.name : 'Account'} → ${to ? to.name : 'Account'}`
@@ -173,11 +192,12 @@ export const templateName = (
 ): string => t.sourceLabel || pendingLabel(t, accounts) || 'Template'
 
 // The sign prefix shown next to a recorded/pending amount. Salary adds money,
-// a transfer moves it, a payment spends it, and a credit-card bill is already
-// negative so it needs no prefix.
+// a transfer moves it, a payment or donation spends it, a SIP deduction moves
+// it into an investment, and a credit-card bill is already negative so it
+// needs no prefix.
 export const actionSign = (type: ActionType): string => {
   if (type === 'salary') return '+'
-  if (type === 'payment') return '−'
-  if (type === 'transfer') return '·'
+  if (type === 'payment' || type === 'donation') return '−'
+  if (type === 'transfer' || type === 'sip') return '·'
   return ''
 }

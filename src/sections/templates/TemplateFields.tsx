@@ -3,8 +3,9 @@
 // AddTemplatePayload.
 import type { Account } from '../accounts/types'
 import type { Action, ActionType } from '../cash-flow/types'
+import type { Investment } from '../investments/types'
 import type { AddTemplatePayload, CashFlowTemplate } from './types'
-import { isValidAmountFor, knownPayees, EXTERNAL_TARGET } from '../cash-flow/logic'
+import { isValidAmountFor, knownPayees, isAutomaticType, EXTERNAL_TARGET } from '../cash-flow/logic'
 import { PayeeFields } from '../cash-flow/PayeeFields'
 import { CURRENCY } from '../../config'
 
@@ -17,6 +18,7 @@ export interface TemplateFormValues {
   accountIdTo: string
   sourceLabel: string
   payee: string
+  investmentId: string
   notes: string
 }
 
@@ -29,6 +31,7 @@ export const emptyTemplateValues: TemplateFormValues = {
   accountIdTo: '',
   sourceLabel: '',
   payee: '',
+  investmentId: '',
   notes: '',
 }
 
@@ -41,25 +44,38 @@ export const valuesFromTemplate = (t: CashFlowTemplate): TemplateFormValues => (
   accountIdTo: t.accountIdTo,
   sourceLabel: t.sourceLabel,
   payee: t.payee ?? '',
+  investmentId: t.investmentId ?? '',
   notes: t.notes,
 })
 
 export const toPayload = (
   values: TemplateFormValues,
-): AddTemplatePayload => ({
-  type: values.type,
-  dayOfMonth: Number(values.dayOfMonth),
-  amount: parseFloat(values.amount),
-  currency: values.currency,
-  accountIdFrom:
-    values.type === 'transfer' || values.type === 'payment'
-      ? values.accountIdFrom || null
-      : null,
-  accountIdTo: values.type === 'payment' ? EXTERNAL_TARGET : values.accountIdTo,
-  sourceLabel: values.sourceLabel.trim(),
-  payee: values.type === 'payment' ? values.payee.trim() : '',
-  notes: values.notes,
-})
+): AddTemplatePayload => {
+  const hasFrom =
+    values.type === 'transfer' ||
+    values.type === 'payment' ||
+    values.type === 'donation' ||
+    values.type === 'sip'
+  const externalTarget =
+    values.type === 'payment' ||
+    values.type === 'donation' ||
+    values.type === 'sip'
+  return {
+    type: values.type,
+    dayOfMonth: Number(values.dayOfMonth),
+    amount: parseFloat(values.amount),
+    currency: values.currency,
+    accountIdFrom: hasFrom ? values.accountIdFrom || null : null,
+    accountIdTo: externalTarget ? EXTERNAL_TARGET : values.accountIdTo,
+    sourceLabel: values.sourceLabel.trim(),
+    payee:
+      values.type === 'payment' || values.type === 'donation'
+        ? values.payee.trim()
+        : '',
+    investmentId: values.type === 'sip' ? values.investmentId || null : null,
+    notes: values.notes,
+  }
+}
 
 export const hasValidAmount = (values: TemplateFormValues): boolean => {
   if (!values.amount) return false
@@ -69,12 +85,19 @@ export const hasValidAmount = (values: TemplateFormValues): boolean => {
 }
 
 // Whether a template can be saved: a valid amount for its type, and — for a
-// payment — the paying account and a payee name. Gates the create/edit buttons
-// the same way the record form gates its Record button.
-export const canSaveTemplate = (values: TemplateFormValues): boolean =>
-  hasValidAmount(values) &&
-  (values.type !== 'payment' ||
-    (!!values.accountIdFrom && !!values.payee.trim()))
+// payment or donation — the paying account and a payee name; for a SIP — the
+// funding account and the mutual fund. Gates the create/edit buttons the same
+// way the record form gates its Record button.
+export const canSaveTemplate = (values: TemplateFormValues): boolean => {
+  if (!hasValidAmount(values)) return false
+  if (values.type === 'payment' || values.type === 'donation') {
+    return !!values.accountIdFrom && !!values.payee.trim()
+  }
+  if (values.type === 'sip') {
+    return !!values.accountIdFrom && !!values.investmentId
+  }
+  return true
+}
 
 interface Props {
   values: TemplateFormValues
@@ -82,9 +105,11 @@ interface Props {
   accounts: Account[]
   // Past actions, so the payee field can autocomplete from names used before.
   actions?: Action[]
+  // Mutual-fund holdings a SIP template can invest in.
+  investments?: Investment[]
 }
 
-export const TemplateFields = ({ values, onChange, accounts, actions = [] }: Props) => {
+export const TemplateFields = ({ values, onChange, accounts, actions = [], investments = [] }: Props) => {
   // Switching action type drops the account selection, which is type-specific.
   // An existing credit-card destination is kept when switching to the bill
   // type (the only valid target there); any other retained destination is
@@ -98,7 +123,11 @@ export const TemplateFields = ({ values, onChange, accounts, actions = [] }: Pro
       accounts.some(
         (a) => a.id === values.accountIdTo && a.accountType === 'credit_card',
       )
-    onChange(keepsCard ? { type: next } : { type: next, accountIdTo: '' })
+    onChange(
+      keepsCard
+        ? { type: next }
+        : { type: next, accountIdTo: '', investmentId: '' },
+    )
   }
 
   return (
@@ -134,8 +163,29 @@ export const TemplateFields = ({ values, onChange, accounts, actions = [] }: Pro
           >
             Pay external payee
           </button>
+          <button
+            type="button"
+            className={`segmented-btn ${values.type === 'sip' ? 'active' : ''}`}
+            onClick={() => changeType('sip')}
+          >
+            SIP
+          </button>
+          <button
+            type="button"
+            className={`segmented-btn ${values.type === 'donation' ? 'active' : ''}`}
+            onClick={() => changeType('donation')}
+          >
+            Donation
+          </button>
         </div>
       </div>
+
+      {isAutomaticType(values.type) && (
+        <p className="muted small">
+          This type is automated: the deduction records itself on the
+          recurring day — no “mark as paid” needed.
+        </p>
+      )}
 
       <div className="field">
         <label htmlFor="tf-day">Recurring day of month *</label>
@@ -166,7 +216,7 @@ export const TemplateFields = ({ values, onChange, accounts, actions = [] }: Pro
         )}
       </div>
 
-      {values.type === 'payment' ? (
+      {values.type === 'payment' || values.type === 'donation' ? (
         <PayeeFields
           idPrefix="tf"
           accounts={accounts}
@@ -176,6 +226,52 @@ export const TemplateFields = ({ values, onChange, accounts, actions = [] }: Pro
           showCardHint
           onChange={(patch) => onChange(patch)}
         />
+      ) : values.type === 'sip' ? (
+        <>
+          <div className="field">
+            <label htmlFor="tf-sip-from">Paid from</label>
+            <select
+              id="tf-sip-from"
+              value={values.accountIdFrom}
+              onChange={(e) => onChange({ accountIdFrom: e.target.value })}
+            >
+              <option value="">Select…</option>
+              {/* SIPs are funded from bank accounts only. */}
+              {accounts
+                .filter(
+                  (a) =>
+                    a.accountType === 'savings' ||
+                    a.id === values.accountIdFrom,
+                )
+                .map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="tf-sip-fund">Mutual fund *</label>
+            <select
+              id="tf-sip-fund"
+              value={values.investmentId}
+              onChange={(e) => onChange({ investmentId: e.target.value })}
+            >
+              <option value="">Select…</option>
+              {investments
+                .filter((inv) => inv.type === 'mutual_fund')
+                .map((inv) => (
+                  <option key={inv.id} value={inv.id}>
+                    {inv.name}
+                  </option>
+                ))}
+            </select>
+            <p className="muted small">
+              The units bought each month are unknown until the NAV is
+              entered; each SIP then shows as a to-do to complete it.
+            </p>
+          </div>
+        </>
       ) : values.type === 'creditBill' ? (
         <div className="field">
           <label htmlFor="tf-card">Credit card</label>

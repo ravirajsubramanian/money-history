@@ -14,6 +14,9 @@ export interface SecurityTransaction {
   unitPrice: number // share price or NAV, > 0; extra charges are ignored
   accountIdFrom: string | null // buy: bank/broker the money came from; null = no transaction
   accountIdTo: string // redeem: bank/broker the money went to; '' for a buy
+  sipId?: string | null // buy funded by a mutual-fund SIP action: the id of that
+  // cash-flow action. The SIP action already deducted the money from the bank
+  // account, so these buys carry no funding account (no double count).
 }
 
 // A stock or mutual-fund holding: value comes entirely from its transactions.
@@ -53,4 +56,9 @@ export interface SecuritiesApi {
     investmentId: string,
     transactionId: string,
   ) => void
+  // Record the purchase a mutual-fund SIP bought once the NAV is known:
+  // units = SIP amount ÷ NAV, recorded as a buy with no funding account (the
+  // SIP action already moved the money). Returns null and sets the store
+  // error when the SIP or its NAV is invalid.
+  recordSipPurchase: (actionId: string, nav: number) => SecurityTransaction | null
 }

@@ -19,9 +19,13 @@ export const creditCardAccounts = (accounts: Account[]): Account[] =>
   accounts.filter((a) => a.accountType === 'credit_card')
 
 // True when an action takes money OUT of an account: moving it to another
-// account (transfer) or paying an external payee (payment).
+// account (transfer), paying an external payee (payment), donating (donation)
+// or funding a mutual-fund SIP (sip).
 const isOutflow = (a: Action): boolean =>
-  a.type === 'transfer' || a.type === 'payment'
+  a.type === 'transfer' ||
+  a.type === 'payment' ||
+  a.type === 'donation' ||
+  a.type === 'sip'
 
 // Compute the current balance of an account from its opening balance, actions
 // and the principal of any investments funded from it. `investments` is a

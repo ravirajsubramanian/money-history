@@ -22,6 +22,7 @@ export const CashFlowForm = ({ store }: Props) => {
   const [accountIdTo, setAccountIdTo] = useState('')
   const [accountIdFrom, setAccountIdFrom] = useState('')
   const [payee, setPayee] = useState('')
+  const [investmentId, setInvestmentId] = useState('')
   const [notes, setNotes] = useState('')
   const [error, setError] = useState<string | null>(null)
 
@@ -34,6 +35,7 @@ export const CashFlowForm = ({ store }: Props) => {
     setAccountIdTo('')
     setAccountIdFrom('')
     setPayee('')
+    setInvestmentId('')
     setNotes('')
     setError(null)
   }
@@ -54,6 +56,7 @@ export const CashFlowForm = ({ store }: Props) => {
     setType(next)
     setAccountIdFrom('')
     setPayee('')
+    setInvestmentId('')
     const keepsCard =
       next === 'creditBill' &&
       store.accounts.some(
@@ -86,6 +89,11 @@ export const CashFlowForm = ({ store }: Props) => {
   // suggestions. Payees are free text — nothing is tracked as an entity.
   const payees = useMemo(() => knownPayees(store.actions), [store.actions])
 
+  // Mutual-fund holdings a SIP can invest in.
+  const mutualFunds = store.investments.filter(
+    (inv) => inv.type === 'mutual_fund',
+  )
+
   // Live preview of how this action will change account balances.
   const amt = parseFloat(amount)
   const isCreditBill = type === 'creditBill'
@@ -102,8 +110,8 @@ export const CashFlowForm = ({ store }: Props) => {
         `${to.name} will become ${formatCurrency(projected, to.currency)}`,
       )
     }
-    if (type === 'payment') {
-      // Money leaves the paying account, so it is the one that shrinks.
+    if (type === 'payment' || type === 'donation' || type === 'sip') {
+      // Money leaves the paying/funding account, so it is the one that shrinks.
       const from = accounts.find((a) => a.id === accountIdFrom)
       if (from) {
         const projected = accountBalance(from, store.actions, store.investments) - amt
@@ -131,17 +139,22 @@ export const CashFlowForm = ({ store }: Props) => {
 
   const save = () => {
     try {
-      const isPayment = type === 'payment'
+      const isPayment = type === 'payment' || type === 'donation'
+      const isSip = type === 'sip'
       store.addAction({
         type,
         date,
         amount: parseFloat(amount),
         currency,
         accountIdFrom:
-          type === 'transfer' || isPayment ? accountIdFrom || null : null,
-        accountIdTo: isPayment ? EXTERNAL_TARGET : accountIdTo,
+          type === 'transfer' || isPayment || isSip
+            ? accountIdFrom || null
+            : null,
+        accountIdTo:
+          isPayment || isSip ? EXTERNAL_TARGET : accountIdTo,
         sourceLabel: sourceLabel.trim(),
         payee: isPayment ? payee.trim() : '',
+        investmentId: isSip ? investmentId || null : null,
         notes,
       })
       resetForm()
@@ -151,11 +164,14 @@ export const CashFlowForm = ({ store }: Props) => {
     }
   }
 
-  // A payment needs both the paying account and a payee name before it can be
-  // recorded; the amount sign rule lives in isValidAmountFor.
+  // A payment or donation needs both the paying account and a payee name; a
+  // SIP needs both the funding account and the mutual fund. The amount sign
+  // rule lives in isValidAmountFor.
   const canRecord =
     hasAmount &&
-    (type !== 'payment' || (!!accountIdFrom && !!payee.trim()))
+    ((type !== 'payment' && type !== 'donation') ||
+      (!!accountIdFrom && !!payee.trim())) &&
+    (type !== 'sip' || (!!accountIdFrom && !!investmentId))
 
   return (
     <>
@@ -194,6 +210,20 @@ export const CashFlowForm = ({ store }: Props) => {
             >
               Pay external payee
             </button>
+            <button
+              type="button"
+              className={`segmented-btn ${type === 'sip' ? 'active' : ''}`}
+              onClick={() => changeType('sip')}
+            >
+              SIP
+            </button>
+            <button
+              type="button"
+              className={`segmented-btn ${type === 'donation' ? 'active' : ''}`}
+              onClick={() => changeType('donation')}
+            >
+              Donation
+            </button>
           </div>
         </div>
 
@@ -220,7 +250,7 @@ export const CashFlowForm = ({ store }: Props) => {
           )}
         </div>
 
-        {type === 'payment' ? (
+        {type === 'payment' || type === 'donation' ? (
           <PayeeFields
             idPrefix="cf"
             accounts={accounts}
@@ -233,6 +263,47 @@ export const CashFlowForm = ({ store }: Props) => {
               if (patch.payee !== undefined) setPayee(patch.payee)
             }}
           />
+        ) : type === 'sip' ? (
+          <>
+            <div className="field">
+              <label htmlFor="cf-sip-from">Paid from</label>
+              <select
+                id="cf-sip-from"
+                value={accountIdFrom}
+                onChange={(e) => setAccountIdFrom(e.target.value)}
+              >
+                <option value="">Select…</option>
+                {/* SIPs are funded from bank accounts only. */}
+                {bankAccounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="cf-sip-fund">Mutual fund *</label>
+              <select
+                id="cf-sip-fund"
+                value={investmentId}
+                onChange={(e) => setInvestmentId(e.target.value)}
+              >
+                <option value="">Select…</option>
+                {mutualFunds.map((inv) => (
+                  <option key={inv.id} value={inv.id}>
+                    {inv.name}
+                  </option>
+                ))}
+              </select>
+              {mutualFunds.length === 0 && (
+                <p className="muted small">
+                  No mutual-fund holdings yet — add one from the Investments
+                  page first. The units are unknown until the NAV is entered;
+                  the SIP then shows as a to-do to complete it.
+                </p>
+              )}
+            </div>
+          </>
         ) : type === 'creditBill' ? (
           <div className="field">
             <label htmlFor="cf-card">Credit card</label>

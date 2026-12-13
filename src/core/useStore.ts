@@ -40,6 +40,7 @@ import {
   syncTemplateRepeatMarker,
   updateTemplate,
   validateAddTemplate,
+  autoRecordDueActions,
 } from '../sections/templates/logic'
 
 import type {
@@ -100,11 +101,16 @@ import type {
 import {
   addSecurity,
   appendSecurityTransaction,
+  createSipPurchase,
+  findSipPurchase,
+  hasSipPurchase,
   recordSecurityTransaction,
   removeSecurityTransaction,
+  removeSecurityTransactionError,
   restoreSecurityTransaction,
   validateAddSecurity,
 } from '../sections/investments/securities/logic'
+import { ValidationError } from '../shared/errors'
 
 import type {
   AddGoldItemPayload,
@@ -149,6 +155,7 @@ import {
 } from '../sections/investments/foreign/logic'
 
 import { parseYearMonth } from '../shared/dates'
+import { todayISO } from '../shared/format'
 import { hasLinkedRecords } from './links'
 
 import type {
@@ -204,6 +211,23 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
     [flush],
   )
 
+  // The automatic sweep: on mount, record whatever the active automatic
+  // templates (SIPs, donations) owe for the current month once their
+  // scheduled day has arrived. Idempotent — a template that already
+  // produced an action this month is skipped.
+  useEffect(() => {
+    const { actions, templates } = autoRecordDueActions(
+      stateRef.current.store,
+      todayISO(),
+    )
+    if (actions.length === 0) return
+    commit((store) => ({
+      actions: [...store.actions, ...actions],
+      templates,
+    }))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   const advanceMonth = useCallback(
     (yearMonth: string) => {
       stateRef.current = {
@@ -254,18 +278,67 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
 
   const removeActionAction = useCallback(
     (id: string) => {
-      const item = stateRef.current.store.actions.find((a) => a.id === id)
+      const s = stateRef.current.store
+      const item = s.actions.find((a) => a.id === id)
+      // Deleting a SIP whose purchase was already recorded removes the buy
+      // transaction too — otherwise the units would keep counting towards net
+      // worth after the deduction that bought them is gone. Undo restores
+      // both together. The removal is rejected when it would leave the
+      // holding's history invalid (e.g. a later redeem drew on these units).
+      const purchase =
+        item && item.type === 'sip' ? findSipPurchase(s, id) : null
+      if (purchase) {
+        const error = removeSecurityTransactionError(
+          s,
+          purchase.investmentId,
+          purchase.item.id,
+        )
+        if (error) {
+          stateRef.current = {
+            ...stateRef.current,
+            store: s,
+            error: `${error} Delete the fund's transactions first.`,
+          }
+          flush()
+          return
+        }
+      }
+      const investments = purchase
+        ? removeSecurityTransaction(s, purchase.investmentId, purchase.item.id)
+        : s.investments
       commit(
-        () => ({ actions: removeAction(stateRef.current.store, id) }),
-        item ? { kind: 'action', item } : null,
+        () => ({
+          actions: removeAction(stateRef.current.store, id),
+          investments,
+        }),
+        item
+          ? { kind: 'action', item, sipPurchase: purchase ?? undefined }
+          : null,
       )
     },
-    [commit],
+    [commit, flush],
   )
 
   const updateActionAction = useCallback(
     (id: string, payload: AddActionPayload) => {
       validateAddAction(stateRef.current.store, payload)
+      // A SIP whose purchase is already recorded is locked on amount, fund
+      // and date: the buy transaction's units were derived from the original
+      // amount and dated by the deduction, so changing any of these here
+      // would silently desynchronise the deduction from the holding.
+      const original = stateRef.current.store.actions.find((a) => a.id === id)
+      if (
+        original &&
+        original.type === 'sip' &&
+        hasSipPurchase(stateRef.current.store, id) &&
+        (original.amount !== payload.amount ||
+          original.date !== payload.date ||
+          (original.investmentId ?? null) !== (payload.investmentId ?? null))
+      ) {
+        throw new ValidationError(
+          'This SIP purchase is already recorded. Delete the SIP or its purchase first, then edit it.',
+        )
+      }
       const actions = updateAction(stateRef.current.store, id, payload)
       const updated = actions.find((a) => a.id === id)
       const templates = updated
@@ -319,7 +392,41 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
     deletedRef.current = null
     let store = s
     if (deleted.kind === 'action') {
-      store = { ...s, actions: restoreAction(s, deleted.item) }
+      if (deleted.sipPurchase) {
+        // The purchase was removed alongside the action; restore it at its
+        // original index so the prior same-day valuation order comes back.
+        // The restore validates the resulting history, same as a restored
+        // security transaction.
+        try {
+          const investments = restoreSecurityTransaction(
+            s,
+            deleted.sipPurchase.investmentId,
+            deleted.sipPurchase.item,
+            deleted.sipPurchase.index,
+          )
+          store = {
+            ...s,
+            actions: restoreAction(s, deleted.item),
+            investments,
+          }
+        } catch (e) {
+          // Keep the undo record so the user can retry after fixing the
+          // holding, exactly like the security-transaction restore above.
+          deletedRef.current = deleted
+          stateRef.current = {
+            ...stateRef.current,
+            store: s,
+            error:
+              e instanceof Error
+                ? e.message
+                : 'Could not undo the SIP and its purchase.',
+          }
+          flush()
+          return
+        }
+      } else {
+        store = { ...s, actions: restoreAction(s, deleted.item) }
+      }
     } else if (deleted.kind === 'account') {
       store = { ...s, accounts: restoreAccount(s, deleted.item, deleted.index) }
     } else if (deleted.kind === 'template') {
@@ -491,7 +598,23 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
 
   const removeInvestmentAction = useCallback(
     (id: string) => {
-      const item = stateRef.current.store.investments.find(
+      // A mutual fund that a SIP (action or template) invests in cannot be
+      // deleted: the deduction would leave the bank with nothing to invest
+      // into and no way to ever record the purchase.
+      const s = stateRef.current.store
+      const referencedBySip =
+        s.actions.some((a) => a.investmentId === id) ||
+        s.templates.some((t) => t.investmentId === id)
+      if (referencedBySip) {
+        stateRef.current = {
+          ...stateRef.current,
+          store: s,
+          error: 'A SIP still invests in this holding — delete or edit those SIPs first.',
+        }
+        flush()
+        return
+      }
+      const item = s.investments.find(
         (inv) => inv.id === id,
       )
       commit(
@@ -499,7 +622,7 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
         item ? { kind: 'investment', item } : null,
       )
     },
-    [commit],
+    [commit, flush],
   )
 
   const addRecurringDepositAction = useCallback(
@@ -746,6 +869,46 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       return investment
     },
     [commit],
+  )
+
+  const recordSipPurchaseAction = useCallback(
+    (actionId: string, nav: number) => {
+      try {
+        const { investmentId, transaction } = createSipPurchase(
+          stateRef.current.store,
+          actionId,
+          nav,
+        )
+        const investments = appendSecurityTransaction(
+          stateRef.current.store,
+          investmentId,
+          transaction,
+        )
+        commit(() => ({ investments }))
+        // If the undo record still holds the deletion of this very SIP, its
+        // restore would duplicate the purchase just recorded; clear that one
+        // record (any unrelated undo record is untouched).
+        const deleted = deletedRef.current
+        if (
+          deleted &&
+          deleted.kind === 'action' &&
+          deleted.item.id === actionId &&
+          deleted.sipPurchase
+        ) {
+          deletedRef.current = null
+        }
+        return transaction
+      } catch (e) {
+        stateRef.current = {
+          ...stateRef.current,
+          store: stateRef.current.store,
+          error: e instanceof Error ? e.message : 'Could not record the purchase.',
+        }
+        flush()
+        return null
+      }
+    },
+    [commit, flush],
   )
 
   const addRealEstateAction = useCallback(
@@ -1036,6 +1199,7 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       addSecurity: addSecurityAction,
       recordSecurityTransaction: recordSecurityTransactionAction,
       removeSecurityTransaction: removeSecurityTransactionAction,
+      recordSipPurchase: recordSipPurchaseAction,
       addDebt: addDebtAction,
       removeDebt: removeDebtAction,
       addDebtPayment: addDebtPaymentAction,

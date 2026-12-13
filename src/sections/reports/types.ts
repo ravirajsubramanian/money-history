@@ -8,7 +8,14 @@
 // the bill off shows under 'transfers' (payoffs are transfers in this app's
 // model), and internal account-to-account transfers count under 'transfers'
 // too — the buckets mirror how money is recorded, not a spend classification.
-export type OutflowCategory = 'transfers' | 'creditBills' | 'payments'
+// A mutual-fund SIP action is an investment outflow ('investments'); a
+// donation is a payment to an external cause ('payments'). The SIP's later
+// NAV purchase carries no funding account, so it is never double-counted.
+export type OutflowCategory =
+  | 'transfers'
+  | 'creditBills'
+  | 'payments'
+  | 'investments'
 
 export interface MonthSummary {
   month: string // 'YYYY-MM'

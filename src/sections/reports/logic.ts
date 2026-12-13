@@ -21,6 +21,7 @@ import type { FiscalYearReport, MonthSummary, OutflowCategory } from './types'
 export const actionCategory = (action: Action): OutflowCategory => {
   if (action.type === 'transfer') return 'transfers'
   if (action.type === 'creditBill') return 'creditBills'
+  if (action.type === 'sip') return 'investments'
   return 'payments'
 }
 
@@ -111,6 +112,7 @@ export const buildFiscalYearReport = (
     let transfers = 0
     let creditBills = 0
     let payments = 0
+    let investments = invOutflow.get(month) ?? 0
     for (const a of store.actions) {
       if (yearMonthOf(a.date) !== month) continue
       if (a.type === 'salary') {
@@ -120,6 +122,7 @@ export const buildFiscalYearReport = (
       const category = actionCategory(a)
       if (category === 'transfers') transfers += a.amount
       else if (category === 'payments') payments += a.amount
+      else if (category === 'investments') investments += a.amount
       else creditBills += Math.abs(a.amount)
     }
     return {
@@ -129,7 +132,7 @@ export const buildFiscalYearReport = (
         transfers,
         creditBills,
         payments,
-        investments: invOutflow.get(month) ?? 0,
+        investments,
       },
     }
   })

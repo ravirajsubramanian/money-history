@@ -8,6 +8,7 @@ import type {
 } from './types'
 import type { Investment } from '../types'
 import type { Store } from '../../../core/types'
+import type { Action } from '../../cash-flow/types'
 import { newId } from '../../../shared/ids'
 import { ValidationError } from '../../../shared/errors'
 import { EXTERNAL_TARGET } from '../../cash-flow/logic'
@@ -245,4 +246,87 @@ export const currentUnitPrice = (inv: SecurityInvestment): number => {
     }
   }
   return price
+}
+
+// The mutual-fund SIP deductions whose purchase has not been recorded yet:
+// a SIP action still owed its NAV/units is one with no buy transaction
+// carrying its id. Money has already left the bank account (the action is an
+// outflow), but the holding does not yet count the units — that is the gap
+// this to-do closes. Derived on render; nothing is persisted.
+export const pendingSipActions = (store: Store): Action[] =>
+  store.actions.filter(
+    (a) => a.type === 'sip' && !hasSipPurchase(store, a.id),
+  )
+
+// The purchase transaction a SIP action bought, once its NAV was entered:
+// the buy carrying the SIP's action id, the holding that holds it and the
+// transaction's index (so Undo can restore the original same-day order).
+// null while the SIP is still awaiting its NAV.
+export const findSipPurchase = (
+  store: Store,
+  actionId: string,
+): { investmentId: string; item: SecurityTransaction; index: number } | null => {
+  for (const inv of store.investments) {
+    if (!isSecurity(inv)) continue
+    const index = inv.transactions.findIndex((t) => t.sipId === actionId)
+    if (index >= 0) {
+      return { investmentId: inv.id, item: inv.transactions[index], index }
+    }
+  }
+  return null
+}
+
+export const hasSipPurchase = (store: Store, actionId: string): boolean =>
+  findSipPurchase(store, actionId) !== null
+
+// Build the buy transaction a SIP bought, once the user supplies the NAV it
+// was deducted at. Units are derived (amount ÷ NAV), so the holding gains
+// exactly the deducted value at the recorded NAV. The transaction carries no
+// funding account: the SIP action already drew the money from the bank, and
+// drawing it again here would double-count.
+export const createSipPurchase = (
+  store: Store,
+  actionId: string,
+  nav: number,
+): { investmentId: string; transaction: SecurityTransaction } => {
+  const action = store.actions.find((a) => a.id === actionId)
+  if (!action || action.type !== 'sip') {
+    throw new ValidationError('This action is not a mutual-fund SIP.')
+  }
+  if (!Number.isFinite(nav) || nav <= 0) {
+    throw new ValidationError('NAV must be greater than zero.')
+  }
+  const inv = store.investments.find((i) => i.id === action.investmentId)
+  if (!inv || !isSecurity(inv) || inv.type !== 'mutual_fund') {
+    throw new ValidationError(
+      'The mutual fund this SIP invests in no longer exists.',
+    )
+  }
+  if (inv.transactions.some((tx) => tx.sipId === actionId)) {
+    throw new ValidationError(
+      'This SIP purchase has already been recorded.',
+    )
+  }
+  // The units are derived from the deduction and the NAV; a pathological NAV
+  // (e.g. a denormal tiny number) could overflow the division to Infinity.
+  // Only accept a purchase whose derived units are finite and positive.
+  const units = action.amount / nav
+  if (!Number.isFinite(units) || units <= 0) {
+    throw new ValidationError(
+      'The units derived from this SIP amount and NAV are not a valid positive number.',
+    )
+  }
+  return {
+    investmentId: inv.id,
+    transaction: {
+      id: newId(),
+      date: action.date,
+      kind: 'buy',
+      units,
+      unitPrice: nav,
+      accountIdFrom: null,
+      accountIdTo: EXTERNAL_TARGET,
+      sipId: action.id,
+    },
+  }
 }

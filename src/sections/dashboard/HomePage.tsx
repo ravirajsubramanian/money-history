@@ -5,6 +5,7 @@ import { generatePendingRepeats } from '../templates/logic'
 import { NetWorth } from './NetWorth'
 import { BackupPanel } from './BackupPanel'
 import { AccountForm } from '../accounts/AccountForm'
+import { PendingSips } from '../investments/securities/PendingSips'
 import { Tip } from '../../ui/Tip'
 import { formatCurrency } from '../../shared/format'
 import { accountTypeLabel } from '../../shared/labels'
@@ -82,6 +83,8 @@ export const HomePage = ({ store }: Props) => {
       transferred: subtotalByCurrency((a) => a.type === 'transfer'),
       billed: subtotalByCurrency((a) => a.type === 'creditBill'),
       paid: subtotalByCurrency((a) => a.type === 'payment'),
+      donated: subtotalByCurrency((a) => a.type === 'donation'),
+      invested: subtotalByCurrency((a) => a.type === 'sip'),
       pending,
     }
   }, [actions, allAccounts, store.templates, store.investments, store.debts, ym])
@@ -106,6 +109,8 @@ export const HomePage = ({ store }: Props) => {
 
       <BackupPanel store={store} />
 
+      <PendingSips store={store} />
+
       {accounts.length > 0 && (
         <section className="widget month-strip" aria-label="This month">
           <GroupedTotal label="income" groups={month.income} />
@@ -124,6 +129,18 @@ export const HomePage = ({ store }: Props) => {
             <>
               <span className="muted">·</span>
               <GroupedTotal label="paid to external payees" groups={month.paid} />
+            </>
+          )}
+          {month.donated.length > 0 && (
+            <>
+              <span className="muted">·</span>
+              <GroupedTotal label="donated" groups={month.donated} />
+            </>
+          )}
+          {month.invested.length > 0 && (
+            <>
+              <span className="muted">·</span>
+              <GroupedTotal label="SIP invested" groups={month.invested} />
             </>
           )}
           <span className="muted">·</span>

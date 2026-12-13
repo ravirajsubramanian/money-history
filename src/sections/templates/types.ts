@@ -2,8 +2,11 @@
 // cash-flow actions and the pending repeats generated from them.
 import type { Action, ActionType, ActionStatus } from '../cash-flow/types'
 
-// A reusable, parameterised description of one recurring action. Templates are
-// NOT applied automatically; the user must "mark as paid" a generated repeat.
+// A reusable, parameterised description of one recurring action. Most
+// templates are NOT applied automatically; the user must "mark as paid" a
+// generated repeat. The automatic types (SIP, donation) are the exception:
+// they record themselves when their scheduled day arrives (see
+// autoRecordDueActions).
 export type CashFlowTemplateStatus = 'active' | 'inactive'
 
 export interface CashFlowTemplate {
@@ -12,9 +15,10 @@ export interface CashFlowTemplate {
   amount: number
   currency: string
   accountIdFrom: string | null
-  accountIdTo: string // '' for a payment
+  accountIdTo: string // '' for a payment or donation
   sourceLabel: string
-  payee?: string // external payee name, for type 'payment'
+  payee?: string // external payee name, for type 'payment' / 'donation'
+  investmentId?: string | null // SIP target mutual-fund holding, for type 'sip'
   notes: string
   dayOfMonth: number // 1..31 recurring anchor
   status: CashFlowTemplateStatus // per-month include/exclude
@@ -45,9 +49,10 @@ export interface AddTemplatePayload {
   amount: number
   currency: string
   accountIdFrom: string | null
-  accountIdTo: string // '' for a payment to an external payee
+  accountIdTo: string // '' for a payment or donation to an external payee
   sourceLabel: string
-  payee?: string // external payee name, for type 'payment'
+  payee?: string // external payee name, for type 'payment' / 'donation'
+  investmentId?: string | null // SIP target mutual-fund holding, for type 'sip'
   notes: string
 }
 

@@ -40,6 +40,22 @@ Money moves through a set of accounts. The flow is:
 - Every other action is **manual**, except:
   - **Donation** (automated)
   - **SIP deductions** (automated)
+- A **SIP** (`sip` action) deducts money from a bank account into a named
+  mutual-fund holding (`investmentId`). The units bought are unknown until the
+  NAV is: each SIP shows as a to-do (Dashboard and Investments pages) until
+  the user enters the NAV, which records a buy of units = amount ÷ NAV with no
+  funding account — the SIP action already moved the money, so there is no
+  double count. Net worth dips by the SIP amount until then. A mutual fund a
+  SIP invests in cannot be deleted, and a SIP whose purchase is recorded is
+  locked on amount and fund (delete the purchase first to change either);
+  deleting a recorded SIP removes its purchase too, and undo restores both.
+- A **donation** (`donation` action) pays an external cause (named in the
+  payee field), like a payment, and reduces the paying account's balance.
+- **Automatic templates**: SIP and donation templates record themselves when
+  their scheduled day of the current month arrives (swept when the store
+  loads — months not opened are not chased, and a template whose fund is gone
+  never fires); they never appear in the pending
+  list. All other templates still wait for **Mark as paid**.
 - Sometimes reinvest amount from **Fixed deposits** or **Mutual funds** into **stocks**, **bonds**, or **mutual funds**.
 
 ## Investments
