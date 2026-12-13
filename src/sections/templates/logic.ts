@@ -170,8 +170,9 @@ export const syncTemplateRepeatMarker = (
 // Records whether a given template already produced (or dismissed) an action
 // in this year-month. Paid matches use the persisted templateId, so paying one
 // template never suppresses another template's occurrence — even when their
-// sourceLabel values are identical or both empty.
-const templateHasActionInMonth = (
+// sourceLabel values are identical or both empty. Exported so the Dashboard's
+// heads-up alerts apply the same handled-month rule the sweep uses.
+export const templateHasActionInMonth = (
   store: Store,
   template: CashFlowTemplate,
   yearMonth: string,
