@@ -809,3 +809,46 @@ body {
 .history-scroll {
   overflow-x: auto;
 }
+
+/* Reports page */
+.reports-fy-picker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.reports-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 12px;
+}
+
+.reports-stat-label {
+  color: var(--muted);
+  font-size: 12px;
+  margin-bottom: 2px;
+}
+
+.reports-stat-value {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.chart {
+  width: 100%;
+  height: auto;
+}
+
+.chart-label {
+  font-size: 10px;
+  fill: var(--muted);
+}
+
+.reports-table {
+  width: 100%;
+}
+
+.reports-month-idle td {
+  color: var(--muted);
+  opacity: 0.55;
+}

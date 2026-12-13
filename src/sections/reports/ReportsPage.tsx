@@ -1,0 +1,230 @@
+// Reports page: financial-year-wise views of cash flow, investments and net
+// worth. Read-only — fix data on the Cash Flow / Investments pages.
+import { useMemo, useState } from 'react'
+import type { StoreApi } from '../../core/useStore'
+import { formatCurrency, todayISO } from '../../shared/format'
+import { Tip } from '../../ui/Tip'
+import { BarChart, LineChart } from './Chart'
+import {
+  availableFinancialYears,
+  buildFiscalYearReport,
+} from './logic'
+import { financialYearOf } from '../../shared/dates'
+
+interface Props {
+  store: StoreApi
+}
+
+const CATEGORY_COLORS = {
+  transfers: '#5b8def',
+  creditBills: '#e0a458',
+  payments: '#c0696d',
+  investments: '#58a55c',
+}
+
+export const ReportsPage = ({ store }: Props) => {
+  const { accounts, actions, investments, debts } = store
+  const fys = availableFinancialYears(store)
+  const currentFy = financialYearOf(todayISO())
+  const [fy, setFy] = useState(() =>
+    fys.includes(currentFy) ? currentFy : fys[0],
+  )
+
+  // StoreApi's identity is stable across renders (its fields are reassigned),
+  // so the memo keys on the data lists themselves.
+  const report = useMemo(
+    () => buildFiscalYearReport({ accounts, actions, investments, debts }, fy),
+    [accounts, actions, investments, debts, fy],
+  )
+
+  const shiftFy = (delta: number) => {
+    const [start] = fy.split('-').map(Number)
+    const next = `FY ${start + delta}-${start + 1 + delta}`
+    if (fys.includes(next)) setFy(next)
+  }
+
+  const hasData =
+    store.actions.length > 0 || store.investments.length > 0
+
+  const startValue = report.netWorthSeries[0]?.value ?? 0
+  const endValue = report.netWorthSeries[report.netWorthSeries.length - 1]?.value ?? 0
+  const change = endValue - startValue
+
+  const monthLabels = report.months.map((m) => m.month.slice(5)) // '04'..'03'
+
+  return (
+    <div className="page reports-page">
+      <div className="page-head">
+        <h1>Reports</h1>
+        <div className="reports-fy-picker">
+          <button
+            className="icon-btn"
+            onClick={() => shiftFy(-1)}
+            aria-label="Previous financial year"
+            disabled={!fys.includes(previousFy(fy))}
+          >
+            ‹
+          </button>
+          <select
+            value={fy}
+            onChange={(e) => setFy(e.target.value)}
+            aria-label="Financial year"
+          >
+            {fys.map((f) => (
+              <option key={f} value={f}>
+                FY {f}
+              </option>
+            ))}
+          </select>
+          <button
+            className="icon-btn"
+            onClick={() => shiftFy(1)}
+            aria-label="Next financial year"
+            disabled={!fys.includes(nextFy(fy))}
+          >
+            ›
+          </button>
+        </div>
+      </div>
+
+      {!hasData && (
+        <Tip id="reports-empty">
+          No records yet — add some cash flow or investments and the reports
+          will fill in.
+        </Tip>
+      )}
+
+      <section className="widget reports-summary" aria-label="Financial year totals">
+        <div className="reports-summary-grid">
+          <div>
+            <div className="reports-stat-label">Income</div>
+            <div className="reports-stat-value">
+              {formatCurrency(report.totals.income)}
+            </div>
+          </div>
+          <div>
+            <div className="reports-stat-label">Transfers</div>
+            <div className="reports-stat-value">
+              {formatCurrency(report.totals.transfers)}
+            </div>
+          </div>
+          <div>
+            <div className="reports-stat-label">Credit bills</div>
+            <div className="reports-stat-value">
+              {formatCurrency(report.totals.creditBills)}
+            </div>
+          </div>
+          <div>
+            <div className="reports-stat-label">Payments</div>
+            <div className="reports-stat-value">
+              {formatCurrency(report.totals.payments)}
+            </div>
+          </div>
+          <div>
+            <div className="reports-stat-label">Invested</div>
+            <div className="reports-stat-value">
+              {formatCurrency(report.totals.investments)}
+            </div>
+          </div>
+          <div>
+            <div className="reports-stat-label">Net worth change</div>
+            <div className="reports-stat-value">
+              {formatCurrency(change)}
+            </div>
+            <div className="networth-meta">
+              {formatCurrency(startValue)} → {formatCurrency(endValue)}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="widget" aria-label="Monthly outflows chart">
+        <h2 className="widget-title">Monthly outflows</h2>
+        <BarChart
+          labels={monthLabels}
+          series={[
+            {
+              name: 'Transfers',
+              values: report.months.map((m) => m.outflowByCategory.transfers),
+              color: CATEGORY_COLORS.transfers,
+            },
+            {
+              name: 'Credit bills',
+              values: report.months.map((m) => m.outflowByCategory.creditBills),
+              color: CATEGORY_COLORS.creditBills,
+            },
+            {
+              name: 'Payments',
+              values: report.months.map((m) => m.outflowByCategory.payments),
+              color: CATEGORY_COLORS.payments,
+            },
+            {
+              name: 'Investments',
+              values: report.months.map((m) => m.outflowByCategory.investments),
+              color: CATEGORY_COLORS.investments,
+            },
+          ]}
+        />
+      </section>
+
+      <section className="widget" aria-label="Net worth chart">
+        <h2 className="widget-title">Net worth over FY {fy}</h2>
+        <LineChart
+          labels={monthLabels}
+          values={report.netWorthSeries.map((p) => p.value)}
+        />
+      </section>
+
+      <section className="widget" aria-label="Monthly table">
+        <h2 className="widget-title">Month by month</h2>
+        <table className="history-table reports-table">
+          <thead>
+            <tr>
+              <th>Month</th>
+              <th>Income</th>
+              <th>Transfers</th>
+              <th>Credit bills</th>
+              <th>Payments</th>
+              <th>Investments</th>
+              <th>Net worth</th>
+            </tr>
+          </thead>
+          <tbody>
+            {report.months.map((m, i) => {
+              const idle =
+                m.income === 0 &&
+                m.outflowByCategory.transfers === 0 &&
+                m.outflowByCategory.creditBills === 0 &&
+                m.outflowByCategory.payments === 0 &&
+                m.outflowByCategory.investments === 0
+              return (
+                <tr key={m.month} className={idle ? 'reports-month-idle' : ''}>
+                  <td>{m.month}</td>
+                  <td>{formatCurrency(m.income)}</td>
+                  <td>{formatCurrency(m.outflowByCategory.transfers)}</td>
+                  <td>{formatCurrency(m.outflowByCategory.creditBills)}</td>
+                  <td>{formatCurrency(m.outflowByCategory.payments)}</td>
+                  <td>{formatCurrency(m.outflowByCategory.investments)}</td>
+                  <td>
+                    {formatCurrency(report.netWorthSeries[i]?.value ?? 0)}
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </section>
+    </div>
+  )
+}
+
+// Adjacent financial years, for enabling/disabling the picker arrows.
+const previousFy = (fy: string): string => {
+  const [start] = fy.split('-').map(Number)
+  return `${start - 1}-${start}`
+}
+
+const nextFy = (fy: string): string => {
+  const [start] = fy.split('-').map(Number)
+  return `${start + 1}-${start + 2}`
+}
