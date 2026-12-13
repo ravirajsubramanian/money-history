@@ -82,6 +82,9 @@ const openAndFillScheme = (
   fireEvent.change(screen.getByLabelText('Funded from (bank account) *'), {
     target: { value: bankId },
   })
+  fireEvent.change(screen.getByLabelText('Interest rate % p.a. *'), {
+    target: { value: '7.1' },
+  })
   fireEvent.change(screen.getByLabelText('Start date *'), {
     target: { value: startDate },
   })
@@ -128,7 +131,7 @@ describe('lock-in investment store flow', () => {
         principal: 2000,
         fundingAccountId: bankId,
         startDate: '2024-04-01',
-        interestRatePct: null,
+        interestRatePct: 7.1,
       })
     })
 
@@ -150,7 +153,7 @@ describe('lock-in investment store flow', () => {
         principal: 0,
         fundingAccountId: bankId,
         startDate: '2024-01-15',
-        interestRatePct: null,
+        interestRatePct: 7.1,
       }),
     ).toThrow(/greater than zero/)
   })
@@ -177,7 +180,7 @@ describe('lock-in investment store flow', () => {
         principal: 1000,
         fundingAccountId: cardId,
         startDate: '2024-01-15',
-        interestRatePct: null,
+        interestRatePct: 7.1,
       }),
     ).toThrow(/bank account/)
   })
@@ -261,7 +264,7 @@ describe('lock-in investments UI flow', () => {
     const store = mount((s) => <InvestmentsPage store={s} />, { router: true })
     seedBank(store)
     openAndFillScheme(store)
-    fireEvent.change(screen.getByLabelText('Interest rate % p.a. (optional)'), {
+    fireEvent.change(screen.getByLabelText('Interest rate % p.a. *'), {
       target: { value: '7.1' },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Add investment' }))

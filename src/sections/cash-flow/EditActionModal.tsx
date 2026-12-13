@@ -7,6 +7,7 @@ import { PayeeFields } from './PayeeFields'
 import { actionLabel } from '../../shared/labels'
 import type { Account } from '../accounts/types'
 import type { Investment } from '../investments/types'
+import type { Debt } from '../debts/types'
 import type { Action, AddActionPayload } from './types'
 
 interface Props {
@@ -16,11 +17,16 @@ interface Props {
   actions?: Action[]
   // Mutual-fund holdings, so an edited SIP can name its fund.
   investments?: Investment[]
+  // Tracked debts, so an edited loan repayment can name its debt.
+  debts?: Debt[]
+  // True when a loan repayment's debt payment is already recorded: its debt
+  // is then locked (delete and re-record to change it).
+  loanDebtLocked?: boolean
   onClose: () => void
   onSave: (payload: AddActionPayload) => void
 }
 
-export const EditActionModal = ({ action, accounts, actions = [], investments = [], onClose, onSave }: Props) => {
+export const EditActionModal = ({ action, accounts, actions = [], investments = [], debts = [], loanDebtLocked = false, onClose, onSave }: Props) => {
   const [date, setDate] = useState(action.date)
   const [amount, setAmount] = useState(String(action.amount))
   const [sourceLabel, setSourceLabel] = useState(action.sourceLabel)
@@ -28,6 +34,7 @@ export const EditActionModal = ({ action, accounts, actions = [], investments = 
   const [accountIdFrom, setAccountIdFrom] = useState(action.accountIdFrom ?? '')
   const [payee, setPayee] = useState(action.payee ?? '')
   const [investmentId, setInvestmentId] = useState(action.investmentId ?? '')
+  const [debtId, setDebtId] = useState(action.debtId ?? '')
   const [notes, setNotes] = useState(action.notes)
   const [error, setError] = useState<string | null>(null)
 
@@ -36,7 +43,9 @@ export const EditActionModal = ({ action, accounts, actions = [], investments = 
   const isPayment = action.type === 'payment'
   const isDonation = action.type === 'donation'
   const isSip = action.type === 'sip'
-  const hasExternalTarget = isPayment || isDonation || isSip
+  const isLoanRepayment = action.type === 'loanRepayment'
+  const hasExternalTarget =
+    isPayment || isDonation || isSip || isLoanRepayment
   // Credit-card bills are negative amounts; other actions must be positive.
   const hasAmount = isValidAmountFor(action.type, parseFloat(amount))
 
@@ -57,6 +66,7 @@ export const EditActionModal = ({ action, accounts, actions = [], investments = 
         sourceLabel: sourceLabel.trim(),
         payee: isPayment || isDonation ? payee.trim() : '',
         investmentId: isSip ? investmentId || null : null,
+        debtId: isLoanRepayment ? debtId || null : null,
         notes,
         status: action.status,
       })
@@ -110,6 +120,56 @@ export const EditActionModal = ({ action, accounts, actions = [], investments = 
             if (patch.payee !== undefined) setPayee(patch.payee)
           }}
         />
+      ) : isLoanRepayment ? (
+        <>
+          <div className="field">
+            <label htmlFor="ea-loan-debt">Debt</label>
+            <select
+              id="ea-loan-debt"
+              value={debtId}
+              disabled={loanDebtLocked}
+              onChange={(e) => setDebtId(e.target.value)}
+            >
+              <option value="">Select…</option>
+              {debts
+                .filter((d) => d.id === debtId || !loanDebtLocked)
+                .map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))}
+            </select>
+            {loanDebtLocked && (
+              <p className="muted small">
+                The repayment is already recorded against this debt — delete
+                the action and re-record it to change the debt.
+              </p>
+            )}
+          </div>
+          <div className="field">
+            <label htmlFor="ea-loan-from">Paid from</label>
+            <select
+              id="ea-loan-from"
+              value={accountIdFrom}
+              onChange={(e) => setAccountIdFrom(e.target.value)}
+            >
+              <option value="">Select…</option>
+              {/* Loan repayments are funded from bank accounts; keep the
+                  current account as an option even if it's not one so
+                  editing a legacy record never blanks out its value. */}
+              {accounts
+                .filter(
+                  (a) =>
+                    a.accountType === 'savings' || a.id === accountIdFrom,
+                )
+                .map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+            </select>
+          </div>
+        </>
       ) : isSip ? (
         <>
           <div className="field">
@@ -268,7 +328,9 @@ export const EditActionModal = ({ action, accounts, actions = [], investments = 
               ? !accountIdFrom || !payee.trim()
               : isSip
                 ? !accountIdFrom || !investmentId
-                : !accountIdTo)
+                : isLoanRepayment
+                  ? !accountIdFrom || !debtId
+                  : !accountIdTo)
           }
         >
           Save changes

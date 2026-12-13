@@ -82,6 +82,9 @@ const openAndFillScheme = (
   fireEvent.change(screen.getByLabelText('Funded from (bank account) *'), {
     target: { value: bankId },
   })
+  fireEvent.change(screen.getByLabelText('Interest rate % p.a. *'), {
+    target: { value: '8.25' },
+  })
   fireEvent.change(screen.getByLabelText('Start date *'), {
     target: { value: startDate },
   })
@@ -128,7 +131,7 @@ describe('retirement scheme store flow', () => {
         principal: 2000,
         fundingAccountId: bankId,
         startDate: '2021-06-01',
-        interestRatePct: null,
+        interestRatePct: 7.1,
       })
     })
 
@@ -137,7 +140,7 @@ describe('retirement scheme store flow', () => {
     if (inv.type !== 'nps') throw new Error('expected an NPS')
     expect(inv.principal).toBe(2000)
     expect('maturityDate' in inv).toBe(false)
-    expect(inv.interestRatePct).toBeNull()
+    expect(inv.interestRatePct).toBe(7.1)
   })
 
   it('rejects a scheme with a non-positive principal', () => {
@@ -152,7 +155,7 @@ describe('retirement scheme store flow', () => {
         principal: 0,
         fundingAccountId: bankId,
         startDate: '2020-04-01',
-        interestRatePct: null,
+        interestRatePct: 7.1,
       }),
     ).toThrow(/greater than zero/)
   })
@@ -179,7 +182,7 @@ describe('retirement scheme store flow', () => {
         principal: 1000,
         fundingAccountId: cardId,
         startDate: '2021-06-01',
-        interestRatePct: null,
+        interestRatePct: 7.1,
       }),
     ).toThrow(/bank account/)
   })
@@ -195,7 +198,7 @@ describe('retirement scheme store flow', () => {
         principal: 3000,
         fundingAccountId: store.accounts[0].id,
         startDate: '2021-06-01',
-        interestRatePct: null,
+        interestRatePct: 7.1,
       })
     })
 
@@ -264,7 +267,7 @@ describe('retirement schemes UI flow', () => {
     const store = mount((s) => <InvestmentsPage store={s} />, { router: true })
     seedBank(store)
     openAndFillScheme(store)
-    fireEvent.change(screen.getByLabelText('Interest rate % p.a. (optional)'), {
+    fireEvent.change(screen.getByLabelText('Interest rate % p.a. *'), {
       target: { value: '8.25' },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Add investment' }))

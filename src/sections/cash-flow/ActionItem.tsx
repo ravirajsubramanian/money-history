@@ -14,7 +14,8 @@ export const ActionItem = ({ action, accounts, onEdit, onDelete }: Props) => {
   const cls =
     action.type === 'creditBill' ||
     action.type === 'payment' ||
-    action.type === 'donation'
+    action.type === 'donation' ||
+    action.type === 'loanRepayment'
       ? 'action-out'
       : action.type === 'transfer' || action.type === 'sip'
         ? 'action-transfer'

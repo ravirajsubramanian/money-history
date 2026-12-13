@@ -22,14 +22,18 @@ interface Props {
 }
 
 // The form is ready to save when the name, a positive principal, a funding
-// account and both dates are filled in.
+// account, the interest rate and both dates are filled in.
 export const canSaveFixedDeposit = (values: InvestmentFormValues): boolean => {
   const amt = parseFloat(values.principal)
+  const rate =
+    values.interestRatePct.trim() === '' ? NaN : parseFloat(values.interestRatePct)
   return (
     values.name.trim().length > 0 &&
     Number.isFinite(amt) &&
     amt > 0 &&
     values.fundingAccountId !== '' &&
+    Number.isFinite(rate) &&
+    rate >= 0 &&
     values.maturityDate !== ''
   )
 }
@@ -110,7 +114,7 @@ export const FixedDepositFields = ({
     </div>
 
     <div className="field">
-      <label htmlFor="inv-rate">Interest rate % p.a. (optional)</label>
+      <label htmlFor="inv-rate">Interest rate % p.a. *</label>
       <input
         id="inv-rate"
         type="number"

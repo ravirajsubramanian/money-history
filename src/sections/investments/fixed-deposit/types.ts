@@ -46,4 +46,5 @@ export interface AddInvestmentPayload {
 // Store methods the fixed-deposit kind exposes to the UI.
 export interface FixedDepositApi {
   addInvestment: (payload: AddInvestmentPayload) => FixedDepositInvestment
+  updateInvestment: (id: string, payload: AddInvestmentPayload) => void
 }

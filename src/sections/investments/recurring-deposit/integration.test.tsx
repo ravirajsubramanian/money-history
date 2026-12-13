@@ -86,6 +86,9 @@ const openAndFillRD = (
   fireEvent.change(screen.getByLabelText('Funded from (bank account) *'), {
     target: { value: bankId },
   })
+  fireEvent.change(screen.getByLabelText('Interest rate % p.a. *'), {
+    target: { value: '6.8' },
+  })
   fireEvent.change(screen.getByLabelText('Start date *'), {
     target: { value: startDate },
   })
@@ -136,7 +139,7 @@ describe('recurring deposit store flow', () => {
           fundingAccountId: bankId,
           brokerAccountId: null,
           startDate: '2024-01-15',
-          interestRatePct: null,
+          interestRatePct: 7.1,
           interestPayout: 'on_maturity',
           maturityHandling: 'reinvest_all',
         })
@@ -168,7 +171,7 @@ describe('recurring deposit store flow', () => {
         fundingAccountId: bankId,
         brokerAccountId: null,
         startDate: '2024-01-15',
-        interestRatePct: null,
+        interestRatePct: 7.1,
         interestPayout: 'on_maturity',
         maturityHandling: 'reinvest_all',
       }),
@@ -188,7 +191,7 @@ describe('recurring deposit store flow', () => {
         fundingAccountId: bankId,
         brokerAccountId: null,
         startDate: '2024-01-15',
-        interestRatePct: null,
+        interestRatePct: 7.1,
         interestPayout: 'on_maturity',
         maturityHandling: 'reinvest_all',
       }),
@@ -209,7 +212,7 @@ describe('recurring deposit store flow', () => {
           fundingAccountId: bankId,
           brokerAccountId: null,
           startDate: '2024-01-15',
-          interestRatePct: null,
+          interestRatePct: 7.1,
           interestPayout: 'on_maturity',
           maturityHandling: 'reinvest_all',
         })
@@ -313,12 +316,14 @@ describe('recurring deposit UI flow', () => {
     expect(accountBalance(bank, store.actions, store.investments)).toBe(45_000)
     expect(store.netWorth).toBe(50_000)
 
-    // Deleting the deposit is undoable through the store API.
+    // Deleting the deposit is undoable through the store API; the delete
+    // asks for confirmation first.
     fireEvent.click(
       screen.getByRole('button', {
         name: 'Delete deposit of 15 Jan 2024 on My RD',
       }),
     )
+    fireEvent.click(screen.getByRole('button', { name: 'Delete deposit' }))
     await waitFor(() => {
       const inv = store.investments[0] as RecurringDepositInvestment
       expect(inv.deposits).toHaveLength(0)

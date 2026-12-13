@@ -47,7 +47,7 @@ const addSoonMaturingFd = (store: StoreApi, accountId: string) => {
       brokerAccountId: null,
       startDate: isoAfterDays(todayISO(), -30),
       maturityDate: isoAfterDays(todayISO(), 10),
-      interestRatePct: null,
+      interestRatePct: 7.1,
       interestPayout: 'on_maturity',
       maturityHandling: 'credit_to_savings',
     })
@@ -81,7 +81,7 @@ describe('homepage heads-up alerts', () => {
         brokerAccountId: null,
         startDate: todayISO(),
         maturityDate: isoAfterDays(todayISO(), 730),
-        interestRatePct: null,
+        interestRatePct: 7.1,
         interestPayout: 'on_maturity',
         maturityHandling: 'credit_to_savings',
       })

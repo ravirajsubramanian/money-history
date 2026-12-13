@@ -16,7 +16,7 @@ import {
   parseYearMonth,
   yearMonthOf,
 } from '../../shared/dates'
-import { validateAddAction } from '../cash-flow/logic'
+import { validateAddAction, TEMPLATE_VALIDATION_DATE } from '../cash-flow/logic'
 
 export const validateAddTemplate = (
   store: Store,
@@ -26,7 +26,7 @@ export const validateAddTemplate = (
     store,
     {
       type: payload.type,
-      date: '1970-01-01', // date irrelevant for template validation
+      date: TEMPLATE_VALIDATION_DATE, // date irrelevant for template validation
       amount: payload.amount,
       currency: payload.currency,
       accountIdFrom: payload.accountIdFrom,
@@ -34,6 +34,7 @@ export const validateAddTemplate = (
       sourceLabel: payload.sourceLabel,
       payee: payload.payee,
       investmentId: payload.investmentId,
+      debtId: payload.debtId,
       notes: payload.notes,
       status: 'auto',
     },
@@ -61,6 +62,8 @@ export const createTemplate = (
   payee: (payload.payee ?? '').trim(),
   investmentId:
     payload.type === 'sip' ? payload.investmentId ?? null : null,
+  debtId:
+    payload.type === 'loanRepayment' ? payload.debtId ?? null : null,
   notes: payload.notes,
   dayOfMonth: payload.dayOfMonth,
   status: 'active',
@@ -91,6 +94,10 @@ export const updateTemplate = (
           payee: (payload.payee ?? '').trim(),
           investmentId:
             payload.type === 'sip' ? payload.investmentId ?? null : null,
+          debtId:
+            payload.type === 'loanRepayment'
+              ? payload.debtId ?? null
+              : null,
           notes: payload.notes,
           dayOfMonth: payload.dayOfMonth,
         }
@@ -214,6 +221,7 @@ export const generatePendingRepeats = (
         accountIdTo: t.accountIdTo,
         sourceLabel: t.sourceLabel,
         payee: t.payee ?? '',
+        debtId: t.debtId ?? null,
         notes: t.notes,
         templateId: t.id,
         status: 'auto' as const,
@@ -237,6 +245,8 @@ export const markAsPaid = (
     accountIdTo: repeat.accountIdTo,
     sourceLabel: repeat.sourceLabel,
     payee: repeat.payee ?? '',
+    debtId:
+      repeat.type === 'loanRepayment' ? repeat.debtId ?? null : null,
     notes: repeat.notes,
     status: 'repeated',
     templateId: repeat.templateId,

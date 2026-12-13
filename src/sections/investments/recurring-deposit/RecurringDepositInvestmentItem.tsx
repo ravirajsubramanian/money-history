@@ -5,6 +5,7 @@ import { Modal } from '../../../ui/Modal'
 import { formatCurrency, formatDate } from '../../../shared/format'
 import type { StoreApi } from '../../../core/useStore'
 import type { Investment } from '../types'
+import type { RDDeposit } from './types'
 import { RDDepositForm } from './RDDepositForm'
 import { rdDeposited } from './logic'
 import {
@@ -20,6 +21,7 @@ interface Props {
 
 export const RecurringDepositInvestmentItem = ({ store, inv, accountName }: Props) => {
   const [deleting, setDeleting] = useState(false)
+  const [deletingDeposit, setDeletingDeposit] = useState<RDDeposit | null>(null)
   return (
     <li className="account-item">
       <div>
@@ -47,7 +49,7 @@ export const RecurringDepositInvestmentItem = ({ store, inv, accountName }: Prop
                 {formatCurrency(dep.amount, inv.currency)}{' '}
                 <button
                   className="text-link danger"
-                  onClick={() => store.removeRDDeposit(inv.id, dep.id)}
+                  onClick={() => setDeletingDeposit(dep)}
                   aria-label={`Delete deposit of ${formatDate(dep.date)} on ${inv.name}`}
                 >
                   Delete
@@ -72,6 +74,36 @@ export const RecurringDepositInvestmentItem = ({ store, inv, accountName }: Prop
           </button>
         </div>
       </div>
+      {deletingDeposit && (
+        <Modal
+          open
+          title="Delete this deposit?"
+          onClose={() => setDeletingDeposit(null)}
+        >
+          <p>
+            The deposit of {formatCurrency(deletingDeposit.amount, inv.currency)}{' '}
+            on {formatDate(deletingDeposit.date)} will go back to the funding
+            bank account. You can undo this for a few seconds afterwards.
+          </p>
+          <div className="modal-actions">
+            <button
+              className="btn ghost"
+              onClick={() => setDeletingDeposit(null)}
+            >
+              Cancel
+            </button>
+            <button
+              className="btn primary"
+              onClick={() => {
+                store.removeRDDeposit(inv.id, deletingDeposit.id)
+                setDeletingDeposit(null)
+              }}
+            >
+              Delete deposit
+            </button>
+          </div>
+        </Modal>
+      )}
       {deleting && (
         <Modal
           open

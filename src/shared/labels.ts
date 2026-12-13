@@ -83,8 +83,11 @@ export const INVESTMENT_TYPE_LABEL: Record<InvestmentType, string> = {
 
 // Human-readable name for a debt category. Credit cards are accounts shown
 // in the Debts section, so there is no credit-card debt category.
-export const debtCategoryLabel = (category: DebtCategory): string =>
-  category === 'mortgage' ? 'Mortgage loan' : 'Loan'
+export const debtCategoryLabel = (category: DebtCategory): string => {
+  if (category === 'mortgage') return 'Mortgage loan'
+  if (category === 'other') return 'Others'
+  return 'Loan'
+}
 
 // How often a bond's coupon is paid, for forms and holding cards.
 export const COUPON_FREQUENCY_LABEL: Record<CouponFrequency, string> = {
@@ -123,6 +126,9 @@ export const actionLabel = (action: Action, accounts: Account[]): string => {
   if (action.type === 'sip') {
     return 'SIP deduction'
   }
+  if (action.type === 'loanRepayment') {
+    return 'Loan repayment'
+  }
   if (action.type === 'payment') {
     return `Paid ${action.payee || 'external payee'}`
   }
@@ -145,6 +151,9 @@ export const pendingLabel = (
   }
   if (p.type === 'sip') {
     return 'SIP deduction'
+  }
+  if (p.type === 'loanRepayment') {
+    return 'Loan repayment'
   }
   if (p.type === 'payment') {
     return `Paid ${p.payee || 'external payee'}`
@@ -178,6 +187,10 @@ export const pendingDetail = (
   if (p.type === 'sip') {
     return 'Automatic mutual-fund SIP'
   }
+  if (p.type === 'loanRepayment') {
+    const from = accounts.find((a) => a.id === p.accountIdFrom)
+    return `${from ? from.name : 'Account'} → loan repayment`
+  }
   const from = accounts.find((a) => a.id === p.accountIdFrom)
   const to = accounts.find((a) => a.id === p.accountIdTo)
   return `${from ? from.name : 'Account'} → ${to ? to.name : 'Account'}`
@@ -197,7 +210,8 @@ export const templateName = (
 // needs no prefix.
 export const actionSign = (type: ActionType): string => {
   if (type === 'salary') return '+'
-  if (type === 'payment' || type === 'donation') return '−'
+  if (type === 'payment' || type === 'donation' || type === 'loanRepayment')
+    return '−'
   if (type === 'transfer' || type === 'sip') return '·'
   return ''
 }

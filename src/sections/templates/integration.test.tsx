@@ -400,6 +400,10 @@ describe('CashFlowPage recurring template flow', () => {
         document.querySelector('.pending-item .text-link.danger')!,
       )
     })
+    // The dismiss asks for confirmation first.
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+    })
 
     await waitFor(() => {
       expect(document.querySelector('.pending-item')).toBeNull()
@@ -434,6 +438,9 @@ describe('CashFlowPage recurring template flow', () => {
         document.querySelector('.pending-item .text-link.danger')!,
       )
     })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+    })
     await waitFor(() => {
       expect(document.querySelector('.pending-item')).toBeNull()
     })
@@ -449,6 +456,9 @@ describe('CashFlowPage recurring template flow', () => {
       fireEvent.click(
         document.querySelector('.pending-item .text-link.danger')!,
       )
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
     })
     await waitFor(() => {
       expect(document.querySelector('.pending-item')).toBeNull()

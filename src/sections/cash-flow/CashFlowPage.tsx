@@ -47,6 +47,7 @@ type TypeFilter =
   | 'payment'
   | 'sip'
   | 'donation'
+  | 'loanRepayment'
 
 // The history filter bar, in display order.
 const TYPE_FILTERS: ReadonlyArray<{ id: TypeFilter; label: string }> = [
@@ -57,6 +58,7 @@ const TYPE_FILTERS: ReadonlyArray<{ id: TypeFilter; label: string }> = [
   { id: 'donation', label: 'Donations' },
   { id: 'creditBill', label: 'Card bills' },
   { id: 'payment', label: 'Payments' },
+  { id: 'loanRepayment', label: 'Loan repayments' },
 ]
 
 export const CashFlowPage = ({ store }: Props) => {
@@ -66,6 +68,8 @@ export const CashFlowPage = ({ store }: Props) => {
   const [payingRepeat, setPayingRepeat] = useState<PendingRepeat | null>(null)
   const [editingTemplate, setEditingTemplate] = useState<CashFlowTemplate | null>(null)
   const [deletingTemplate, setDeletingTemplate] = useState<CashFlowTemplate | null>(null)
+  const [deletingAction, setDeletingAction] = useState<Action | null>(null)
+  const [dismissingRepeat, setDismissingRepeat] = useState<PendingRepeat | null>(null)
   const [editingAction, setEditingAction] = useState<Action | null>(null)
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all')
   const [query, setQuery] = useState('')
@@ -131,7 +135,8 @@ export const CashFlowPage = ({ store }: Props) => {
         const paid = subtotalByCurrency((a) => a.type === 'payment')
         const invested = subtotalByCurrency((a) => a.type === 'sip')
         const donated = subtotalByCurrency((a) => a.type === 'donation')
-        return { ym, items: sorted, income, moved, billed, paid, invested, donated }
+        const repaid = subtotalByCurrency((a) => a.type === 'loanRepayment')
+        return { ym, items: sorted, income, moved, billed, paid, invested, donated, repaid }
       })
   }, [filtered])
 
@@ -211,7 +216,7 @@ export const CashFlowPage = ({ store }: Props) => {
                 key={p.id}
                 repeat={p}
                 accounts={accounts}
-                onDelete={() => store.deletePendingRepeat(p)}
+                onDelete={() => setDismissingRepeat(p)}
                 onMarkPaid={() => setPayingRepeat(p)}
               />
             ))}
@@ -277,7 +282,8 @@ export const CashFlowPage = ({ store }: Props) => {
                   {g.paid.length > 0 && (<>{g.paid.map(([cur, amt]) => <span key={cur}>Paid {formatCurrency(amt, cur)}{' '}</span>)}</>)}
                   {g.invested.length > 0 && (<>{g.invested.map(([cur, amt]) => <span key={cur}>SIP {formatCurrency(amt, cur)}{' '}</span>)}</>)}
                   {g.donated.length > 0 && (<>{g.donated.map(([cur, amt]) => <span key={cur}>Donated {formatCurrency(amt, cur)}{' '}</span>)}</>)}
-                  {g.income.length === 0 && g.moved.length === 0 && g.billed.length === 0 && g.paid.length === 0 && g.invested.length === 0 && g.donated.length === 0 && <>{g.items.length} action{g.items.length === 1 ? '' : 's'}</>}
+                  {g.repaid.length > 0 && (<>{g.repaid.map(([cur, amt]) => <span key={cur}>Loans {formatCurrency(amt, cur)}{' '}</span>)}</>)}
+                  {g.income.length === 0 && g.moved.length === 0 && g.billed.length === 0 && g.paid.length === 0 && g.invested.length === 0 && g.donated.length === 0 && g.repaid.length === 0 && <>{g.items.length} action{g.items.length === 1 ? '' : 's'}</>}
                 </span>
               </div>
               <ul className="action-list">
@@ -287,7 +293,7 @@ export const CashFlowPage = ({ store }: Props) => {
                     action={action}
                     accounts={accounts}
                     onEdit={() => setEditingAction(action)}
-                    onDelete={() => store.removeAction(action.id)}
+                    onDelete={() => setDeletingAction(action)}
                   />
                 ))}
               </ul>
@@ -333,6 +339,7 @@ export const CashFlowPage = ({ store }: Props) => {
       {payingRepeat != null && (
         <MarkPaidModal
           repeat={payingRepeat}
+          error={store.error}
           onClose={() => setPayingRepeat(null)}
           onConfirm={(amount) => {
             const action = store.markAsPaid({ ...payingRepeat, amount })
@@ -347,6 +354,7 @@ export const CashFlowPage = ({ store }: Props) => {
           accounts={accounts}
           actions={actions}
           investments={store.investments}
+          debts={store.debts}
           onClose={() => setEditingTemplate(null)}
           onSave={(payload) => {
             store.updateTemplate(editingTemplate.id, payload)
@@ -384,12 +392,74 @@ export const CashFlowPage = ({ store }: Props) => {
         </Modal>
       )}
 
+      {deletingAction != null && (
+        <Modal
+          open
+          title="Delete action?"
+          onClose={() => setDeletingAction(null)}
+        >
+          <p>
+            This recorded action will be removed and the affected account
+            balances will change. You can undo this for a few seconds
+            afterwards.
+          </p>
+          <div className="modal-actions">
+            <button className="btn ghost" onClick={() => setDeletingAction(null)}>
+              Cancel
+            </button>
+            <button
+              className="btn primary"
+              onClick={() => {
+                store.removeAction(deletingAction.id)
+                setDeletingAction(null)
+              }}
+            >
+              Delete action
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {dismissingRepeat != null && (
+        <Modal
+          open
+          title="Dismiss this pending payment?"
+          onClose={() => setDismissingRepeat(null)}
+        >
+          <p>
+            The payment for this month will be dismissed without recording it.
+            You can undo this for a few seconds afterwards.
+          </p>
+          <div className="modal-actions">
+            <button className="btn ghost" onClick={() => setDismissingRepeat(null)}>
+              Cancel
+            </button>
+            <button
+              className="btn primary"
+              onClick={() => {
+                store.deletePendingRepeat(dismissingRepeat)
+                setDismissingRepeat(null)
+              }}
+            >
+              Dismiss
+            </button>
+          </div>
+        </Modal>
+      )}
+
       {editingAction != null && (
         <EditActionModal
           action={editingAction}
           accounts={accounts}
           actions={actions}
           investments={store.investments}
+          debts={store.debts}
+          loanDebtLocked={
+            editingAction.type === 'loanRepayment' &&
+            store.debts.some((d) =>
+              d.payments.some((p) => p.actionId === editingAction.id),
+            )
+          }
           onClose={() => setEditingAction(null)}
           onSave={(payload) => {
             store.updateAction(editingAction.id, payload)

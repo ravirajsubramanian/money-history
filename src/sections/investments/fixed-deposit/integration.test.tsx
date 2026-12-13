@@ -75,6 +75,9 @@ const openAndFill = (
   fireEvent.change(screen.getByLabelText('Funded from (bank account) *'), {
     target: { value: bankId },
   })
+  fireEvent.change(screen.getByLabelText('Interest rate % p.a. *'), {
+    target: { value: '7.1' },
+  })
   fireEvent.change(screen.getByLabelText('Maturity date *'), {
     target: { value: maturity },
   })
@@ -123,7 +126,7 @@ describe('investment store flow', () => {
         brokerAccountId: null,
         startDate: '2024-01-15',
         maturityDate: '2029-01-15',
-        interestRatePct: null,
+        interestRatePct: 7.1,
         interestPayout: 'monthly',
         maturityHandling: 'credit_to_savings',
       }),
@@ -154,7 +157,7 @@ describe('investment store flow', () => {
         brokerAccountId: null,
         startDate: '2024-01-15',
         maturityDate: '2029-01-15',
-        interestRatePct: null,
+        interestRatePct: 7.1,
         interestPayout: 'monthly',
         maturityHandling: 'credit_to_savings',
       }),
@@ -252,7 +255,7 @@ describe('investments UI flow', () => {
         brokerAccountId: null,
         startDate: '2024-01-15',
         maturityDate: '2029-01-15',
-        interestRatePct: null,
+        interestRatePct: 7.1,
         interestPayout: 'on_maturity',
         maturityHandling: 'reinvest_all',
       })
@@ -264,5 +267,47 @@ describe('investments UI flow', () => {
     expect(
       screen.getByText(/1 investment/),
     ).toBeInTheDocument()
+  })
+
+  it('edits a fixed deposit from the holding card', async () => {
+    const store = mount((s) => <InvestmentsPage store={s} />, { router: true })
+    const bankId = seedBank(store)
+    act(() => {
+      store.addInvestment({
+        type: 'fixed_deposit',
+        name: 'Emergency Fund FD',
+        currency: 'INR',
+        principal: 5000,
+        fundingAccountId: bankId,
+        brokerAccountId: null,
+        startDate: '2024-01-15',
+        maturityDate: '2029-01-15',
+        interestRatePct: 7.1,
+        interestPayout: 'on_maturity',
+        maturityHandling: 'reinvest_all',
+      })
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Emergency Fund FD' }))
+    fireEvent.change(screen.getByLabelText('Principal *'), {
+      target: { value: '6000' },
+    })
+    fireEvent.change(screen.getByLabelText('Interest rate % p.a. *'), {
+      target: { value: '7.5' },
+    })
+    fireEvent.change(screen.getByLabelText('Maturity date *'), {
+      target: { value: '2030-01-15' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+
+    await waitFor(() => {
+      const inv = store.investments[0] as FixedDepositInvestment
+      expect(inv.principal).toBe(6000)
+      expect(inv.interestRatePct).toBe(7.5)
+      expect(inv.maturityDate).toBe('2030-01-15')
+      expect(inv.name).toBe('Emergency Fund FD')
+    })
+    // Net worth is unchanged: the edit moved no money.
+    expect(store.netWorth).toBe(10_000)
   })
 })

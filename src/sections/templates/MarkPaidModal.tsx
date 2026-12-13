@@ -6,13 +6,16 @@ import type { PendingRepeat } from './types'
 
 interface Props {
   repeat: PendingRepeat
+  // A validation error from a failed confirm attempt (set by the store),
+  // shown inside the modal so the user learns why nothing happened.
+  error?: string | null
   onClose: () => void
   onConfirm: (amount: number) => void
 }
 
 // Confirm a pending repeat as paid, with an optional amount adjustment that
 // applies to this month only (the template is left unchanged).
-export const MarkPaidModal = ({ repeat, onClose, onConfirm }: Props) => {
+export const MarkPaidModal = ({ repeat, error, onClose, onConfirm }: Props) => {
   const [value, setValue] = useState<string>(() => repeat.amount.toString())
   // A credit-card bill repeat is paid as a negative amount; others positive.
   const isCreditBill = repeat.type === 'creditBill'
@@ -41,6 +44,9 @@ export const MarkPaidModal = ({ repeat, onClose, onConfirm }: Props) => {
           Only this month&apos;s payment is affected. The template stays unchanged.
         </p>
       </div>
+
+      {error && <div className="error-banner">{error}</div>}
+
       <div className="modal-actions">
         <button className="btn ghost" onClick={onClose}>
           Cancel

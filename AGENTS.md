@@ -14,6 +14,8 @@ Money moves through a set of accounts. The flow is:
 - Add money to **stock broker account** for direct stock investments
 - Send money to **wife** for expenses from **Bank Account 2**
 - Send money to **parents** for expenses from **Bank Account 2**
+- Repay loan EMIs from **Bank Account 2** (loan-repayment templates record
+  the debt payment and the funding transfer together)
 - Donate from **Bank Account 1**
 - Transfer to **PPF account** for investment from **Bank Account 1**
 - Pay rent from **Bank Account 2**
@@ -22,15 +24,21 @@ Money moves through a set of accounts. The flow is:
 
 ## Debts
 
-- Debts (mortgage loans and other loans, with or without EMIs) are tracked in
-  their own section; their outstanding balance reduces net worth.
+- Debts (mortgage loans, other loans and general "Others" debts) are tracked in
+  their own section; their outstanding balance reduces net worth. Each debt
+  may carry optional reference details: loan provider, loan account number,
+  tenure and loan completion date — recorded and displayed only.
 - Credit cards are **accounts**, not debts: they are listed in the Debts
   section but keep their account properties (bills, payoffs via transfers).
   The same card is never modelled as both.
 - Repaying a debt is **two manual steps** for one real-world event: record
   the payment under Debts (part or full), and record the funding transfer
   from **Bank Account 2** under Cash Flow. There is no automatic cross-check
-  yet, so both steps must be done.
+  yet, so both steps must be done. A **loan-repayment template** is the
+  exception: marking its pending repeat as paid records the debt payment and
+  the funding transfer together (deleting the action removes the payment
+  too, and undo restores both). A debt referenced by a loan-repayment
+  template or a recorded action cannot be deleted — remove those first.
 - Notes on a debt carry details like account numbers, mortgage details and
   location.
 
@@ -51,6 +59,10 @@ Money moves through a set of accounts. The flow is:
   deleting a recorded SIP removes its purchase too, and undo restores both.
 - A **donation** (`donation` action) pays an external cause (named in the
   payee field), like a payment, and reduces the paying account's balance.
+- A **loan repayment** (`loanRepayment` action) is produced by templates
+  only: it repays a tracked debt (named by `debtId`) from a bank account and
+  records the matching debt payment in one step. Every delete operation in
+  the app asks for a confirmation dialog first.
 - **Automatic templates**: SIP and donation templates record themselves when
   their scheduled day of the current month arrives (swept when the store
   loads — months not opened are not chased, and a template whose fund is gone
@@ -64,7 +76,10 @@ Money moves through a set of accounts. The flow is:
   funded from a bank account and valued at the deposited principal. Their
   lock-in is fixed by the scheme (15 years for PPF, 21 for SSY — see
   `LOCK_IN_YEARS` in `src/config.ts`), so the maturity date is derived from
-  the start date, never entered.
+  the start date, never entered. The interest rate is mandatory for FDs, RDs,
+  PPF, SSY, EPF and NPS (name, amount, funding account and dates were always
+  required too); a fixed deposit is editable from its holding card. An
+  older deposit saved without a rate asks for one when it is next edited.
 - **EPF** and **NPS** are retirement schemes tracked like PPF and SSY — funded
   from a bank account and valued at the deposited principal — but with **no
   derived maturity date**: EPF has no fixed statutory term, and NPS locks in
@@ -128,7 +143,7 @@ Money moves through a set of accounts. The flow is:
   read-only. Outflow buckets mirror how money is recorded: a credit-bill
   month shows the billed amount under *credit bills* and its payoff under
   *transfers* (payoffs are transfers), and internal account transfers count
-  under *transfers* too.
+  under *transfers* too. Loan repayments count under *payments*.
 
 ## Project Structure
 

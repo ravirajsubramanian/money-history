@@ -159,6 +159,8 @@ describe('tax page', () => {
     fireEvent.click(
       screen.getByRole('button', { name: 'Delete advance tax of 2024-25' }),
     )
+    // The delete asks for confirmation first.
+    fireEvent.click(screen.getByRole('button', { name: 'Delete payment' }))
     expect(store.tax.advanceTaxes).toHaveLength(0)
     expect(store.lastDeleted?.kind).toBe('advance_tax')
 

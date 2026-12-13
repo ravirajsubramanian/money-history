@@ -9,7 +9,9 @@
 // model), and internal account-to-account transfers count under 'transfers'
 // too — the buckets mirror how money is recorded, not a spend classification.
 // A mutual-fund SIP action is an investment outflow ('investments'); a
-// donation is a payment to an external cause ('payments'). The SIP's later
+// donation is a payment to an external cause ('payments'); a loan repayment
+// is a payment against an obligation outside the tracked accounts
+// ('payments'). The SIP's later
 // NAV purchase carries no funding account, so it is never double-counted.
 export type OutflowCategory =
   | 'transfers'
@@ -23,7 +25,7 @@ export interface MonthSummary {
   outflowByCategory: {
     transfers: number // transfer actions
     creditBills: number // credit-bill actions, at the billed (positive) amount
-    payments: number // payments to external payees
+    payments: number // payments to external payees and loan repayments
     investments: number // money leaving accounts into investments (net)
   }
 }

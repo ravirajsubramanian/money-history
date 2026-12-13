@@ -227,13 +227,13 @@ describe('validateAddLockInInvestment', () => {
     ).not.toThrow()
   })
 
-  it('rejects a negative interest rate but allows null', () => {
+  it('requires an interest rate and rejects a negative one', () => {
     expect(() =>
       validateAddLockInInvestment(store, lockInPayload({ interestRatePct: -1 })),
     ).toThrow(ValidationError)
     expect(() =>
       validateAddLockInInvestment(store, lockInPayload({ interestRatePct: null })),
-    ).not.toThrow()
+    ).toThrow(ValidationError)
   })
 })
 

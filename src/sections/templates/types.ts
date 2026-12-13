@@ -19,6 +19,7 @@ export interface CashFlowTemplate {
   sourceLabel: string
   payee?: string // external payee name, for type 'payment' / 'donation'
   investmentId?: string | null // SIP target mutual-fund holding, for type 'sip'
+  debtId?: string | null // debt being repaid, for type 'loanRepayment'
   notes: string
   dayOfMonth: number // 1..31 recurring anchor
   status: CashFlowTemplateStatus // per-month include/exclude
@@ -38,6 +39,7 @@ export interface PendingRepeat {
   accountIdTo: string // '' for a payment
   sourceLabel: string
   payee?: string // external payee name, for type 'payment'
+  debtId?: string | null // debt being repaid, for type 'loanRepayment'
   notes: string
   templateId: string
   status: ActionStatus // 'auto' while pending
@@ -53,6 +55,7 @@ export interface AddTemplatePayload {
   sourceLabel: string
   payee?: string // external payee name, for type 'payment' / 'donation'
   investmentId?: string | null // SIP target mutual-fund holding, for type 'sip'
+  debtId?: string | null // debt being repaid, for type 'loanRepayment'
   notes: string
 }
 
