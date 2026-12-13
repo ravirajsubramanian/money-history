@@ -7,6 +7,7 @@ import { CashFlowPage } from './sections/cash-flow/CashFlowPage'
 import { AccountsPage } from './sections/accounts/AccountsPage'
 import { InvestmentsPage } from './sections/investments/InvestmentsPage'
 import { ReportsPage } from './sections/reports/ReportsPage'
+import { TaxPage } from './sections/tax/TaxPage'
 
 export const App = () => {
   const store = useStore()
@@ -22,6 +23,7 @@ export const App = () => {
             element={<InvestmentsPage store={store} />}
           />
           <Route path="/reports" element={<ReportsPage store={store} />} />
+          <Route path="/tax" element={<TaxPage store={store} />} />
           <Route path="*" element={<HomePage store={store} />} />
         </Route>
       </Routes>

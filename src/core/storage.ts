@@ -1,5 +1,10 @@
 // Core localStorage persistence for the store.
 import type { Store } from './types'
+import type { AdvanceTaxPayment, TaxSettings } from '../sections/tax/types'
+import {
+  createDefaultTaxSettings,
+  isValidFinancialYear,
+} from '../sections/tax/logic'
 import { STORAGE_KEY } from './types'
 
 // A persisted snapshot is trusted only if it has the shape this version
@@ -19,6 +24,43 @@ const isWellFormedSnapshot = (value: unknown): boolean => {
   )
 }
 
+// Default tax settings live in the tax section; see createDefaultTaxSettings.
+
+// A persisted advance-tax payment is trusted only if it has the shape this
+// version writes; a hand-edited or truncated record is dropped.
+const isWellFormedAdvanceTax = (value: unknown): boolean => {
+  if (typeof value !== 'object' || value === null) return false
+  const p = value as Record<string, unknown>
+  return (
+    typeof p.id === 'string' &&
+    typeof p.financialYear === 'string' &&
+    isValidFinancialYear(p.financialYear) &&
+    typeof p.notes === 'string' &&
+    typeof p.amount === 'number' &&
+    Number.isFinite(p.amount) &&
+    p.amount > 0
+  )
+}
+
+// A persisted tax settings object is trusted only if it has the shape this
+// version writes; otherwise the defaults are used.
+const normalizeTaxSettings = (value: unknown): TaxSettings => {
+  if (typeof value !== 'object' || value === null) return createDefaultTaxSettings()
+  const t = value as Record<string, unknown>
+  const regime = t.regime === 'old' || t.regime === 'new' ? t.regime : 'new'
+  const slabRatePct =
+    typeof t.slabRatePct === 'number' &&
+    Number.isFinite(t.slabRatePct) &&
+    t.slabRatePct >= 0 &&
+    t.slabRatePct <= 100
+      ? t.slabRatePct
+      : 0
+  const advanceTaxes = Array.isArray(t.advanceTaxes)
+    ? t.advanceTaxes.filter(isWellFormedAdvanceTax) as AdvanceTaxPayment[]
+    : []
+  return { regime, slabRatePct, advanceTaxes }
+}
+
 export const createEmptyStore = (): Store => ({
   accounts: [],
   actions: [],
@@ -26,6 +68,7 @@ export const createEmptyStore = (): Store => ({
   investments: [],
   debts: [],
   snapshots: [],
+  tax: createDefaultTaxSettings(),
 })
 
 export { STORAGE_KEY }
@@ -44,6 +87,7 @@ export const loadStore = (): Store => {
       snapshots: Array.isArray(parsed.snapshots)
         ? parsed.snapshots.filter(isWellFormedSnapshot)
         : [],
+      tax: normalizeTaxSettings(parsed.tax),
     }
   } catch {
     return createEmptyStore()

@@ -63,7 +63,7 @@ const storeWith = (accounts: Account[], investments: Investment[] = []): Store =
   templates: [],
   investments,
   debts: [],
-  snapshots: [],
+  snapshots: [], tax: { regime: 'new', slabRatePct: 0, advanceTaxes: [] },
 })
 
 const propertyPayload = (

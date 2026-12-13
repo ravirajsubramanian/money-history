@@ -157,6 +157,18 @@ import {
   restoreSnapshot,
 } from '../sections/history/logic'
 
+import type {
+  RecordAdvanceTaxPayload,
+  UpdateTaxSettingsPayload,
+} from '../sections/tax/types'
+import {
+  createAdvanceTaxPayment,
+  removeAdvanceTax,
+  restoreAdvanceTax,
+  validateAdvanceTax,
+  validateUpdateTaxSettings,
+} from '../sections/tax/logic'
+
 type StorageState = {
   store: Store
   error: string | null
@@ -356,6 +368,18 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       store = {
         ...s,
         snapshots: restoreSnapshot(s.snapshots, deleted.item, deleted.index),
+      }
+    } else if (deleted.kind === 'advance_tax') {
+      store = {
+        ...s,
+        tax: {
+          ...s.tax,
+          advanceTaxes: restoreAdvanceTax(
+            s.tax.advanceTaxes,
+            deleted.item,
+            deleted.index,
+          ),
+        },
       }
     } else {
       store = { ...s, templates: restorePendingRepeat(s, deleted.item) }
@@ -894,6 +918,73 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
     return snapshot
   }, [commit])
 
+  const updateTaxSettingsAction = useCallback(
+    (payload: UpdateTaxSettingsPayload) => {
+      try {
+        validateUpdateTaxSettings(payload)
+      } catch (e) {
+        stateRef.current = {
+          ...stateRef.current,
+          error:
+            e instanceof Error ? e.message : 'Could not save the settings.',
+        }
+        flush()
+        return
+      }
+      commit(() => ({
+        tax: {
+          ...stateRef.current.store.tax,
+          regime: payload.regime,
+          slabRatePct: payload.slabRatePct,
+        },
+      }))
+    },
+    [commit, flush],
+  )
+
+  const recordAdvanceTaxAction = useCallback(
+    (payload: RecordAdvanceTaxPayload) => {
+      try {
+        validateAdvanceTax(payload)
+      } catch (e) {
+        stateRef.current = {
+          ...stateRef.current,
+          error:
+            e instanceof Error ? e.message : 'Could not record the payment.',
+        }
+        flush()
+        return null
+      }
+      const payment = createAdvanceTaxPayment(payload)
+      commit((store) => ({
+        tax: {
+          ...store.tax,
+          advanceTaxes: [...store.tax.advanceTaxes, payment],
+        },
+      }))
+      return payment
+    },
+    [commit, flush],
+  )
+
+  const removeAdvanceTaxAction = useCallback(
+    (id: string) => {
+      const advanceTaxes = stateRef.current.store.tax.advanceTaxes
+      const item = advanceTaxes.find((p) => p.id === id)
+      const index = item ? advanceTaxes.indexOf(item) : -1
+      commit(
+        () => ({
+          tax: {
+            ...stateRef.current.store.tax,
+            advanceTaxes: removeAdvanceTax(advanceTaxes, id),
+          },
+        }),
+        item ? { kind: 'advance_tax', item, index } : null,
+      )
+    },
+    [commit],
+  )
+
   const removeSnapshotAction = useCallback(
     (id: string) => {
       const snapshots = stateRef.current.store.snapshots
@@ -933,6 +1024,7 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       investments: store.investments,
       debts: store.debts,
       snapshots: store.snapshots,
+      tax: store.tax,
       pendingRepeats,
       viewedYearMonth,
       netWorth: nw,
@@ -982,6 +1074,9 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       addDebtPayment: addDebtPaymentAction,
       addSnapshot: addSnapshotAction,
       removeSnapshot: removeSnapshotAction,
+      updateTaxSettings: updateTaxSettingsAction,
+      recordAdvanceTax: recordAdvanceTaxAction,
+      removeAdvanceTax: removeAdvanceTaxAction,
     }
   } else {
     const o = objRef.current
@@ -991,6 +1086,7 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
     o.investments = store.investments
     o.debts = store.debts
     o.snapshots = store.snapshots
+    o.tax = store.tax
     o.pendingRepeats = pendingRepeats
     o.viewedYearMonth = viewedYearMonth
     o.netWorth = nw

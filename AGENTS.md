@@ -121,6 +121,18 @@ types, localStorage, net worth, `useStore`). Cross-section behaviour
 tests live in `src/tests/`. When changing a section, you should only
 need that section's folder plus `shared/` and `core/types.ts`.
 
+## Taxes
+
+- The **Tax** page reports capital gains and tax per financial year
+  (April–March). Gains come only from recorded transactions: security
+  redeems at average cost and gold sales with a known purchase price.
+  Bonds are excluded — their cost basis is not modelled yet.
+- Income tax on salary is **assumed already paid**; only the gains are
+  taxed, at the user's chosen regime and current slab rate as a simple
+  marginal estimate.
+- Advance tax paid per financial year can be recorded and is deducted from
+  the tax on gains; a negative balance means overpaid.
+
 ## Working Notes
 
 - This is a personal, single-user tool. Keep it simple.
