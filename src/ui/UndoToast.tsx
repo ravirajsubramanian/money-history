@@ -15,6 +15,7 @@ const KIND_LABEL: Record<string, string> = {
   gold_item: 'Gold item',
   debt: 'Debt',
   snapshot: 'Snapshot',
+  advance_tax: 'Advance tax payment',
 }
 
 export const UndoToast = ({ store }: { store: StoreApi }) => {

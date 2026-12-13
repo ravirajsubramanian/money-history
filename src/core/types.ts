@@ -18,6 +18,7 @@ import type { BondTransaction } from '../sections/investments/bonds/types'
 import type { RDDeposit } from '../sections/investments/recurring-deposit/types'
 import type { GoldItem } from '../sections/investments/gold/types'
 import type { SecurityTransaction } from '../sections/investments/securities/types'
+import type { AdvanceTaxPayment, TaxApi, TaxSettings } from '../sections/tax/types'
 
 export const STORAGE_KEY = 'money-history.v1'
 
@@ -28,6 +29,7 @@ export interface Store {
   investments: Investment[]
   debts: Debt[]
   snapshots: HistorySnapshot[]
+  tax: TaxSettings
 }
 
 /** The lists net worth is computed from. A named snapshot object (rather than
@@ -53,6 +55,7 @@ export type DeletedRef =
   | { kind: 'transaction'; investmentId: string; index: number; item: SecurityTransaction }
   | { kind: 'debt'; item: Debt; index: number }
   | { kind: 'snapshot'; item: HistorySnapshot; index: number }
+  | { kind: 'advance_tax'; item: AdvanceTaxPayment; index: number }
 
 // Session-only undo support for the last destructive operation.
 export interface UndoApi {
@@ -73,6 +76,7 @@ export interface StoreApi
     DebtsApi,
     InvestmentsApi,
     HistoryApi,
+    TaxApi,
     UndoApi {
   netWorth: number
   error: string | null

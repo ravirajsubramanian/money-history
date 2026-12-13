@@ -75,7 +75,7 @@ const storeWith = (accounts: Account[]): Store => ({
   templates: [],
   investments: [],
   debts: [],
-  snapshots: [],
+  snapshots: [], tax: { regime: 'new', slabRatePct: 0, advanceTaxes: [] },
 })
 
 const itemPayload = (

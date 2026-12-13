@@ -37,6 +37,12 @@ export const Layout = () => (
         >
           Reports
         </NavLink>
+        <NavLink
+          to="/tax"
+          className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
+        >
+          Tax
+        </NavLink>
       </nav>
     </header>
     <main className="app-main">
