@@ -205,6 +205,34 @@ const allocationCategory = (inv: Investment): { key: string; label: string } => 
   }
 }
 
+// The broad asset class an investment belongs to, for the by-class view of
+// the allocation. Only five classes are distinguished: everything that is a
+// savings-type instrument (deposits, bonds, PPF/SSY, EPF/NPS) counts as
+// savings; stocks, mutual funds, RSUs and foreign holdings are equity.
+const allocationAssetClass = (
+  inv: Investment,
+): { key: string; label: string } => {
+  switch (inv.type) {
+    case 'fixed_deposit':
+    case 'recurring_deposit':
+    case 'bond':
+    case 'ppf':
+    case 'ssy':
+    case 'epf':
+    case 'nps':
+      return { key: 'savings', label: 'Savings instruments' }
+    case 'gold':
+      return { key: 'gold', label: 'Gold' }
+    case 'stock':
+    case 'mutual_fund':
+    case 'rsu':
+    case 'foreign_investment':
+      return { key: 'equity', label: 'Equity' }
+    case 'real_estate':
+      return { key: 'real_estate', label: 'Real estate' }
+  }
+}
+
 // The asset-allocation breakdown of the homepage: bank-account cash plus
 // every investment grouped into categories. Slices with no positive value
 // are omitted (an all-redeemed security or an overdrawn account does not
@@ -215,15 +243,68 @@ export const assetAllocation = (
   accounts: Account[],
   balances: Record<string, number>,
   investments: Investment[],
+): AllocationSlice[] =>
+  aggregateAllocations(
+    [
+      ...accounts.map((a) => ({
+        key: 'cash',
+        label: 'Cash',
+        currency: a.currency,
+        value: balances[a.id] ?? 0,
+      })),
+      ...investments.map((inv) => {
+        const category = allocationCategory(inv)
+        return {
+          key: category.key,
+          label: category.label,
+          currency: inv.currency,
+          value: investmentValue(inv),
+        }
+      }),
+    ],
+  )
+
+// The by-asset-class breakdown of the homepage: the same records collapsed
+// into the five broad classes (cash, savings instruments, gold, equity, real
+// estate) so the split between asset classes is readable at a glance.
+export const assetClassAllocation = (
+  accounts: Account[],
+  balances: Record<string, number>,
+  investments: Investment[],
+): AllocationSlice[] =>
+  aggregateAllocations(
+    [
+      ...accounts.map((a) => ({
+        key: 'cash',
+        label: 'Cash',
+        currency: a.currency,
+        value: balances[a.id] ?? 0,
+      })),
+      ...investments.map((inv) => {
+        const category = allocationAssetClass(inv)
+        return {
+          key: category.key,
+          label: category.label,
+          currency: inv.currency,
+          value: investmentValue(inv),
+        }
+      }),
+    ],
+  )
+
+// Shared aggregation: sums the entries by key, dropping non-positive values
+// and returning slices sorted by value descending.
+const aggregateAllocations = (
+  entries: {
+    key: string
+    label: string
+    currency: string
+    value: number
+  }[],
 ): AllocationSlice[] => {
   const totals = new Map<string, AllocationSlice>()
-  const add = (
-    key: string,
-    label: string,
-    currency: string,
-    value: number,
-  ): void => {
-    if (!(value > 0)) return
+  for (const { key, label, currency, value } of entries) {
+    if (!(value > 0)) continue
     let existing = totals.get(key)
     if (!existing) {
       existing = { key, label, value: 0, amounts: {} }
@@ -231,13 +312,6 @@ export const assetAllocation = (
     }
     existing.value += value
     existing.amounts[currency] = (existing.amounts[currency] ?? 0) + value
-  }
-  for (const a of accounts) {
-    add('cash', 'Cash', a.currency, balances[a.id] ?? 0)
-  }
-  for (const inv of investments) {
-    const category = allocationCategory(inv)
-    add(category.key, category.label, inv.currency, investmentValue(inv))
   }
   return [...totals.values()].sort((a, b) => b.value - a.value)
 }

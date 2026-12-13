@@ -106,10 +106,37 @@ describe('homepage asset allocation', () => {
     expect(document.body).toHaveTextContent('₹3,00,000.00')
     expect(document.body).toHaveTextContent('75%')
     expect(document.body).toHaveTextContent('25%')
+    // The chart is an SVG pie (no charting library), with a slice per
+    // category and an accessible label listing the percentages.
+    const pie = document.querySelector(
+      'section[aria-label="Asset allocation"] svg.allocation-pie',
+    )
+    expect(pie).not.toBeNull()
+    expect(pie?.querySelectorAll('path')).toHaveLength(2)
+    expect(pie).toHaveAttribute(
+      'aria-label',
+      expect.stringContaining('Fixed deposits 75%'),
+    )
+  })
+
+  it('shows the by-asset-class split alongside the detail', () => {
+    const store = mount()
+    const accountId = seedBank(store, 400000)
+    addSoonMaturingFd(store, accountId)
+
+    // FD counts as a savings instrument, cash stays cash.
+    expect(document.body).toHaveTextContent('By asset class')
+    expect(document.body).toHaveTextContent('Savings instruments')
+    const pie = document.querySelector(
+      'section[aria-label="By asset class"] svg.allocation-pie',
+    )
+    expect(pie).not.toBeNull()
+    expect(pie?.querySelectorAll('path')).toHaveLength(2)
   })
 
   it('renders nothing when there are no holdings yet', () => {
     mount()
     expect(document.body).not.toHaveTextContent('Asset allocation')
+    expect(document.body).not.toHaveTextContent('By asset class')
   })
 })

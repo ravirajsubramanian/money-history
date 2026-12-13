@@ -1,11 +1,17 @@
-// The homepage asset-allocation breakdown (issue #25): bank-account cash
-// plus every investment grouped into categories, shown as a stacked bar
-// with a legend of amounts and percentages. A plain flex bar keeps the app
-// dependency-free — there is no charting library.
+// The homepage asset-allocation widgets: bank-account cash plus every
+// investment, shown twice — once grouped into categories (the detailed pie)
+// and once collapsed into the five broad asset classes (cash, savings
+// instruments, gold, equity, real estate). Both are dependency-free: an SVG
+// pie (AllocationPie) with a legend of amounts and percentages.
 import { useMemo } from 'react'
 import type { Account } from '../accounts/types'
 import type { Investment } from '../investments/types'
-import { assetAllocation } from './logic'
+import {
+  assetAllocation,
+  assetClassAllocation,
+  type AllocationSlice,
+} from './logic'
+import { AllocationPie } from './AllocationPie'
 import { formatCurrency } from '../../shared/format'
 
 interface Props {
@@ -28,45 +34,28 @@ const formatAmounts = (amounts: Record<string, number>): string =>
     .map(([currency, amount]) => formatCurrency(amount, currency))
     .join(' + ')
 
-export const AssetAllocation = ({ accounts, balances, investments }: Props) => {
-  const slices = useMemo(
-    () => assetAllocation(accounts, balances, investments),
-    [accounts, balances, investments],
-  )
+interface WidgetProps {
+  title: string
+  slices: AllocationSlice[]
+  // Optional note rendered under the legend (e.g. the overdrawn disclosure).
+  footnote?: string
+}
+
+// One pie + legend widget. Renders nothing when there are no slices.
+const AllocationWidget = ({ title, slices, footnote }: WidgetProps) => {
   if (slices.length === 0) return null
-
   const total = slices.reduce((sum, s) => sum + s.value, 0)
-  // Overdrawn accounts get no slice (a negative amount is not an
-  // allocation); disclose the exclusion so this widget's numbers don't look
-  // contradictory next to the net-worth widget. Grouped by account currency:
-  // the app never converts, so each currency's total is formatted on its own.
-  const overdrawn: Record<string, number> = {}
-  for (const a of accounts) {
-    const balance = balances[a.id] ?? 0
-    if (balance < 0) {
-      overdrawn[a.currency] = (overdrawn[a.currency] ?? 0) - balance
-    }
-  }
-
   return (
-    <section className="widget allocation" aria-label="Asset allocation">
-      <h2 className="widget-title">Asset allocation</h2>
-      <div
-        className="allocation-bar"
-        role="img"
-        aria-label={`Asset allocation: ${slices
-          .map((s) => `${s.label} ${pctLabel(s.value, total)}`)
-          .join(', ')}`}
-      >
-        {slices.map((s) => (
-          <div
-            key={s.key}
-            className="allocation-segment"
-            data-key={s.key}
-            style={{ width: `${(s.value / total) * 100}%` }}
-            title={`${s.label}: ${formatAmounts(s.amounts)}`}
-          />
-        ))}
+    <section className="widget allocation" aria-label={title}>
+      <h2 className="widget-title">{title}</h2>
+      <div className="allocation-pie-wrap">
+        <AllocationPie
+          slices={slices}
+          total={total}
+          ariaLabel={`${title}: ${slices
+            .map((s) => `${s.label} ${pctLabel(s.value, total)}`)
+            .join(', ')}`}
+        />
       </div>
       <ul className="allocation-legend">
         {slices.map((s) => (
@@ -82,14 +71,51 @@ export const AssetAllocation = ({ accounts, balances, investments }: Props) => {
           </li>
         ))}
       </ul>
-      {Object.keys(overdrawn).length > 0 && (
-        <p className="muted small">
-          Excludes {formatAmounts(overdrawn)} of overdrawn account balances.
-        </p>
-      )}
+      {footnote && <p className="muted small">{footnote}</p>}
       {/* No foreign-currency disclosure here: the Net Worth widget above the
           chart already carries it, and duplicating it broke that widget's
           uniqueness assertion in the foreign-holding tests. */}
     </section>
+  )
+}
+
+export const AssetAllocation = ({ accounts, balances, investments }: Props) => {
+  const slices = useMemo(
+    () => assetAllocation(accounts, balances, investments),
+    [accounts, balances, investments],
+  )
+  const classSlices = useMemo(
+    () => assetClassAllocation(accounts, balances, investments),
+    [accounts, balances, investments],
+  )
+
+  // Overdrawn accounts get no slice (a negative amount is not an
+  // allocation); disclose the exclusion so this widget's numbers don't look
+  // contradictory next to the net-worth widget. Grouped by account currency:
+  // the app never converts, so each currency's total is formatted on its own.
+  const overdrawn: Record<string, number> = {}
+  for (const a of accounts) {
+    const balance = balances[a.id] ?? 0
+    if (balance < 0) {
+      overdrawn[a.currency] = (overdrawn[a.currency] ?? 0) - balance
+    }
+  }
+  const overdrawnNote =
+    Object.keys(overdrawn).length > 0
+      ? `Excludes ${formatAmounts(overdrawn)} of overdrawn account balances.`
+      : undefined
+
+  return (
+    <>
+      <AllocationWidget
+        title="Asset allocation"
+        slices={slices}
+        footnote={overdrawnNote}
+      />
+      <AllocationWidget
+        title="By asset class"
+        slices={classSlices}
+      />
+    </>
   )
 }
