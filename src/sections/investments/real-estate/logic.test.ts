@@ -63,6 +63,7 @@ const storeWith = (accounts: Account[], investments: Investment[] = []): Store =
   templates: [],
   investments,
   debts: [],
+  snapshots: [],
 })
 
 const propertyPayload = (

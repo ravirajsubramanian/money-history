@@ -8,6 +8,7 @@ export const createEmptyStore = (): Store => ({
   templates: [],
   investments: [],
   debts: [],
+  snapshots: [],
 })
 
 export { STORAGE_KEY }
@@ -23,6 +24,7 @@ export const loadStore = (): Store => {
       templates: Array.isArray(parsed.templates) ? parsed.templates : [],
       investments: Array.isArray(parsed.investments) ? parsed.investments : [],
       debts: Array.isArray(parsed.debts) ? parsed.debts : [],
+      snapshots: Array.isArray(parsed.snapshots) ? parsed.snapshots : [],
     }
   } catch {
     return createEmptyStore()

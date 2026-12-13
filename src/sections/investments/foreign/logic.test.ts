@@ -50,6 +50,7 @@ const storeWith = (investments: Investment[] = []): Store => ({
   templates: [],
   investments,
   debts: [],
+  snapshots: [],
 })
 
 const rsuPayload = (

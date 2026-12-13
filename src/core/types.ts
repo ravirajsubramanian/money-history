@@ -11,6 +11,7 @@ import type {
 } from '../sections/templates/types'
 import type { Debt } from '../sections/debts/types'
 import type { DebtsApi } from '../sections/debts/types'
+import type { HistorySnapshot, HistoryApi } from '../sections/history/types'
 import type { Investment } from '../sections/investments/types'
 import type { InvestmentsApi } from '../sections/investments/types'
 import type { BondTransaction } from '../sections/investments/bonds/types'
@@ -26,6 +27,7 @@ export interface Store {
   templates: CashFlowTemplate[]
   investments: Investment[]
   debts: Debt[]
+  snapshots: HistorySnapshot[]
 }
 
 /** The lists net worth is computed from. A named snapshot object (rather than
@@ -50,6 +52,7 @@ export type DeletedRef =
   | { kind: 'gold_item'; investmentId: string; item: GoldItem; index: number }
   | { kind: 'transaction'; investmentId: string; index: number; item: SecurityTransaction }
   | { kind: 'debt'; item: Debt; index: number }
+  | { kind: 'snapshot'; item: HistorySnapshot; index: number }
 
 // Session-only undo support for the last destructive operation.
 export interface UndoApi {
@@ -69,6 +72,7 @@ export interface StoreApi
     TemplatesApi,
     DebtsApi,
     InvestmentsApi,
+    HistoryApi,
     UndoApi {
   netWorth: number
   error: string | null
