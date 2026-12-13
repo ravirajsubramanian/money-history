@@ -147,7 +147,7 @@ describe('gold store flow', () => {
         actions: [],
         templates: [],
         debts: [],
-        snapshots: [], tax: { regime: 'new', slabRatePct: 0, advanceTaxes: [] },
+        tax: { regime: 'new', slabRatePct: 0, advanceTaxes: [] },
         investments: [
           {
             id: 'fd-1',

@@ -89,12 +89,18 @@ Money moves through a set of accounts. The flow is:
 
 ## History
 
-- Historical data (net worth, total debts and the value of each investment
-  kind) is **stored as explicit snapshots**, recorded from the Dashboard —
-  not derived from the records, because manually valued holdings (real
-  estate, RSUs, foreign investments) cannot be reconstructed for past dates.
-  Snapshots show on the Dashboard and at the top of the Debts and Investments
-  sections.
+- Historical data is **derived on render** from the existing records (net
+  worth, totals) — there is no manual snapshot feature. Manually valued
+  holdings (real estate, RSUs, foreign investments) only carry their current
+  value, so past-date reconstruction is limited; a graph view may be built
+  later.
+
+## Backup
+
+- The Dashboard has an **Export JSON** option that downloads all entered data
+  as a JSON file (`src/core/backup.ts`) so it is not lost outside the app.
+  Import is deliberately not supported — data is entered manually for now.
+  The old manual snapshot feature was removed (issue #42).
 
 ## Reports
 

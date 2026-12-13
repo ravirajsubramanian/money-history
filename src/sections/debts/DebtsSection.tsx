@@ -8,7 +8,6 @@ import { DebtPayModal } from './DebtPayModal'
 import { debtBalance } from './logic'
 import { accountBalance, creditCardAccounts } from '../accounts/logic'
 import { debtCategoryLabel } from '../../shared/labels'
-import { DebtHistory } from '../history/DebtHistory'
 import { formatCurrency, formatDate } from '../../shared/format'
 import type { StoreApi } from '../../core/useStore'
 import type { Account } from '../accounts/types'
@@ -36,7 +35,6 @@ export const DebtsSection = ({ store }: Props) => {
 
   return (
     <>
-      <DebtHistory snapshots={store.snapshots} />
       <section className="widget">
         <div className="widget-row">
           <h2 className="widget-title">Debts</h2>

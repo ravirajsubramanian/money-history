@@ -16,7 +16,6 @@ import { RetirementInvestmentItem } from './retirement/RetirementInvestmentItem'
 import { RealEstateInvestmentItem } from './real-estate/RealEstateInvestmentItem'
 import { ForeignInvestmentItem } from './foreign/ForeignInvestmentItem'
 import { DebtsSection } from '../debts/DebtsSection'
-import { InvestmentHistory } from '../history/InvestmentHistory'
 import type { StoreApi } from '../../core/useStore'
 import type { Investment } from './types'
 
@@ -104,7 +103,6 @@ export const InvestmentsPage = ({ store }: Props) => {
         </div>
       </div>
 
-      <InvestmentHistory snapshots={store.snapshots} />
 
       <section className="widget">
         <h2 className="widget-title">Investments</h2>

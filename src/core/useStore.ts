@@ -151,12 +151,6 @@ import {
 import { parseYearMonth } from '../shared/dates'
 import { hasLinkedRecords } from './links'
 
-import {
-  captureSnapshot,
-  removeSnapshot,
-  restoreSnapshot,
-} from '../sections/history/logic'
-
 import type {
   RecordAdvanceTaxPayload,
   UpdateTaxSettingsPayload,
@@ -364,11 +358,6 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       }
     } else if (deleted.kind === 'debt') {
       store = { ...s, debts: restoreDebt(s, deleted.item, deleted.index) }
-    } else if (deleted.kind === 'snapshot') {
-      store = {
-        ...s,
-        snapshots: restoreSnapshot(s.snapshots, deleted.item, deleted.index),
-      }
     } else if (deleted.kind === 'advance_tax') {
       store = {
         ...s,
@@ -912,12 +901,6 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
     [commit],
   )
 
-  const addSnapshotAction = useCallback(() => {
-    const snapshot = captureSnapshot(stateRef.current.store)
-    commit((store) => ({ snapshots: [...store.snapshots, snapshot] }))
-    return snapshot
-  }, [commit])
-
   const updateTaxSettingsAction = useCallback(
     (payload: UpdateTaxSettingsPayload) => {
       try {
@@ -985,21 +968,6 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
     [commit],
   )
 
-  const removeSnapshotAction = useCallback(
-    (id: string) => {
-      const snapshots = stateRef.current.store.snapshots
-      const item = snapshots.find((s) => s.id === id)
-      const index = item ? snapshots.indexOf(item) : -1
-      commit(
-        () => ({
-          snapshots: removeSnapshot(stateRef.current.store.snapshots, id),
-        }),
-        item ? { kind: 'snapshot', item, index } : null,
-      )
-    },
-    [commit],
-  )
-
   const store = stateRef.current.store
   const { year: parsedYear, month: parsedMonth } = parseYearMonth(
     stateRef.current.viewedYearMonth || '0000-00',
@@ -1023,7 +991,6 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       templates: store.templates,
       investments: store.investments,
       debts: store.debts,
-      snapshots: store.snapshots,
       tax: store.tax,
       pendingRepeats,
       viewedYearMonth,
@@ -1072,8 +1039,6 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       addDebt: addDebtAction,
       removeDebt: removeDebtAction,
       addDebtPayment: addDebtPaymentAction,
-      addSnapshot: addSnapshotAction,
-      removeSnapshot: removeSnapshotAction,
       updateTaxSettings: updateTaxSettingsAction,
       recordAdvanceTax: recordAdvanceTaxAction,
       removeAdvanceTax: removeAdvanceTaxAction,
@@ -1085,7 +1050,6 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
     o.templates = store.templates
     o.investments = store.investments
     o.debts = store.debts
-    o.snapshots = store.snapshots
     o.tax = store.tax
     o.pendingRepeats = pendingRepeats
     o.viewedYearMonth = viewedYearMonth
