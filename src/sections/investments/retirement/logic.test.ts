@@ -199,7 +199,7 @@ describe('validateAddRetirementInvestment', () => {
     ).not.toThrow()
   })
 
-  it('rejects a negative or non-finite interest rate but allows null', () => {
+  it('requires an interest rate and rejects a negative or non-finite one', () => {
     expect(() =>
       validateAddRetirementInvestment(
         store,
@@ -217,7 +217,7 @@ describe('validateAddRetirementInvestment', () => {
         store,
         retirementPayload({ interestRatePct: null }),
       ),
-    ).not.toThrow()
+    ).toThrow(ValidationError)
   })
 })
 

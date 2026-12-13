@@ -70,6 +70,22 @@ export const DebtsSection = ({ store }: Props) => {
                           )}`}
                       {d.notes ? ` · ${d.notes}` : ''}
                     </div>
+                    {(d.provider || d.accountNumber || d.tenure || d.completionDate) && (
+                      <div className="muted small">
+                        {d.provider ? `${d.provider}` : ''}
+                        {d.accountNumber
+                          ? `${d.provider ? ' · ' : ''}A/C ${d.accountNumber}`
+                          : ''}
+                        {d.tenure
+                          ? `${d.provider || d.accountNumber ? ' · ' : ''}${d.tenure}`
+                          : ''}
+                        {d.completionDate
+                          ? `${d.provider || d.accountNumber || d.tenure ? ' · ' : ''}ends ${formatDate(
+                              d.completionDate,
+                            )}`
+                          : ''}
+                      </div>
+                    )}
                   </div>
                   <div className="account-item-right">
                     <div

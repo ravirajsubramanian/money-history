@@ -1,6 +1,6 @@
 // Investments section: the checks every bank-funded principal scheme shares
 // (lock-in schemes and retirement schemes alike): a name, a positive
-// principal, a savings funding account, a valid start date and an optional
+// principal, a savings funding account, a valid start date and a required
 // non-negative interest rate.
 import type { Store } from '../../core/types'
 import { ValidationError } from '../../shared/errors'
@@ -40,9 +40,12 @@ export const validateFundedScheme = (
     )
   }
   if (
-    payload.interestRatePct !== null &&
-    (!Number.isFinite(payload.interestRatePct) || payload.interestRatePct < 0)
+    payload.interestRatePct === null ||
+    !Number.isFinite(payload.interestRatePct) ||
+    payload.interestRatePct < 0
   ) {
-    throw new ValidationError('Interest rate must be zero or greater.')
+    throw new ValidationError(
+      'Interest rate is required and must be zero or greater.',
+    )
   }
 }

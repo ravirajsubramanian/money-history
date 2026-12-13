@@ -33,3 +33,6 @@ coverage/
 # Type
 *.tsbuildinfo
 *.tsbuildinfo.bak
+
+# Agent review notes (not part of the app)
+feedback.md

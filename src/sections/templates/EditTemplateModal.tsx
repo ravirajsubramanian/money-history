@@ -11,6 +11,7 @@ import { templateName } from '../../shared/labels'
 import type { Account } from '../accounts/types'
 import type { Action } from '../cash-flow/types'
 import type { Investment } from '../investments/types'
+import type { Debt } from '../debts/types'
 import type { AddTemplatePayload, CashFlowTemplate } from './types'
 
 interface Props {
@@ -20,13 +21,15 @@ interface Props {
   actions?: Action[]
   // Mutual-fund holdings a SIP template can invest in.
   investments?: Investment[]
+  // Tracked debts a loan-repayment template can repay.
+  debts?: Debt[]
   onClose: () => void
   onSave: (payload: AddTemplatePayload) => void
 }
 
 // Modal for editing an existing recurring template. Saving replaces the
 // template's fields, so every future pending repeat uses the new values.
-export const EditTemplateModal = ({ template, accounts, actions = [], investments = [], onClose, onSave }: Props) => {
+export const EditTemplateModal = ({ template, accounts, actions = [], investments = [], debts = [], onClose, onSave }: Props) => {
   const [values, setValues] = useState<TemplateFormValues>(() =>
     valuesFromTemplate(template),
   )
@@ -53,6 +56,7 @@ export const EditTemplateModal = ({ template, accounts, actions = [], investment
         accounts={accounts}
         actions={actions}
         investments={investments}
+        debts={debts}
       />
 
       {error && <div className="error-banner">{error}</div>}

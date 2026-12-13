@@ -229,6 +229,10 @@ describe('useStore with pages', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /Delete Acme Corp/i }))
     })
+    // The delete asks for confirmation first.
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Delete action' }))
+    })
 
     await waitFor(() => {
       expect(

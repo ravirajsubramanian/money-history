@@ -32,6 +32,10 @@ export const canSaveRecurringDeposit = (
   // fractional term instead of parseInt silently truncating it to 1.
   const months =
     values.termMonths.trim() === '' ? NaN : Number(values.termMonths)
+  const rate =
+    values.interestRatePct.trim() === ''
+      ? NaN
+      : parseFloat(values.interestRatePct)
   return (
     values.name.trim().length > 0 &&
     Number.isFinite(monthly) &&
@@ -39,6 +43,8 @@ export const canSaveRecurringDeposit = (
     Number.isInteger(months) &&
     months > 0 &&
     values.fundingAccountId !== '' &&
+    Number.isFinite(rate) &&
+    rate >= 0 &&
     values.startDate !== ''
   )
 }
@@ -131,7 +137,7 @@ export const RecurringDepositFields = ({
     </div>
 
     <div className="field">
-      <label htmlFor="inv-rate">Interest rate % p.a. (optional)</label>
+      <label htmlFor="inv-rate">Interest rate % p.a. *</label>
       <input
         id="inv-rate"
         type="number"

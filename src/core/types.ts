@@ -9,7 +9,7 @@ import type {
   PendingRepeat,
   TemplatesApi,
 } from '../sections/templates/types'
-import type { Debt } from '../sections/debts/types'
+import type { Debt, DebtPayment } from '../sections/debts/types'
 import type { DebtsApi } from '../sections/debts/types'
 import type { Investment } from '../sections/investments/types'
 import type { InvestmentsApi } from '../sections/investments/types'
@@ -52,6 +52,13 @@ export type DeletedRef =
       sipPurchase?: {
         investmentId: string
         item: SecurityTransaction
+        index: number
+      }
+      // A deleted loan repayment recorded its debt payment alongside the
+      // action; undo restores both together (at the payment's original slot).
+      debtPayment?: {
+        debtId: string
+        item: DebtPayment
         index: number
       }
     }

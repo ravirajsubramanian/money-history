@@ -6,16 +6,16 @@ import { Modal } from '../../ui/Modal'
 import type { StoreApi } from '../../core/useStore'
 import { CURRENCY } from '../../config'
 import { todayISO } from '../../shared/format'
+import { debtCategoryLabel } from '../../shared/labels'
 import type { DebtCategory } from './types'
 
 interface Props {
   store: StoreApi
 }
 
-const CATEGORY_LABEL: Record<DebtCategory, string> = {
-  mortgage: 'Mortgage loan',
-  loan: 'Other loan',
-}
+// The debt categories, in form order; the display name comes from the
+// shared debtCategoryLabel so there is one spelling per concept.
+const DEBT_CATEGORIES: DebtCategory[] = ['mortgage', 'loan', 'other']
 
 export const DebtForm = ({ store }: Props) => {
   const [open, setOpen] = useState(false)
@@ -24,6 +24,10 @@ export const DebtForm = ({ store }: Props) => {
   const [amount, setAmount] = useState('')
   const [startDate, setStartDate] = useState(todayISO())
   const [emiAmount, setEmiAmount] = useState('')
+  const [provider, setProvider] = useState('')
+  const [accountNumber, setAccountNumber] = useState('')
+  const [tenure, setTenure] = useState('')
+  const [completionDate, setCompletionDate] = useState('')
   const [notes, setNotes] = useState('')
   const [error, setError] = useState<string | null>(null)
 
@@ -33,6 +37,10 @@ export const DebtForm = ({ store }: Props) => {
     setAmount('')
     setStartDate(todayISO())
     setEmiAmount('')
+    setProvider('')
+    setAccountNumber('')
+    setTenure('')
+    setCompletionDate('')
     setNotes('')
     setError(null)
   }
@@ -55,6 +63,10 @@ export const DebtForm = ({ store }: Props) => {
         originalAmount: amt,
         startDate,
         emiAmount: emiAmount.trim() === '' ? null : parseFloat(emiAmount),
+        provider,
+        accountNumber,
+        tenure,
+        completionDate,
         notes: notes.trim(),
       })
       setOpen(false)
@@ -86,9 +98,9 @@ export const DebtForm = ({ store }: Props) => {
             value={category}
             onChange={(e) => setCategory(e.target.value as DebtCategory)}
           >
-            {(Object.keys(CATEGORY_LABEL) as DebtCategory[]).map((cat) => (
+            {DEBT_CATEGORIES.map((cat) => (
               <option key={cat} value={cat}>
-                {CATEGORY_LABEL[cat]}
+                {debtCategoryLabel(cat)}
               </option>
             ))}
           </select>
@@ -128,6 +140,46 @@ export const DebtForm = ({ store }: Props) => {
             onChange={(e) => setEmiAmount(e.target.value)}
             placeholder="Leave empty if there is no EMI"
           />
+        </div>
+
+        <div className="field">
+          <label htmlFor="debt-provider">Loan provider (optional)</label>
+          <input
+            id="debt-provider"
+            value={provider}
+            onChange={(e) => setProvider(e.target.value)}
+            placeholder="e.g. HDFC Bank"
+          />
+        </div>
+
+        <div className="field">
+          <label htmlFor="debt-account-number">Loan account number (optional)</label>
+          <input
+            id="debt-account-number"
+            value={accountNumber}
+            onChange={(e) => setAccountNumber(e.target.value)}
+          />
+        </div>
+
+        <div className="field two-col">
+          <div>
+            <label htmlFor="debt-tenure">Tenure (optional)</label>
+            <input
+              id="debt-tenure"
+              value={tenure}
+              onChange={(e) => setTenure(e.target.value)}
+              placeholder="e.g. 20 years"
+            />
+          </div>
+          <div>
+            <label htmlFor="debt-completion">Loan completion date (optional)</label>
+            <input
+              id="debt-completion"
+              type="date"
+              value={completionDate}
+              onChange={(e) => setCompletionDate(e.target.value)}
+            />
+          </div>
         </div>
 
         <div className="field">

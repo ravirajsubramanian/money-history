@@ -50,8 +50,10 @@ import type {
 import {
   addDebt,
   addDebtPayment,
+  findPaymentForAction,
   removeDebt,
   restoreDebt,
+  updateLoanRepaymentPayment,
   validateAddDebt,
 } from '../sections/debts/logic'
 
@@ -63,6 +65,7 @@ import {
 import type { AddInvestmentPayload } from '../sections/investments/fixed-deposit/types'
 import {
   addInvestment,
+  updateInvestment,
   validateAddInvestment,
 } from '../sections/investments/fixed-deposit/logic'
 
@@ -287,6 +290,13 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       // holding's history invalid (e.g. a later redeem drew on these units).
       const purchase =
         item && item.type === 'sip' ? findSipPurchase(s, id) : null
+      // A loan repayment carries its debt payment: deleting the action
+      // removes the payment too, so the balance and the repayment stay in
+      // step. Undo restores both together.
+      const debtPayment =
+        item && item.type === 'loanRepayment'
+          ? findPaymentForAction(s, id)
+          : null
       if (purchase) {
         const error = removeSecurityTransactionError(
           s,
@@ -306,13 +316,36 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       const investments = purchase
         ? removeSecurityTransaction(s, purchase.investmentId, purchase.item.id)
         : s.investments
+      const debts = debtPayment
+        ? s.debts.map((d) =>
+            d.id !== debtPayment.debtId
+              ? d
+              : {
+                  ...d,
+                  payments: d.payments.filter((p) => p.id !== debtPayment.payment.id),
+                },
+          )
+        : s.debts
       commit(
         () => ({
           actions: removeAction(stateRef.current.store, id),
           investments,
+          debts,
         }),
         item
-          ? { kind: 'action', item, sipPurchase: purchase ?? undefined }
+          ? {
+              kind: 'action',
+              item,
+              sipPurchase: purchase ?? undefined,
+              debtPayment:
+                debtPayment
+                  ? {
+                      debtId: debtPayment.debtId,
+                      item: debtPayment.payment,
+                      index: debtPayment.index,
+                    }
+                  : undefined,
+            }
           : null,
       )
     },
@@ -321,12 +354,31 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
 
   const updateActionAction = useCallback(
     (id: string, payload: AddActionPayload) => {
-      validateAddAction(stateRef.current.store, payload)
+      // A loan repayment's generated debt payment is locked on debt and
+      // re-synced on amount/date: the repayment and the payment must never
+      // disagree. Checked before validation so a bogus new debt id cannot
+      // mask the lock with a "does not exist" error.
+      const original = stateRef.current.store.actions.find((a) => a.id === id)
+      const linkedPayment =
+        original && original.type === 'loanRepayment'
+          ? findPaymentForAction(stateRef.current.store, id)
+          : null
+      if (
+        linkedPayment &&
+        original &&
+        (payload.debtId ?? null) !== (original.debtId ?? null)
+      ) {
+        throw new ValidationError(
+          'The debt of a recorded loan repayment cannot be changed. Delete the action and re-record it.',
+        )
+      }
+      // The edited action's own generated debt payment is excluded from the
+      // loan-repayment balance check — its new amount replaces it.
+      validateAddAction(stateRef.current.store, payload, id)
       // A SIP whose purchase is already recorded is locked on amount, fund
       // and date: the buy transaction's units were derived from the original
       // amount and dated by the deduction, so changing any of these here
       // would silently desynchronise the deduction from the holding.
-      const original = stateRef.current.store.actions.find((a) => a.id === id)
       if (
         original &&
         original.type === 'sip' &&
@@ -344,7 +396,15 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       const templates = updated
         ? syncTemplateRepeatMarker(stateRef.current.store, updated)
         : stateRef.current.store.templates
-      commit(() => ({ actions, templates }))
+      const debts = linkedPayment
+        ? updateLoanRepaymentPayment(
+            stateRef.current.store,
+            id,
+            payload.amount,
+            payload.date,
+          )
+        : stateRef.current.store.debts
+      commit(() => ({ actions, templates, debts }))
     },
     [commit],
   )
@@ -426,6 +486,27 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
         }
       } else {
         store = { ...s, actions: restoreAction(s, deleted.item) }
+      }
+      if (deleted.debtPayment) {
+        // Restore the loan repayment's debt payment at its original slot.
+        // Like the SIP-purchase restore, a payment recorded manually between
+        // the delete and the undo may keep a stale part/full kind until it
+        // is next edited — an accepted, seconds-wide window.
+        const { debtId, item: payment, index } = deleted.debtPayment
+        const next = [...store.debts]
+        const at = next.find((d) => d.id === debtId)
+        if (at) {
+          const payments = [...at.payments]
+          payments.splice(
+            Math.max(0, Math.min(index, payments.length)),
+            0,
+            payment,
+          )
+          store = {
+            ...store,
+            debts: next.map((d) => (d.id === debtId ? { ...d, payments } : d)),
+          }
+        }
       }
     } else if (deleted.kind === 'account') {
       store = { ...s, accounts: restoreAccount(s, deleted.item, deleted.index) }
@@ -523,6 +604,7 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
           accountIdTo: repeat.accountIdTo,
           sourceLabel: repeat.sourceLabel,
           payee: repeat.payee,
+          debtId: repeat.debtId,
           notes: repeat.notes,
           status: 'auto',
         })
@@ -535,9 +617,41 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
         return null
       }
       const { action, templates } = markAsPaid(stateRef.current.store, repeat)
-      commit((store) => ({
-        actions: [...store.actions, action],
+      // A loan repayment records its debt payment alongside the action, so
+      // one "mark as paid" covers both steps of the repayment. Belt-and-
+      // braces: the payment validator is strict, so any rejection becomes a
+      // friendly store error instead of an uncaught throw.
+      const s = stateRef.current.store
+      let debts = s.debts
+      if (action.type === 'loanRepayment' && action.debtId) {
+        try {
+          const payment = addDebtPayment(s, action.debtId, {
+            date: action.date,
+            amount: action.amount,
+            notes: action.notes,
+          })
+          payment.actionId = action.id
+          debts = s.debts.map((d) =>
+            d.id !== action.debtId
+              ? d
+              : { ...d, payments: [...d.payments, payment] },
+          )
+        } catch (e) {
+          stateRef.current = {
+            ...stateRef.current,
+            store: s,
+            error:
+              e instanceof Error ? e.message : 'Could not record the repayment.',
+            viewedYearMonth: stateRef.current.viewedYearMonth,
+          }
+          flush()
+          return null
+        }
+      }
+      commit(() => ({
+        actions: [...s.actions, action],
         templates,
+        debts,
       }))
       return action
     },
@@ -592,6 +706,19 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       const investment = addInvestment(stateRef.current.store, payload)
       commit((store) => ({ investments: [...store.investments, investment] }))
       return investment
+    },
+    [commit],
+  )
+
+  const updateInvestmentAction = useCallback(
+    (id: string, payload: AddInvestmentPayload) => {
+      validateAddInvestment(stateRef.current.store, payload)
+      const investments = updateInvestment(
+        stateRef.current.store,
+        id,
+        payload,
+      )
+      commit(() => ({ investments }))
     },
     [commit],
   )
@@ -1011,7 +1138,26 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
 
   const removeDebtAction = useCallback(
     (id: string) => {
-      const debts = stateRef.current.store.debts
+      // A debt a loan-repayment template or recorded action still references
+      // cannot be deleted: the repayment would leave the bank with nothing
+      // to repay and no way to record the payment.
+      const s = stateRef.current.store
+      const referencedByTemplate = s.templates.some(
+        (t) => t.debtId === id,
+      )
+      const referencedByAction = s.actions.some((a) => a.debtId === id)
+      if (referencedByTemplate || referencedByAction) {
+        stateRef.current = {
+          ...stateRef.current,
+          store: s,
+          error:
+            'A loan repayment still references this debt — delete or edit those templates or actions first.',
+          viewedYearMonth: stateRef.current.viewedYearMonth,
+        }
+        flush()
+        return
+      }
+      const debts = s.debts
       const item = debts.find((d) => d.id === id)
       const index = item ? debts.indexOf(item) : -1
       commit(
@@ -1019,7 +1165,7 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
         item ? { kind: 'debt', item, index } : null,
       )
     },
-    [commit],
+    [commit, flush],
   )
 
   const removeSecurityTransactionAction = useCallback(
@@ -1178,6 +1324,7 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       advanceMonth: advanceMonth,
       reset: resetStore,
       addInvestment: addInvestmentAction,
+      updateInvestment: updateInvestmentAction,
       addRecurringDeposit: addRecurringDepositAction,
       recordRDDeposit: recordRDDepositAction,
       removeRDDeposit: removeRDDepositAction,

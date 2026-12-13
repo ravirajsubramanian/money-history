@@ -80,10 +80,13 @@ export const validateAddRecurringDeposit = (
     )
   }
   if (
-    payload.interestRatePct !== null &&
-    (!Number.isFinite(payload.interestRatePct) || payload.interestRatePct < 0)
+    payload.interestRatePct === null ||
+    !Number.isFinite(payload.interestRatePct) ||
+    payload.interestRatePct < 0
   ) {
-    throw new ValidationError('Interest rate must be zero or greater.')
+    throw new ValidationError(
+      'Interest rate is required and must be zero or greater.',
+    )
   }
 }
 

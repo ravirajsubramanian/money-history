@@ -52,6 +52,7 @@ export const TemplateForm = ({ store }: Props) => {
           accounts={store.accounts}
           actions={store.actions}
           investments={store.investments}
+          debts={store.debts}
         />
 
         {error && <div className="error-banner">{error}</div>}

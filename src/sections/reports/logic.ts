@@ -22,6 +22,10 @@ export const actionCategory = (action: Action): OutflowCategory => {
   if (action.type === 'transfer') return 'transfers'
   if (action.type === 'creditBill') return 'creditBills'
   if (action.type === 'sip') return 'investments'
+  // Loan repayments count as payments: money leaves the bank for an
+  // obligation outside the tracked accounts (the debt itself is tracked
+  // separately and reduces net worth, so it is not an investment).
+  if (action.type === 'loanRepayment') return 'payments'
   return 'payments'
 }
 

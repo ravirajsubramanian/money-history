@@ -4,6 +4,7 @@
 import type { Account } from '../accounts/types'
 import type { Action, ActionType } from '../cash-flow/types'
 import type { Investment } from '../investments/types'
+import type { Debt } from '../debts/types'
 import type { AddTemplatePayload, CashFlowTemplate } from './types'
 import { isValidAmountFor, knownPayees, isAutomaticType, EXTERNAL_TARGET } from '../cash-flow/logic'
 import { PayeeFields } from '../cash-flow/PayeeFields'
@@ -19,6 +20,7 @@ export interface TemplateFormValues {
   sourceLabel: string
   payee: string
   investmentId: string
+  debtId: string
   notes: string
 }
 
@@ -32,6 +34,7 @@ export const emptyTemplateValues: TemplateFormValues = {
   sourceLabel: '',
   payee: '',
   investmentId: '',
+  debtId: '',
   notes: '',
 }
 
@@ -45,6 +48,7 @@ export const valuesFromTemplate = (t: CashFlowTemplate): TemplateFormValues => (
   sourceLabel: t.sourceLabel,
   payee: t.payee ?? '',
   investmentId: t.investmentId ?? '',
+  debtId: t.debtId ?? '',
   notes: t.notes,
 })
 
@@ -55,11 +59,13 @@ export const toPayload = (
     values.type === 'transfer' ||
     values.type === 'payment' ||
     values.type === 'donation' ||
-    values.type === 'sip'
+    values.type === 'sip' ||
+    values.type === 'loanRepayment'
   const externalTarget =
     values.type === 'payment' ||
     values.type === 'donation' ||
-    values.type === 'sip'
+    values.type === 'sip' ||
+    values.type === 'loanRepayment'
   return {
     type: values.type,
     dayOfMonth: Number(values.dayOfMonth),
@@ -73,6 +79,8 @@ export const toPayload = (
         ? values.payee.trim()
         : '',
     investmentId: values.type === 'sip' ? values.investmentId || null : null,
+    debtId:
+      values.type === 'loanRepayment' ? values.debtId || null : null,
     notes: values.notes,
   }
 }
@@ -86,8 +94,9 @@ export const hasValidAmount = (values: TemplateFormValues): boolean => {
 
 // Whether a template can be saved: a valid amount for its type, and — for a
 // payment or donation — the paying account and a payee name; for a SIP — the
-// funding account and the mutual fund. Gates the create/edit buttons the same
-// way the record form gates its Record button.
+// funding account and the mutual fund; for a loan repayment — the funding
+// account and the debt. Gates the create/edit buttons the same way the
+// record form gates its Record button.
 export const canSaveTemplate = (values: TemplateFormValues): boolean => {
   if (!hasValidAmount(values)) return false
   if (values.type === 'payment' || values.type === 'donation') {
@@ -95,6 +104,9 @@ export const canSaveTemplate = (values: TemplateFormValues): boolean => {
   }
   if (values.type === 'sip') {
     return !!values.accountIdFrom && !!values.investmentId
+  }
+  if (values.type === 'loanRepayment') {
+    return !!values.accountIdFrom && !!values.debtId
   }
   return true
 }
@@ -107,9 +119,11 @@ interface Props {
   actions?: Action[]
   // Mutual-fund holdings a SIP template can invest in.
   investments?: Investment[]
+  // Tracked debts a loan-repayment template can repay.
+  debts?: Debt[]
 }
 
-export const TemplateFields = ({ values, onChange, accounts, actions = [], investments = [] }: Props) => {
+export const TemplateFields = ({ values, onChange, accounts, actions = [], investments = [], debts = [] }: Props) => {
   // Switching action type drops the account selection, which is type-specific.
   // An existing credit-card destination is kept when switching to the bill
   // type (the only valid target there); any other retained destination is
@@ -126,7 +140,7 @@ export const TemplateFields = ({ values, onChange, accounts, actions = [], inves
     onChange(
       keepsCard
         ? { type: next }
-        : { type: next, accountIdTo: '', investmentId: '' },
+        : { type: next, accountIdTo: '', investmentId: '', debtId: '' },
     )
   }
 
@@ -177,6 +191,13 @@ export const TemplateFields = ({ values, onChange, accounts, actions = [], inves
           >
             Donation
           </button>
+          <button
+            type="button"
+            className={`segmented-btn ${values.type === 'loanRepayment' ? 'active' : ''}`}
+            onClick={() => changeType('loanRepayment')}
+          >
+            Loan repayment
+          </button>
         </div>
       </div>
 
@@ -226,6 +247,56 @@ export const TemplateFields = ({ values, onChange, accounts, actions = [], inves
           showCardHint
           onChange={(patch) => onChange(patch)}
         />
+      ) : values.type === 'loanRepayment' ? (
+        <>
+          <div className="field">
+            <label htmlFor="tf-loan-debt">Debt *</label>
+            <select
+              id="tf-loan-debt"
+              value={values.debtId}
+              onChange={(e) => onChange({ debtId: e.target.value })}
+            >
+              <option value="">Select…</option>
+              {debts.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+            {debts.length === 0 && (
+              <p className="muted small">
+                No debts tracked yet — add one from the Investments &amp;
+                Debts page first.
+              </p>
+            )}
+          </div>
+          <div className="field">
+            <label htmlFor="tf-loan-from">Paid from</label>
+            <select
+              id="tf-loan-from"
+              value={values.accountIdFrom}
+              onChange={(e) => onChange({ accountIdFrom: e.target.value })}
+            >
+              <option value="">Select…</option>
+              {/* Loan repayments are funded from bank accounts only. */}
+              {accounts
+                .filter(
+                  (a) =>
+                    a.accountType === 'savings' ||
+                    a.id === values.accountIdFrom,
+                )
+                .map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+            </select>
+          </div>
+          <p className="muted small">
+            Marking the repeat as paid records the repayment against the debt
+            and the funding transfer together.
+          </p>
+        </>
       ) : values.type === 'sip' ? (
         <>
           <div className="field">

@@ -18,11 +18,17 @@ interface Props {
 // account and the start date are filled in.
 export const canSaveLockIn = (values: InvestmentFormValues): boolean => {
   const amt = parseFloat(values.principal)
+  const rate =
+    values.interestRatePct.trim() === ''
+      ? NaN
+      : parseFloat(values.interestRatePct)
   return (
     values.name.trim().length > 0 &&
     Number.isFinite(amt) &&
     amt > 0 &&
     values.fundingAccountId !== '' &&
+    Number.isFinite(rate) &&
+    rate >= 0 &&
     values.startDate !== ''
   )
 }
@@ -79,7 +85,7 @@ export const LockInFields = ({ kind, values, update, bankAccounts }: Props) => (
     </div>
 
     <div className="field">
-      <label htmlFor="inv-rate">Interest rate % p.a. (optional)</label>
+      <label htmlFor="inv-rate">Interest rate % p.a. *</label>
       <input
         id="inv-rate"
         type="number"

@@ -4,7 +4,8 @@
 // only the gains from transactions recorded here are taxed.
 import { useMemo, useState } from 'react'
 import type { StoreApi } from '../../core/useStore'
-import type { TaxRegime } from './types'
+import type { TaxRegime, AdvanceTaxPayment } from './types'
+import { Modal } from '../../ui/Modal'
 import {
   financialYearOf,
   gainsIncludeForeignCurrencies,
@@ -36,6 +37,7 @@ export const TaxPage = ({ store }: { store: StoreApi }) => {
   const [amount, setAmount] = useState('')
   const [notes, setNotes] = useState('')
   const [paymentError, setPaymentError] = useState<string | null>(null)
+  const [deletingPayment, setDeletingPayment] = useState<AdvanceTaxPayment | null>(null)
 
   const report = useMemo(
     () => taxReport(store.investments, tax),
@@ -266,7 +268,7 @@ export const TaxPage = ({ store }: { store: StoreApi }) => {
                   <td>
                     <button
                       className="text-link danger"
-                      onClick={() => store.removeAdvanceTax(p.id)}
+                      onClick={() => setDeletingPayment(p)}
                       aria-label={`Delete advance tax of ${p.financialYear}`}
                     >
                       Delete
@@ -278,6 +280,37 @@ export const TaxPage = ({ store }: { store: StoreApi }) => {
           </table>
         )}
       </section>
+
+      {deletingPayment && (
+        <Modal
+          open
+          title="Delete advance tax payment?"
+          onClose={() => setDeletingPayment(null)}
+        >
+          <p>
+            The advance tax of {formatCurrency(deletingPayment.amount)} for{' '}
+            {deletingPayment.financialYear} will be removed from the tax on
+            gains. You can undo this for a few seconds afterwards.
+          </p>
+          <div className="modal-actions">
+            <button
+              className="btn ghost"
+              onClick={() => setDeletingPayment(null)}
+            >
+              Cancel
+            </button>
+            <button
+              className="btn primary"
+              onClick={() => {
+                store.removeAdvanceTax(deletingPayment.id)
+                setDeletingPayment(null)
+              }}
+            >
+              Delete payment
+            </button>
+          </div>
+        </Modal>
+      )}
     </div>
   )
 }

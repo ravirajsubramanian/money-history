@@ -1,11 +1,12 @@
-// One fixed-deposit holding in the investments list, with its delete
-// confirmation.
+// One fixed-deposit holding in the investments list, with its edit modal
+// and delete confirmation.
 import { useState } from 'react'
 import { Modal } from '../../../ui/Modal'
 import { formatCurrency, formatDate } from '../../../shared/format'
 import type { StoreApi } from '../../../core/useStore'
 import type { Investment } from '../types'
 import { INTEREST_PAYOUT_CARD_LABEL, MATURITY_HANDLING_CARD_LABEL } from '../labels'
+import { EditFixedDepositModal } from './EditFixedDepositModal'
 
 interface Props {
   store: StoreApi
@@ -15,6 +16,7 @@ interface Props {
 
 export const FixedDepositInvestmentItem = ({ store, inv, accountName }: Props) => {
   const [deleting, setDeleting] = useState(false)
+  const [editing, setEditing] = useState(false)
   return (
     <li className="account-item">
       <div>
@@ -41,6 +43,13 @@ export const FixedDepositInvestmentItem = ({ store, inv, accountName }: Props) =
         </div>
         <div className="account-item-actions">
           <button
+            className="text-link"
+            onClick={() => setEditing(true)}
+            aria-label={`Edit ${inv.name}`}
+          >
+            Edit
+          </button>
+          <button
             className="text-link danger"
             onClick={() => setDeleting(true)}
             aria-label={`Delete ${inv.name}`}
@@ -49,6 +58,13 @@ export const FixedDepositInvestmentItem = ({ store, inv, accountName }: Props) =
           </button>
         </div>
       </div>
+      {editing && (
+        <EditFixedDepositModal
+          store={store}
+          inv={inv}
+          onClose={() => setEditing(false)}
+        />
+      )}
       {deleting && (
         <Modal
           open

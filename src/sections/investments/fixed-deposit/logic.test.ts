@@ -161,13 +161,13 @@ describe('validateAddInvestment', () => {
     ).toThrow(ValidationError)
   })
 
-  it('rejects a negative interest rate but allows null', () => {
+  it('requires an interest rate and rejects a negative one', () => {
     expect(() =>
       validateAddInvestment(store, fdPayload({ interestRatePct: -1 })),
     ).toThrow(ValidationError)
     expect(() =>
       validateAddInvestment(store, fdPayload({ interestRatePct: null })),
-    ).not.toThrow()
+    ).toThrow(ValidationError)
   })
 })
 
