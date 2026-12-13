@@ -134,6 +134,45 @@ describe('homepage asset allocation', () => {
     expect(pie?.querySelectorAll('path')).toHaveLength(2)
   })
 
+  it('renders a full circle for a single slice', () => {
+    const store = mount()
+    seedBank(store)
+
+    // One category only: the pie must render a <circle>, not an arc path
+    // (a 360° arc path renders nothing).
+    const pie = document.querySelector(
+      'section[aria-label="Asset allocation"] svg.allocation-pie',
+    )
+    expect(pie).not.toBeNull()
+    expect(pie?.querySelectorAll('path')).toHaveLength(0)
+    expect(pie?.querySelectorAll('circle')).toHaveLength(1)
+    expect(pie).toHaveAttribute('aria-label', 'Asset allocation: Cash 100%')
+  })
+
+  it('discloses excluded overdrawn balances, grouped by currency', () => {
+    const store = mount()
+    seedBank(store, 100000)
+    act(() => {
+      store.addAccount({
+        name: 'Overdrawn USD',
+        bank: 'HDFC',
+        currency: 'USD',
+        openingBalance: -2000,
+      })
+      store.addAccount({
+        name: 'Overdrawn INR',
+        bank: 'ICICI',
+        currency: 'INR',
+        openingBalance: -500,
+      })
+    })
+
+    // Each currency's overdrawn total is disclosed separately.
+    expect(document.body).toHaveTextContent(
+      'Excludes $2,000.00 + ₹500.00 of overdrawn account balances.',
+    )
+  })
+
   it('renders nothing when there are no holdings yet', () => {
     mount()
     expect(document.body).not.toHaveTextContent('Asset allocation')
