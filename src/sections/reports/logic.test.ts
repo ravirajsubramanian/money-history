@@ -5,6 +5,7 @@ import { describe, it, expect } from 'vitest'
 import {
   availableFinancialYears,
   buildFiscalYearReport,
+  netWorthBeforeFy,
   actionCategory,
 } from './logic'
 import {
@@ -275,6 +276,18 @@ describe('buildFiscalYearReport', () => {
       investments: 0,
     })
     expect(report.netWorthSeries.every((p) => p.value === 0)).toBe(true)
+  })
+})
+
+describe('netWorthBeforeFy', () => {
+  it('reads net worth at the last day of March before the FY', () => {
+    const store = seedStore()
+    // The fixture's April salary (100,000 into the account) lands inside
+    // FY 2025-2026, so the pre-FY value must not include it.
+    expect(netWorthBeforeFy(store, '2025-2026')).toBe(
+      netWorthAsOf(store, '2025-03-31'),
+    )
+    expect(netWorthBeforeFy(store, '2025-2026')).toBe(10_000 + 50_000)
   })
 })
 

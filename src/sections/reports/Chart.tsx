@@ -14,10 +14,12 @@ const WIDTH = 640
 const PAD = 8
 
 export const BarChart = ({ labels, series, height = 160 }: BarChartProps) => {
+  // Stacked bars scale to the tallest month's stack sum, not to any single
+  // series' total across the year.
   const max = Math.max(
     1,
-    ...series.map((s) =>
-      s.values.reduce((sum, v) => sum + Math.max(v, 0), 0),
+    ...labels.map((_, i) =>
+      series.reduce((sum, s) => sum + Math.max(s.values[i] ?? 0, 0), 0),
     ),
   )
   const barWidth = (WIDTH - PAD * 2) / Math.max(labels.length, 1)
@@ -93,7 +95,9 @@ export const LineChart = ({
     PAD + (i * (WIDTH - PAD * 2)) / Math.max(values.length - 1, 1)
   const y = (v: number) => height - PAD - ((v - min) / span) * (height - PAD * 2)
   const points = values.map((v, i) => `${x(i)},${y(v)}`).join(' ')
-  const area = `${PAD},${height - PAD} ${points} ${x(values.length - 1)},${height - PAD}`
+  // The area closes at the zero baseline (y(0)), not the plot bottom, so a
+  // negative dip is not filled; for positive-only series y(0) is the bottom.
+  const area = `${PAD},${y(0)} ${points} ${x(values.length - 1)},${y(0)}`
   return (
     <svg
       viewBox={`0 0 ${WIDTH} ${height}`}

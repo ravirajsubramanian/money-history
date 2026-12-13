@@ -153,11 +153,24 @@ export const buildFiscalYearReport = (
   return { fy, months: monthSummaries, totals, netWorthSeries }
 }
 
+// Net worth just before the financial year starts (the last day of March),
+// the true "start of FY" value for the year-over-year change. Like the
+// series itself this re-derives from records: manually valued holdings read
+// their current value at that cutoff.
+export const netWorthBeforeFy = (
+  store: WorthSnapshot,
+  fy: string,
+): number => {
+  const [startYear] = fy.split('-').map(Number)
+  return netWorthAsOf(store, endOfMonthISO(`${startYear}-03`))
+}
+
 // The financial years the data covers, newest first: derived from action
-// dates and every investment money-movement date (start dates, RD deposits,
-// bond/security transactions, gold sales — not just each holding's start,
-// so activity-only years stay selectable), plus the current FY so the
-// selector always defaults to something meaningful.
+// dates, debt start and repayment dates, and every investment money-movement
+// date (start dates, RD deposits, bond/security transactions, gold purchases
+// and sales — not just each holding's start, so activity-only years stay
+// selectable), plus the current FY so the selector always defaults to
+// something meaningful.
 export const availableFinancialYears = (
   store: WorthSnapshot,
   today: string = todayISO(),
@@ -176,8 +189,18 @@ export const availableFinancialYears = (
       for (const t of inv.transactions) addFy(t.date)
     }
     if (inv.type === 'gold') {
-      for (const it of inv.items) addFy(it.sold?.date ?? '')
+      for (const it of inv.items) {
+        addFy(it.purchaseDate) // '' when unknown: skipped
+        addFy(it.sold?.date ?? '')
+      }
     }
+  }
+  for (const d of store.debts) {
+    const addFy = (iso: string) => {
+      if (iso) years.add(financialYearOf(iso))
+    }
+    addFy(d.startDate)
+    for (const p of d.payments) addFy(p.date)
   }
   years.add(financialYearOf(today))
   return [...years].sort().reverse()

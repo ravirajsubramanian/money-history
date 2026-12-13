@@ -3,11 +3,13 @@
 import { useMemo, useState } from 'react'
 import type { StoreApi } from '../../core/useStore'
 import { formatCurrency, todayISO } from '../../shared/format'
+import { isForeignHolding } from '../investments/foreign/logic'
 import { Tip } from '../../ui/Tip'
 import { BarChart, LineChart } from './Chart'
 import {
   availableFinancialYears,
   buildFiscalYearReport,
+  netWorthBeforeFy,
 } from './logic'
 import { financialYearOf } from '../../shared/dates'
 
@@ -37,15 +39,26 @@ export const ReportsPage = ({ store }: Props) => {
     [accounts, actions, investments, debts, fy],
   )
 
-  const shiftFy = (delta: number) => {
-    const next = delta < 0 ? previousFy(fy) : nextFy(fy)
-    if (fys.includes(next)) setFy(next)
+  // Navigate by adjacent entry in the selectable list (newest first, so
+  // "older" is index + 1), keeping years reachable even when the derived FY
+  // list has gaps.
+  const fyIndex = fys.indexOf(fy)
+  const shiftFy = (direction: 'older' | 'newer') => {
+    const next = fys[fyIndex + (direction === 'older' ? 1 : -1)]
+    if (next) setFy(next)
   }
 
   const hasData =
     store.actions.length > 0 || store.investments.length > 0
 
-  const startValue = report.netWorthSeries[0]?.value ?? 0
+  const hasForeignHoldings = investments.some(isForeignHolding)
+
+  // The FY change runs from net worth just before the FY (end of March) to
+  // the last month-end point of the series.
+  const startValue = netWorthBeforeFy(
+    { accounts, actions, investments, debts },
+    fy,
+  )
   const endValue = report.netWorthSeries[report.netWorthSeries.length - 1]?.value ?? 0
   const change = endValue - startValue
 
@@ -58,9 +71,9 @@ export const ReportsPage = ({ store }: Props) => {
         <div className="reports-fy-picker">
           <button
             className="icon-btn"
-            onClick={() => shiftFy(-1)}
+            onClick={() => shiftFy('older')}
             aria-label="Previous financial year"
-            disabled={!fys.includes(previousFy(fy))}
+            disabled={fyIndex >= fys.length - 1}
           >
             ‹
           </button>
@@ -77,9 +90,9 @@ export const ReportsPage = ({ store }: Props) => {
           </select>
           <button
             className="icon-btn"
-            onClick={() => shiftFy(1)}
+            onClick={() => shiftFy('newer')}
             aria-label="Next financial year"
-            disabled={!fys.includes(nextFy(fy))}
+            disabled={fyIndex <= 0}
           >
             ›
           </button>
@@ -173,6 +186,14 @@ export const ReportsPage = ({ store }: Props) => {
 
       <section className="widget" aria-label="Net worth chart">
         <h2 className="widget-title">Net worth over FY {fy}</h2>
+        <p className="networth-meta">
+          Month-end values are re-derived from your records; edited holdings
+          (real estate, RSUs, foreign investments) read their current value at
+          every past month-end.
+          {hasForeignHoldings
+            ? ' Foreign-currency amounts are counted as entered — no conversion.'
+            : ''}
+        </p>
         <LineChart
           labels={monthLabels}
           values={report.netWorthSeries.map((p) => p.value)}
@@ -181,7 +202,8 @@ export const ReportsPage = ({ store }: Props) => {
 
       <section className="widget" aria-label="Monthly table">
         <h2 className="widget-title">Month by month</h2>
-        <table className="history-table reports-table">
+        <div className="history-scroll">
+          <table className="history-table reports-table">
           <thead>
             <tr>
               <th>Month</th>
@@ -216,19 +238,9 @@ export const ReportsPage = ({ store }: Props) => {
               )
             })}
           </tbody>
-        </table>
+          </table>
+        </div>
       </section>
     </div>
   )
-}
-
-// Adjacent financial years, for enabling/disabling the picker arrows.
-const previousFy = (fy: string): string => {
-  const [start] = fy.split('-').map(Number)
-  return `${start - 1}-${start}`
-}
-
-const nextFy = (fy: string): string => {
-  const [start] = fy.split('-').map(Number)
-  return `${start + 1}-${start + 2}`
 }

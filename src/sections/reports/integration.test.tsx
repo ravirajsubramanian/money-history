@@ -147,6 +147,34 @@ describe('ReportsPage', () => {
     expect(select.value).toBe('2025-2026')
   })
 
+  it('reaches FYs across gaps with the picker arrows', () => {
+    const store = mount((s) => <ReportsPage store={s} />)
+    const bankId = seed(store)
+    act(() => {
+      // An action two FYs back leaves a gap: the older FY must still be
+      // reachable via the arrows.
+      store.addAction({
+        type: 'salary',
+        date: '2022-05-01',
+        amount: 60_000,
+        currency: 'INR',
+        accountIdFrom: null,
+        accountIdTo: bankId,
+        sourceLabel: 'Acme',
+        notes: '',
+      })
+    })
+    const select = screen.getByLabelText('Financial year') as HTMLSelectElement
+    expect([...select.options].map((o) => o.value)).toEqual([
+      '2025-2026',
+      '2022-2023',
+    ])
+    fireEvent.click(screen.getByLabelText('Previous financial year'))
+    expect(select.value).toBe('2022-2023')
+    fireEvent.click(screen.getByLabelText('Next financial year'))
+    expect(select.value).toBe('2025-2026')
+  })
+
   it('explains the bucket convention under the outflow chart', () => {
     const store = mount((s) => <ReportsPage store={s} />)
     seed(store)
