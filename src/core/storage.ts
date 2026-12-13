@@ -1,6 +1,10 @@
 // Core localStorage persistence for the store.
 import type { Store } from './types'
 import type { AdvanceTaxPayment, TaxSettings } from '../sections/tax/types'
+import {
+  createDefaultTaxSettings,
+  isValidFinancialYear,
+} from '../sections/tax/logic'
 import { STORAGE_KEY } from './types'
 
 // A persisted snapshot is trusted only if it has the shape this version
@@ -20,14 +24,7 @@ const isWellFormedSnapshot = (value: unknown): boolean => {
   )
 }
 
-// Default tax settings: the new regime, no slab rate entered yet (0 means
-// unset — the tax report shows zero tax until the user sets a rate), and
-// no advance-tax payments.
-export const createDefaultTaxSettings = (): TaxSettings => ({
-  regime: 'new',
-  slabRatePct: 0,
-  advanceTaxes: [],
-})
+// Default tax settings live in the tax section; see createDefaultTaxSettings.
 
 // A persisted advance-tax payment is trusted only if it has the shape this
 // version writes; a hand-edited or truncated record is dropped.
@@ -37,9 +34,11 @@ const isWellFormedAdvanceTax = (value: unknown): boolean => {
   return (
     typeof p.id === 'string' &&
     typeof p.financialYear === 'string' &&
-    /^\d{4}-\d{2}$/.test(p.financialYear) &&
+    isValidFinancialYear(p.financialYear) &&
+    typeof p.notes === 'string' &&
+    typeof p.amount === 'number' &&
     Number.isFinite(p.amount) &&
-    typeof p.notes === 'string'
+    p.amount > 0
   )
 }
 

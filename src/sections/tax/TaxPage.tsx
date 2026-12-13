@@ -8,6 +8,7 @@ import type { TaxRegime } from './types'
 import {
   financialYearOf,
   gainsIncludeForeignCurrencies,
+  isValidFinancialYear,
   taxReport,
   taxReportTotals,
   validateAdvanceTax,
@@ -88,7 +89,7 @@ export const TaxPage = ({ store }: { store: StoreApi }) => {
   }
 
   const canSavePayment =
-    /^\d{4}-\d{2}$/.test(fy.trim()) &&
+    isValidFinancialYear(fy.trim()) &&
     Number.isFinite(parseFloat(amount)) &&
     parseFloat(amount) > 0
 
@@ -190,8 +191,10 @@ export const TaxPage = ({ store }: { store: StoreApi }) => {
           </table>
         )}
         <p className="muted small">
-          A negative balance means the advance tax overpaid the tax on gains.
-          Bond gains are not included — their cost basis is not tracked yet.
+          A negative balance can mean the advance tax overpaid, or a loss
+          year — the simplified model taxes each year&apos;s net gains on its
+          own and does not carry losses across years. Bond gains are not
+          included — their cost basis is not tracked yet.
         </p>
         {hasForeign && (
           <p className="muted small">
@@ -219,7 +222,7 @@ export const TaxPage = ({ store }: { store: StoreApi }) => {
             <input
               id="advance-amount"
               type="number"
-              min="0"
+              min="0.01"
               step="any"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}

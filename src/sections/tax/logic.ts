@@ -161,6 +161,25 @@ export const taxReportTotals = (
     { capitalGains: 0, taxOnGains: 0, advanceTax: 0, balance: 0 },
   )
 
+// The tax regime / slab-rate defaults used when a persisted store has no
+// usable tax settings. Regime 'new' and no slab rate entered yet (0 means
+// unset — the tax report shows zero tax until the user sets a rate).
+export const createDefaultTaxSettings = (): TaxSettings => ({
+  regime: 'new',
+  slabRatePct: 0,
+  advanceTaxes: [],
+})
+
+// True for a well-formed 'YYYY-YY' financial year whose trailing two digits
+// are the year it ends in: '2025-26' is valid, '2025-99' or '2025-13' are
+// not. A malformed year would create a report row that never merges with
+// computed FY keys, so its advance tax would silently deduct nothing.
+export const isValidFinancialYear = (fy: string): boolean => {
+  const m = /^(\d{4})-(\d{2})$/.exec(fy)
+  if (!m) return false
+  return Number(m[2]) === (Number(m[1]) + 1) % 100
+}
+
 export const validateUpdateTaxSettings = (
   payload: UpdateTaxSettingsPayload,
 ): void => {
@@ -177,7 +196,7 @@ export const validateUpdateTaxSettings = (
 }
 
 export const validateAdvanceTax = (payload: RecordAdvanceTaxPayload): void => {
-  if (!/^\d{4}-\d{2}$/.test(payload.financialYear)) {
+  if (!isValidFinancialYear(payload.financialYear)) {
     throw new ValidationError(
       'Financial year must look like 2025-26 (April to March).',
     )

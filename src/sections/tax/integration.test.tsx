@@ -6,7 +6,8 @@ import '@testing-library/jest-dom/vitest'
 import { render, screen, fireEvent, act } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { useStore } from '../../core/useStore'
-import { createDefaultTaxSettings, loadStore } from '../../core/storage'
+import { loadStore } from '../../core/storage'
+import { createDefaultTaxSettings } from './logic'
 import { TaxPage } from './TaxPage'
 import type { StoreApi } from '../../core/useStore'
 import type { ReactNode } from 'react'
@@ -233,6 +234,8 @@ describe('tax page', () => {
 
     const raw = JSON.parse(localStorage.getItem('money-history.v1') ?? '{}')
     raw.tax.advanceTaxes.push({ id: 'broken', financialYear: 'nope' })
+    // A hand-edited negative amount is not the shape this version writes.
+    raw.tax.advanceTaxes.push({ id: 'negative', financialYear: '2024-25', amount: -5, notes: '' })
     localStorage.setItem('money-history.v1', JSON.stringify(raw))
 
     const reloaded = loadStore()
@@ -240,5 +243,33 @@ describe('tax page', () => {
     expect(reloaded.tax.advanceTaxes[0].id).toBe(
       store.tax.advanceTaxes[0].id,
     )
+  })
+
+  it('falls back to defaults when the persisted tax settings are malformed', () => {
+    const store = mount((s) => <TaxPage store={s} />)
+    seedHolding(store)
+
+    const raw = JSON.parse(localStorage.getItem('money-history.v1') ?? '{}')
+    raw.tax = { regime: 'x', slabRatePct: 150, advanceTaxes: 'nope' }
+    localStorage.setItem('money-history.v1', JSON.stringify(raw))
+
+    const reloaded = loadStore()
+    expect(reloaded.tax).toEqual(createDefaultTaxSettings())
+  })
+
+  it('drops the report row when the redeem that produced it is deleted', () => {
+    const store = mount((s) => <TaxPage store={s} />)
+    seedHolding(store)
+    expect(screen.getByLabelText('Tax report')).toHaveTextContent('2024-25')
+
+    const inv = store.investments[0]
+    const transactions =
+      inv.type === 'stock' || inv.type === 'mutual_fund' ? inv.transactions : []
+    const redeemId = transactions.find((t) => t.kind === 'redeem')!.id
+    act(() => {
+      store.removeSecurityTransaction(inv.id, redeemId)
+    })
+
+    expect(screen.getByText(/Nothing to report yet/)).toBeInTheDocument()
   })
 })

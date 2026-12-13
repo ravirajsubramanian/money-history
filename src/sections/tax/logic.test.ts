@@ -8,6 +8,7 @@ import {
   financialYearOf,
   gainsIncludeForeignCurrencies,
   goldRealizedGains,
+  isValidFinancialYear,
   removeAdvanceTax,
   restoreAdvanceTax,
   securityRealizedGains,
@@ -57,6 +58,20 @@ describe('financialYearOf', () => {
 
   it('pads the second year to two digits', () => {
     expect(financialYearOf('2099-06-15')).toBe('2099-00')
+  })
+})
+
+describe('isValidFinancialYear', () => {
+  it('accepts years whose trailing digits are the year they end in', () => {
+    expect(isValidFinancialYear('2025-26')).toBe(true)
+    expect(isValidFinancialYear('1999-00')).toBe(true)
+  })
+
+  it('rejects impossible or malformed years', () => {
+    expect(isValidFinancialYear('2025-99')).toBe(false)
+    expect(isValidFinancialYear('2025-13')).toBe(false)
+    expect(isValidFinancialYear('2025')).toBe(false)
+    expect(isValidFinancialYear('')).toBe(false)
   })
 })
 
@@ -111,6 +126,20 @@ describe('securityRealizedGains', () => {
       }),
     )
     expect(gains[0].gain).toBe(5 * 50)
+  })
+
+  it('keeps recording order for same-day buys and redeems', () => {
+    // Same-day ties are ordered by recording order (the securities
+    // section's own invariant): the buy recorded first funds the redeem.
+    const gains = securityRealizedGains(
+      security({
+        transactions: [
+          { id: 't1', date: '2024-04-01', kind: 'buy', units: 10, unitPrice: 100, accountIdFrom: null, accountIdTo: '' },
+          { id: 't2', date: '2024-04-01', kind: 'redeem', units: 10, unitPrice: 150, accountIdFrom: null, accountIdTo: 'acc' },
+        ],
+      }),
+    )
+    expect(gains).toEqual([{ date: '2024-04-01', gain: 500 }])
   })
 
   it('yields no gains without any redeem', () => {
@@ -328,6 +357,11 @@ describe('advance-tax validation and CRUD', () => {
   it('rejects a malformed financial year', () => {
     expect(() =>
       validateAdvanceTax({ financialYear: '2025', amount: 1000, notes: '' }),
+    ).toThrow(ValidationError)
+    // A well-shaped but impossible year (trailing digits are not the end
+    // year) is rejected too.
+    expect(() =>
+      validateAdvanceTax({ financialYear: '2025-99', amount: 1000, notes: '' }),
     ).toThrow(ValidationError)
     expect(() =>
       validateAdvanceTax({ financialYear: '2025-26', amount: 1000, notes: '' }),
