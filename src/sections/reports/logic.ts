@@ -24,9 +24,9 @@ export const actionCategory = (action: Action): OutflowCategory => {
   return 'payments'
 }
 
-// Net money leaving accounts into investments, per 'YYYY-MM' month, and the
-// buys-minus-redeems figure. Mirrors investmentFlow's per-kind rules so the
-// report and the balance math can never disagree:
+// Net money leaving accounts into investments, per 'YYYY-MM' month.
+// Mirrors investmentFlow's per-kind rules so the report and the balance math
+// can never disagree:
 // - FD / PPF / SSY / EPF / NPS: the principal on its start-date month
 // - RD: each recorded deposit on its own month
 // - Real estate: the purchase price (when funded from an account) on the
@@ -37,9 +37,8 @@ export const actionCategory = (action: Action): OutflowCategory => {
 // - RSU / foreign holdings never move money through an account
 const investmentMonthlyFlow = (
   investments: Investment[],
-): { outflow: Map<string, number>; netInvested: Map<string, number> } => {
+): Map<string, number> => {
   const outflow = new Map<string, number>()
-  const netInvested = new Map<string, number>()
   const add = (map: Map<string, number>, month: string, amount: number) =>
     map.set(month, (map.get(month) ?? 0) + amount)
 
@@ -72,13 +71,8 @@ const investmentMonthlyFlow = (
     if (inv.type === 'bond') {
       for (const t of inv.transactions) {
         const month = yearMonthOf(t.date)
-        if (t.kind === 'buy') {
-          add(outflow, month, t.amount)
-          add(netInvested, month, t.amount)
-        } else {
-          add(outflow, month, -t.amount)
-          add(netInvested, month, -t.amount)
-        }
+        // Buys draw money out; redeems and coupons pay back in.
+        add(outflow, month, t.kind === 'buy' ? t.amount : -t.amount)
       }
       continue
     }
@@ -94,14 +88,12 @@ const investmentMonthlyFlow = (
       const amount = tx.units * tx.unitPrice
       if (tx.kind === 'buy') {
         if (tx.accountIdFrom) add(outflow, month, amount)
-        add(netInvested, month, amount)
       } else if (tx.accountIdTo) {
         add(outflow, month, -amount)
-        add(netInvested, month, -amount)
       }
     }
   }
-  return { outflow, netInvested }
+  return outflow
 }
 
 // Build the report for one financial year (April → March). The net-worth
@@ -112,9 +104,7 @@ export const buildFiscalYearReport = (
   fy: string,
 ): FiscalYearReport => {
   const months = financialYearMonths(fy)
-  const { outflow: invOutflow, netInvested } = investmentMonthlyFlow(
-    store.investments,
-  )
+  const invOutflow = investmentMonthlyFlow(store.investments)
 
   const monthSummaries: MonthSummary[] = months.map((month) => {
     let income = 0
@@ -141,7 +131,6 @@ export const buildFiscalYearReport = (
         payments,
         investments: invOutflow.get(month) ?? 0,
       },
-      netInvested: netInvested.get(month) ?? 0,
     }
   })
 
@@ -165,8 +154,10 @@ export const buildFiscalYearReport = (
 }
 
 // The financial years the data covers, newest first: derived from action
-// dates and investment start dates, plus the current FY so the selector
-// always defaults to something meaningful.
+// dates and every investment money-movement date (start dates, RD deposits,
+// bond/security transactions, gold sales — not just each holding's start,
+// so activity-only years stay selectable), plus the current FY so the
+// selector always defaults to something meaningful.
 export const availableFinancialYears = (
   store: WorthSnapshot,
   today: string = todayISO(),
@@ -174,8 +165,19 @@ export const availableFinancialYears = (
   const years = new Set<string>()
   for (const a of store.actions) years.add(financialYearOf(a.date))
   for (const inv of store.investments) {
-    const start = investmentStartDate(inv)
-    if (start) years.add(financialYearOf(start))
+    const addFy = (iso: string) => {
+      if (iso) years.add(financialYearOf(iso))
+    }
+    addFy(investmentStartDate(inv))
+    if (inv.type === 'recurring_deposit') {
+      for (const dep of inv.deposits) addFy(dep.date)
+    }
+    if (inv.type === 'bond' || inv.type === 'stock' || inv.type === 'mutual_fund') {
+      for (const t of inv.transactions) addFy(t.date)
+    }
+    if (inv.type === 'gold') {
+      for (const it of inv.items) addFy(it.sold?.date ?? '')
+    }
   }
   years.add(financialYearOf(today))
   return [...years].sort().reverse()

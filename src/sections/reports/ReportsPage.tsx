@@ -38,8 +38,7 @@ export const ReportsPage = ({ store }: Props) => {
   )
 
   const shiftFy = (delta: number) => {
-    const [start] = fy.split('-').map(Number)
-    const next = `FY ${start + delta}-${start + 1 + delta}`
+    const next = delta < 0 ? previousFy(fy) : nextFy(fy)
     if (fys.includes(next)) setFy(next)
   }
 
@@ -140,6 +139,11 @@ export const ReportsPage = ({ store }: Props) => {
 
       <section className="widget" aria-label="Monthly outflows chart">
         <h2 className="widget-title">Monthly outflows</h2>
+        <p className="networth-meta">
+          Buckets mirror how money is recorded: a card bill and its payoff
+          appear in two buckets (credit bills, then transfers when paid), and
+          internal account transfers count under transfers.
+        </p>
         <BarChart
           labels={monthLabels}
           series={[

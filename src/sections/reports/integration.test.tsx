@@ -3,7 +3,7 @@
 // months, and the empty state.
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import { render, screen, act } from '@testing-library/react'
+import { render, screen, fireEvent, act } from '@testing-library/react'
 import { useStore } from '../../core/useStore'
 import type { StoreApi } from '../../core/useStore'
 import type { ReactNode } from 'react'
@@ -106,5 +106,50 @@ describe('ReportsPage', () => {
     mount((s) => <ReportsPage store={s} />)
     // The empty FY still renders the table, plus the dismissible tip.
     expect(screen.getByText(/No records yet/)).toBeInTheDocument()
+  })
+
+  it('navigates between FYs with the picker arrows and disables the edges', () => {
+    const store = mount((s) => <ReportsPage store={s} />)
+    const bankId = seed(store)
+    act(() => {
+      // One action in the previous FY so two FYs are selectable.
+      store.addAction({
+        type: 'salary',
+        date: '2024-05-01',
+        amount: 80_000,
+        currency: 'INR',
+        accountIdFrom: null,
+        accountIdTo: bankId,
+        sourceLabel: 'Acme',
+        notes: '',
+      })
+    })
+    const select = screen.getByLabelText('Financial year') as HTMLSelectElement
+    expect([...select.options].map((o) => o.value)).toEqual([
+      '2025-2026',
+      '2024-2025',
+    ])
+    // Newest FY is selected: next is disabled, previous is not.
+    expect(
+      screen.getByLabelText('Next financial year')
+    ).toBeDisabled()
+    expect(
+      screen.getByLabelText('Previous financial year')
+    ).not.toBeDisabled()
+
+    fireEvent.click(screen.getByLabelText('Previous financial year'))
+    expect(select.value).toBe('2024-2025')
+    // Now the oldest FY is selected: previous is disabled, next is not.
+    expect(
+      screen.getByLabelText('Previous financial year')
+    ).toBeDisabled()
+    fireEvent.click(screen.getByLabelText('Next financial year'))
+    expect(select.value).toBe('2025-2026')
+  })
+
+  it('explains the bucket convention under the outflow chart', () => {
+    const store = mount((s) => <ReportsPage store={s} />)
+    seed(store)
+    expect(screen.getByText(/appear in two buckets/)).toBeInTheDocument()
   })
 })

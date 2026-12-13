@@ -36,6 +36,8 @@ export const BarChart = ({ labels, series, height = 160 }: BarChartProps) => {
         return (
           <g key={label}>
             {series.map((s) => {
+              // Negative values (e.g. a coupon-heavy month) clamp to zero:
+              // bars show outflow size only; the table carries the signed number.
               const v = Math.max(s.values[i] ?? 0, 0)
               const h = (v / max) * (height - PAD * 2)
               yCursor -= h
@@ -82,6 +84,8 @@ export const LineChart = ({
   height = 160,
 }: LineChartProps) => {
   if (!values.length) return null
+  // Zero-baseline on purpose for v1: the area fill reads as a level, and a
+  // padded min would exaggerate small trends. Revisit if trends flatten.
   const min = Math.min(...values, 0)
   const max = Math.max(...values, 1)
   const span = max - min || 1

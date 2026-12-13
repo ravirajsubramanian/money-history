@@ -18,6 +18,8 @@ import type { Store } from '../../core/types'
 import { addAccount } from '../accounts/logic'
 import { addAction } from '../cash-flow/logic'
 import { addInvestment } from '../investments/fixed-deposit/logic'
+import { addRecurringDeposit, recordRDDeposit } from '../investments/recurring-deposit/logic'
+import { addBond, recordBondTransaction } from '../investments/bonds/logic'
 import { addSecurity } from '../investments/securities/logic'
 import { investmentFlow } from '../investments/valuation'
 
@@ -234,7 +236,6 @@ describe('buildFiscalYearReport', () => {
     const report = buildFiscalYearReport(store, '2025-2026')
     const july = report.months.find((m) => m.month === '2025-07')!
     expect(july.outflowByCategory.investments).toBe(31_000)
-    expect(july.netInvested).toBe(1_000)
     expect(report.totals.investments).toBe(31_000)
 
     // The same money movement, seen through the balance helper: the report
@@ -305,5 +306,81 @@ describe('availableFinancialYears', () => {
   it('always includes the current FY', () => {
     const fys = availableFinancialYears(createEmptyStore(), '2025-06-15')
     expect(fys).toEqual(['2025-2026'])
+  })
+
+  it('includes FYs that only hold investment transaction activity', () => {
+    // An RD started in FY 2022-2023 whose deposits land in FY 2023-2024:
+    // the deposit year must stay selectable even though the holding starts
+    // in an earlier FY.
+    let store = seedStore()
+    const rd = addRecurringDeposit(store, {
+      name: 'RD 1',
+      currency: 'INR',
+      monthlyAmount: 1_000,
+      termMonths: 24,
+      fundingAccountId: store.accounts[0].id,
+      brokerAccountId: null,
+      startDate: '2022-06-01',
+      interestRatePct: null,
+      interestPayout: 'on_maturity',
+      maturityHandling: 'reinvest_all',
+    })
+    const dep = recordRDDeposit(store, rd.id, {
+      date: '2023-04-15',
+      amount: 1_000,
+    })
+    store = {
+      ...store,
+      investments: [{ ...rd, deposits: [dep] }],
+    }
+    const fys = availableFinancialYears(store, '2025-06-15')
+    // ('2024-2025' comes from the fixture's March-2025 salary.)
+    expect(fys).toEqual([
+      '2025-2026',
+      '2024-2025',
+      '2023-2024',
+      '2022-2023',
+    ])
+  })
+})
+
+// --- investment outflow sign conventions ------------------------------------
+
+describe('investment outflow signs', () => {
+  it('reports a coupon-only month as negative outflow (money coming back in)', () => {
+    let store = seedStore()
+    const bank = store.accounts[0]
+    const bond = addBond(store, {
+      name: 'Bond 1',
+      currency: 'INR',
+      issuer: 'Govt',
+      faceValuePerUnit: 1_000,
+      couponRatePct: 7,
+      couponFrequency: 'yearly',
+      issueDate: '2024-04-01',
+      maturityDate: '2029-04-01',
+      fundingAccountId: bank.id,
+      initialUnits: 5,
+      initialUnitPrice: 1_000,
+    })
+    store = { ...store, investments: [bond] }
+    const coupon = recordBondTransaction(store, bond.id, {
+      date: '2025-07-01',
+      kind: 'coupon',
+      units: 0,
+      unitPrice: 0,
+      accountIdTo: bank.id,
+      amount: 350,
+    })
+    store = {
+      ...store,
+      investments: [
+        { ...bond, transactions: [...bond.transactions, coupon] },
+      ],
+    }
+    const report = buildFiscalYearReport(store, '2025-2026')
+    const july = report.months.find((m) => m.month === '2025-07')!
+    expect(july.outflowByCategory.investments).toBe(-350)
+    expect(report.totals.investments).toBe(-350)
   })
 })

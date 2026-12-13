@@ -3,7 +3,11 @@
 // is no persisted report state, so this section has no store API.
 
 // The outflow buckets a cash-flow action falls into. Salary is income; every
-// other action type maps to exactly one bucket.
+// other action type maps to exactly one bucket. Note on conventions: a
+// credit-bill month shows the billed amount under 'creditBills' and paying
+// the bill off shows under 'transfers' (payoffs are transfers in this app's
+// model), and internal account-to-account transfers count under 'transfers'
+// too — the buckets mirror how money is recorded, not a spend classification.
 export type OutflowCategory = 'transfers' | 'creditBills' | 'payments'
 
 export interface MonthSummary {
@@ -15,7 +19,6 @@ export interface MonthSummary {
     payments: number // payments to external payees
     investments: number // money leaving accounts into investments (net)
   }
-  netInvested: number // security/bond buys − redeems/coupons this month
 }
 
 export interface FiscalYearReport {
