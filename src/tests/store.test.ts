@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import {
   createEmptyStore,
+  loadStore,
+  saveStore,
 } from '../core/storage'
 import {
   accountBalance,
@@ -23,7 +25,32 @@ import {
 describe('createEmptyStore', () => {
   it('returns empty accounts and actions', () => {
     const store = createEmptyStore()
-    expect(store).toEqual({ accounts: [], actions: [], templates: [], investments: [], debts: [], snapshots: [], tax: { regime: 'new', slabRatePct: 0, advanceTaxes: [] } })
+    expect(store).toEqual({ accounts: [], actions: [], templates: [], investments: [], debts: [], tax: { regime: 'new', slabRatePct: 0, advanceTaxes: [] } })
+  })
+})
+
+describe('loadStore / saveStore', () => {
+  it('drops a legacy snapshots key and rewrites the store without it', () => {
+    localStorage.setItem(
+      'money-history.v1',
+      JSON.stringify({
+        accounts: [],
+        actions: [],
+        templates: [],
+        investments: [],
+        debts: [],
+        snapshots: [{ id: 's1', date: '2024-01-01', netWorth: 1, debts: 0, investments: {} }],
+      }),
+    )
+
+    const loaded = loadStore()
+    expect(Object.keys(loaded).sort()).toEqual(
+      ['accounts', 'actions', 'debts', 'investments', 'tax', 'templates'].sort(),
+    )
+
+    saveStore(loaded)
+    const raw = localStorage.getItem('money-history.v1') ?? ''
+    expect(raw).not.toContain('snapshots')
   })
 })
 

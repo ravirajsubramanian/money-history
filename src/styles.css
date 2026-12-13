@@ -771,7 +771,7 @@ body {
   margin-bottom: 12px;
 }
 
-/* History tables (dashboard, Debts and Investments sections) */
+/* History tables (Reports page) */
 .history-table {
   width: 100%;
   border-collapse: collapse;
@@ -795,14 +795,6 @@ body {
 
 .history-table tr:last-child td {
   border-bottom: none;
-}
-
-.history-delta.up {
-  color: var(--positive);
-}
-
-.history-delta.down {
-  color: var(--danger);
 }
 
 /* Horizontal scroll for the per-investment-kind history table */

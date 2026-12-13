@@ -3,7 +3,7 @@ import { StoreApi } from '../../core/useStore'
 import { accountBalance, bankAccounts } from '../accounts/logic'
 import { generatePendingRepeats } from '../templates/logic'
 import { NetWorth } from './NetWorth'
-import { HistorySection } from '../history/HistorySection'
+import { BackupPanel } from './BackupPanel'
 import { AccountForm } from '../accounts/AccountForm'
 import { Tip } from '../../ui/Tip'
 import { formatCurrency } from '../../shared/format'
@@ -74,7 +74,7 @@ export const HomePage = ({ store }: Props) => {
     // Pending repeats for the current calendar month, derived independently of
     // the shared viewedYearMonth that Cash Flow tracks.
     const pending = generatePendingRepeats(
-      { accounts: allAccounts, actions, templates: store.templates, investments: store.investments, debts: store.debts, snapshots: store.snapshots, tax: store.tax },
+      { accounts: allAccounts, actions, templates: store.templates, investments: store.investments, debts: store.debts, tax: store.tax },
       ym,
     ).length
     return {
@@ -104,7 +104,7 @@ export const HomePage = ({ store }: Props) => {
         debts={store.debts}
       />
 
-      <HistorySection store={store} />
+      <BackupPanel store={store} />
 
       {accounts.length > 0 && (
         <section className="widget month-strip" aria-label="This month">

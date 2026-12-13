@@ -7,23 +7,6 @@ import {
 } from '../sections/tax/logic'
 import { STORAGE_KEY } from './types'
 
-// A persisted snapshot is trusted only if it has the shape this version
-// writes; a hand-edited or truncated record is dropped rather than being
-// allowed to crash every page that renders the history tables.
-const isWellFormedSnapshot = (value: unknown): boolean => {
-  if (typeof value !== 'object' || value === null) return false
-  const s = value as Record<string, unknown>
-  return (
-    typeof s.id === 'string' &&
-    typeof s.date === 'string' &&
-    Number.isFinite(s.netWorth) &&
-    Number.isFinite(s.debts) &&
-    typeof s.investments === 'object' &&
-    s.investments !== null &&
-    !Array.isArray(s.investments)
-  )
-}
-
 // Default tax settings live in the tax section; see createDefaultTaxSettings.
 
 // A persisted advance-tax payment is trusted only if it has the shape this
@@ -67,7 +50,6 @@ export const createEmptyStore = (): Store => ({
   templates: [],
   investments: [],
   debts: [],
-  snapshots: [],
   tax: createDefaultTaxSettings(),
 })
 
@@ -84,9 +66,6 @@ export const loadStore = (): Store => {
       templates: Array.isArray(parsed.templates) ? parsed.templates : [],
       investments: Array.isArray(parsed.investments) ? parsed.investments : [],
       debts: Array.isArray(parsed.debts) ? parsed.debts : [],
-      snapshots: Array.isArray(parsed.snapshots)
-        ? parsed.snapshots.filter(isWellFormedSnapshot)
-        : [],
       tax: normalizeTaxSettings(parsed.tax),
     }
   } catch {
