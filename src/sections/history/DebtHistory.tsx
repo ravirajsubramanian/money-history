@@ -31,6 +31,9 @@ export const DebtHistory = ({
           ))}
         </tbody>
       </table>
+      <p className="muted small">
+        Debts in any currency are summed as entered — no conversion.
+      </p>
     </section>
   )
 }

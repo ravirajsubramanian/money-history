@@ -8,6 +8,7 @@ import {
   removeSnapshot,
   restoreSnapshot,
   snapshotInvestmentTypes,
+  snapshotHasForeignInvestments,
 } from './logic'
 import { createEmptyStore } from '../../core/storage'
 import { addAccount } from '../accounts/logic'
@@ -180,6 +181,23 @@ describe('restoreSnapshot', () => {
     const b = snap({ id: 'b' })
     expect(restoreSnapshot([b], a)).toEqual([b, a])
     expect(restoreSnapshot([b], a, 99)).toEqual([b, a])
+  })
+})
+
+describe('snapshotHasForeignInvestments', () => {
+  it('is true only for snapshots recording an RSU or foreign holding', () => {
+    expect(snapshotHasForeignInvestments(snap({ investments: { rsu: 1 } }))).toBe(true)
+    expect(
+      snapshotHasForeignInvestments(
+        snap({ investments: { foreign_investment: 1 } }),
+      ),
+    ).toBe(true)
+    expect(
+      snapshotHasForeignInvestments(
+        snap({ investments: { fixed_deposit: 1 } }),
+      ),
+    ).toBe(false)
+    expect(snapshotHasForeignInvestments(snap())).toBe(false)
   })
 })
 

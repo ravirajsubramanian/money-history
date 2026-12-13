@@ -2,7 +2,11 @@
 // recorded snapshots, shown at the top of the Investments page. One column
 // per kind that appears in at least one snapshot. Read-only — snapshots are
 // recorded from the Dashboard.
-import { snapshotInvestmentTypes, snapshotsNewestFirst } from './logic'
+import {
+  snapshotHasForeignInvestments,
+  snapshotInvestmentTypes,
+  snapshotsNewestFirst,
+} from './logic'
 import {
   INVESTMENT_TYPE_LABEL,
   INVESTMENT_TYPE_ORDER,
@@ -18,6 +22,7 @@ export const InvestmentHistory = ({
   if (snapshots.length === 0) return null
 
   const types = snapshotInvestmentTypes(snapshots, INVESTMENT_TYPE_ORDER)
+  const hasForeign = snapshots.some(snapshotHasForeignInvestments)
 
   return (
     <section className="widget" aria-label="Investment history">
@@ -53,6 +58,11 @@ export const InvestmentHistory = ({
           </tbody>
         </table>
       </div>
+      {hasForeign && (
+        <p className="muted small">
+          Foreign-currency holdings are counted as entered — no conversion.
+        </p>
+      )}
     </section>
   )
 }

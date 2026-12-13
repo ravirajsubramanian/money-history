@@ -87,6 +87,15 @@ Money moves through a set of accounts. The flow is:
   transaction. Rent income is not tracked yet — the "gives rent" flag is
   informational.
 
+## History
+
+- Historical data (net worth, total debts and the value of each investment
+  kind) is **stored as explicit snapshots**, recorded from the Dashboard —
+  not derived from the records, because manually valued holdings (real
+  estate, RSUs, foreign investments) cannot be reconstructed for past dates.
+  Snapshots show on the Dashboard and at the top of the Debts and Investments
+  sections.
+
 ## Project Structure
 
 The app is modularised by section under `src/sections/<name>/`. Each

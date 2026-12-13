@@ -3,7 +3,10 @@
 // with the change since the previous snapshot.
 import { useMemo } from 'react'
 import type { StoreApi } from '../../core/useStore'
-import { snapshotsNewestFirst } from './logic'
+import {
+  snapshotHasForeignInvestments,
+  snapshotsNewestFirst,
+} from './logic'
 import { formatCurrency, formatDate } from '../../shared/format'
 
 interface Props {
@@ -26,6 +29,10 @@ export const HistorySection = ({ store }: Props) => {
     })
   }, [snapshots])
 
+  const hasNothingToRecord =
+    store.accounts.length + store.investments.length + store.debts.length === 0
+  const hasForeign = snapshots.some(snapshotHasForeignInvestments)
+
   return (
     <section className="widget" aria-label="History">
       <div className="widget-row">
@@ -33,6 +40,12 @@ export const HistorySection = ({ store }: Props) => {
         <button
           className="btn primary"
           onClick={() => store.addSnapshot()}
+          disabled={hasNothingToRecord}
+          title={
+            hasNothingToRecord
+              ? 'Add an account, a debt or an investment first'
+              : undefined
+          }
           aria-label="Record snapshot"
         >
           Record snapshot
@@ -91,6 +104,18 @@ export const HistorySection = ({ store }: Props) => {
             ))}
           </tbody>
         </table>
+      )}
+      {hasForeign && (
+        <p className="muted small">
+          Includes foreign-currency holdings counted as entered — no
+          conversion.
+        </p>
+      )}
+      {snapshots.length > 0 && (
+        <p className="muted small">
+          Snapshots keep the values as they were when recorded; the net-worth
+          delta at the top re-values edited holdings at today&apos;s value.
+        </p>
       )}
     </section>
   )

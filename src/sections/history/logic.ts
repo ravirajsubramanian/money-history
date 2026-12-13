@@ -65,6 +65,14 @@ export const restoreSnapshot = (
   return next
 }
 
+// True when a snapshot recorded a value for a kind that is entered in a
+// foreign currency (RSUs, foreign investments) — the tables show these sums
+// as ₹ with no conversion, so they disclose it like the Net Worth widget.
+export const snapshotHasForeignInvestments = (
+  snapshot: HistorySnapshot,
+): boolean =>
+  'rsu' in snapshot.investments || 'foreign_investment' in snapshot.investments
+
 // The investment kinds that appear in at least one snapshot, in the order
 // they are declared, for stable table columns.
 export const snapshotInvestmentTypes = (

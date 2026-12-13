@@ -6,6 +6,7 @@ import '@testing-library/jest-dom/vitest'
 import { render, screen, act } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { useStore } from '../../core/useStore'
+import { loadStore } from '../../core/storage'
 import { HomePage } from '../dashboard/HomePage'
 import { InvestmentsPage } from '../investments/InvestmentsPage'
 import type { StoreApi } from '../../core/useStore'
@@ -94,6 +95,22 @@ describe('history snapshots', () => {
     expect(screen.getByText(/No snapshots yet/)).toBeInTheDocument()
   })
 
+  it('disables the record button until there is something to record', () => {
+    const store = mount((s) => <HomePage store={s} />)
+    expect(screen.getByRole('button', { name: 'Record snapshot' })).toBeDisabled()
+    act(() => {
+      store.addAccount({
+        name: 'Bank',
+        bank: 'HDFC',
+        currency: 'INR',
+        openingBalance: 1_000,
+      })
+    })
+    expect(
+      screen.getByRole('button', { name: 'Record snapshot' }),
+    ).toBeEnabled()
+  })
+
   it('records a snapshot capturing net worth, debts and per-kind values', () => {
     const store = mount((s) => <HomePage store={s} />)
     seedEverything(store)
@@ -163,7 +180,7 @@ describe('history snapshots', () => {
     expect(store.snapshots).toHaveLength(1)
   })
 
-  it('shows the debt history at the top of the Debts section', () => {
+  it('shows the debt history at the top of the Debts section of the Investments page', () => {
     const store = mount((s) => <InvestmentsPage store={s} />)
     seedEverything(store)
     act(() => {
@@ -211,5 +228,26 @@ describe('history snapshots', () => {
     const reloaded = mount((s) => <HomePage store={s} />)
     expect(reloaded.snapshots).toHaveLength(1)
     expect(reloaded.snapshots[0].netWorth).toBe(13_500)
+  })
+
+  it('drops malformed persisted snapshots instead of crashing', () => {
+    const store = mount((s) => <HomePage store={s} />)
+    seedEverything(store)
+    act(() => {
+      store.addSnapshot()
+    })
+
+    // Hand-edit the persisted store: one well-formed snapshot plus one
+    // truncated record missing its investments object.
+    const raw = JSON.parse(localStorage.getItem('money-history.v1') ?? '{}')
+    raw.snapshots.push({ id: 'broken', date: '2024-01-01', netWorth: 1 })
+    localStorage.setItem(
+      'money-history.v1',
+      JSON.stringify(raw),
+    )
+
+    const reloaded = loadStore()
+    expect(reloaded.snapshots).toHaveLength(1)
+    expect(reloaded.snapshots[0].id).toBe(store.snapshots[0].id)
   })
 })
