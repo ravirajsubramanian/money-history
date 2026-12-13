@@ -34,6 +34,36 @@ export const addMonths = (iso: string, months: number): string => {
 export const addYears = (iso: string, years: number): string =>
   addMonths(iso, years * 12)
 
+// The last day of a 'YYYY-MM' month as an ISO date ('2024-02' ->
+// '2024-02-29'). Month-end cutoffs for historical queries derive from this.
+export const endOfMonthISO = (yearMonth: string): string => {
+  const { year, month } = parseYearMonth(yearMonth)
+  return `${yearMonth}-${String(daysInMonth(year, month)).padStart(2, '0')}`
+}
+
+// India-style financial year of an ISO date (April → March):
+// financialYearOf('2025-08-14') === '2025-2026'. April starts the FY.
+export const financialYearOf = (isoDate: string): string => {
+  const { year, month } = parseYearMonth(isoDate)
+  const start = month >= 4 ? year : year - 1
+  return `${start}-${start + 1}`
+}
+
+// The 'YYYY-MM' months of a financial year, April first:
+// financialYearMonths('2025-2026') === ['2025-04', ..., '2026-03'].
+export const financialYearMonths = (fy: string): string[] => {
+  const [startYearStr] = fy.split('-')
+  const startYear = Number(startYearStr)
+  const months: string[] = []
+  for (let i = 0; i < 12; i++) {
+    const total = startYear * 12 + (3 + i) // April is month 4 (0-based index 3)
+    const year = Math.floor(total / 12)
+    const month = (total % 12) + 1
+    months.push(`${year}-${String(month).padStart(2, '0')}`)
+  }
+  return months
+}
+
 // True for a well-formed ISO date: 'YYYY-MM-DD' with a real calendar day
 // (e.g. '2024-02-30' is rejected, '2024-02-29' in a leap year is not).
 export const isValidISODate = (iso: string): boolean => {

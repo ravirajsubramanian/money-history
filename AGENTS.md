@@ -96,6 +96,18 @@ Money moves through a set of accounts. The flow is:
   Snapshots show on the Dashboard and at the top of the Debts and Investments
   sections.
 
+## Reports
+
+- The **Reports** page (`/reports`) shows India-financial-year (April →
+  March) views of cash flow, investment outflows and month-end net worth.
+  Everything is **derived on render** from the existing records — no report
+  state is persisted. The FY boundaries live in `src/shared/dates.ts`
+  (`financialYearOf`, `financialYearMonths`, `endOfMonthISO`); the page is
+  read-only. Outflow buckets mirror how money is recorded: a credit-bill
+  month shows the billed amount under *credit bills* and its payoff under
+  *transfers* (payoffs are transfers), and internal account transfers count
+  under *transfers* too.
+
 ## Project Structure
 
 The app is modularised by section under `src/sections/<name>/`. Each

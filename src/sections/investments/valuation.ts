@@ -47,6 +47,7 @@ export const investmentFlow = (
       continue
     }
     if (inv.type === 'recurring_deposit') {
+      if (inv.fundingAccountId !== accountId) continue
       // Each recorded deposit draws from the funding account on its own date.
       for (const dep of inv.deposits) {
         if (cutoffIso && dep.date > cutoffIso) continue
