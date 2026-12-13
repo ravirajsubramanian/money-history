@@ -1,7 +1,7 @@
 // JSON export for backup (issue #42): serialises the store so the data can
 // be kept outside the app and is not lost. Import is deliberately not
 // supported — data is entered manually for now.
-import type { Store } from './types'
+import type { Store, StoreApi } from './types'
 
 export const BACKUP_VERSION = 1
 
@@ -18,10 +18,23 @@ export const buildBackupJSON = (store: Store): string =>
     2,
   )
 
+// Extract the backup-able data from the public store API. One typed site so
+// a future section cannot be silently left out of the backup: adding a field
+// to Store makes this helper fail to typecheck until it is copied here.
+export const storeToBackupData = (store: StoreApi): Store => ({
+  accounts: store.accounts,
+  actions: store.actions,
+  templates: store.templates,
+  investments: store.investments,
+  debts: store.debts,
+  tax: store.tax,
+})
+
 // A dated filename, e.g. money-history-2026-01-15.json — the date prefix
-// keeps successive exports ordered in the downloads folder.
+// keeps successive exports ordered in the downloads folder. Uses the local
+// calendar day, so an evening export is stamped with the day the user sees.
 export const backupFileName = (date: Date = new Date()): string =>
-  `money-history-${date.toISOString().slice(0, 10)}.json`
+  `money-history-${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}.json`
 
 // Download the whole store as a JSON file. Export-only: there is no import.
 export const downloadBackup = (store: Store): void => {

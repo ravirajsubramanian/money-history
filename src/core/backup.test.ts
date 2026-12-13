@@ -5,6 +5,7 @@ import {
   buildBackupJSON,
   backupFileName,
   downloadBackup,
+  storeToBackupData,
   BACKUP_VERSION,
 } from './backup'
 import { createEmptyStore } from './storage'
@@ -38,15 +39,36 @@ describe('buildBackupJSON', () => {
   it('includes every store section so nothing is left out of the backup', () => {
     const parsed = JSON.parse(buildBackupJSON(seeded()))
     expect(Object.keys(parsed.store).sort()).toEqual(
-      ['accounts', 'actions', 'debts', 'investments', 'templates'].sort(),
+      ['accounts', 'actions', 'debts', 'investments', 'tax', 'templates'].sort(),
     )
   })
 })
 
 describe('backupFileName', () => {
-  it('is dated with the export day', () => {
-    expect(backupFileName(new Date('2026-01-15T10:00:00Z'))).toBe(
+  it('is dated with the local export day', () => {
+    // Built from local components so the expectation holds in any TZ.
+    expect(backupFileName(new Date(2026, 0, 15, 22, 30))).toBe(
       'money-history-2026-01-15.json',
+    )
+  })
+})
+
+describe('storeToBackupData', () => {
+  it('copies every store section out of the public store API', () => {
+    const data = storeToBackupData({
+      ...createEmptyStore(),
+      accounts: [],
+      actions: [],
+      investments: [],
+      debts: [],
+      templates: [],
+      netWorth: 0,
+      error: null,
+      refresh: () => {},
+      reset: () => {},
+    } as never)
+    expect(Object.keys(data).sort()).toEqual(
+      ['accounts', 'actions', 'debts', 'investments', 'tax', 'templates'].sort(),
     )
   })
 })

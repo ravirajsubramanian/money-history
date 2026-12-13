@@ -1,9 +1,8 @@
 // Dashboard backup widget: downloads all entered data as a JSON file so it
 // can be kept outside the app (issue #42). Export-only — import is not
 // supported; data is re-entered manually for now.
-import type { StoreApi } from '../../core/useStore'
-import { downloadBackup } from '../../core/backup'
-import type { Store } from '../../core/types'
+import type { StoreApi } from '../../core/types'
+import { downloadBackup, storeToBackupData } from '../../core/backup'
 
 interface Props {
   store: StoreApi
@@ -11,14 +10,7 @@ interface Props {
 
 export const BackupPanel = ({ store }: Props) => {
   const onExport = () => {
-    const data: Store = {
-      accounts: store.accounts,
-      actions: store.actions,
-      templates: store.templates,
-      investments: store.investments,
-      debts: store.debts,
-    }
-    downloadBackup(data)
+    downloadBackup(storeToBackupData(store))
   }
 
   return (
