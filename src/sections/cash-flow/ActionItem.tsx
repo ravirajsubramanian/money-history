@@ -12,9 +12,11 @@ interface Props {
 
 export const ActionItem = ({ action, accounts, onEdit, onDelete }: Props) => {
   const cls =
-    action.type === 'creditBill' || action.type === 'payment'
+    action.type === 'creditBill' ||
+    action.type === 'payment' ||
+    action.type === 'donation'
       ? 'action-out'
-      : action.type === 'transfer'
+      : action.type === 'transfer' || action.type === 'sip'
         ? 'action-transfer'
         : 'action-in'
   return (
@@ -24,6 +26,9 @@ export const ActionItem = ({ action, accounts, onEdit, onDelete }: Props) => {
         <div className="muted small">
           {formatDate(action.date)}
           {action.status === 'repeated' && <span className="badge">repeated</span>}
+          {action.status === 'auto' && (
+            <span className="badge">auto</span>
+          )}
           {action.notes ? ` · ${action.notes}` : ''}
         </div>
       </div>

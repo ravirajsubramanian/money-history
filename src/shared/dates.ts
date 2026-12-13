@@ -1,4 +1,6 @@
-// Date helpers (pure; no auto-applying timers anywhere in the app)
+// Date helpers (pure — the app's one automatic date-driven write, the SIP /
+// donation sweep, lives in the templates section and runs from useStore's
+// mount; nothing in here applies itself)
 
 // Number of days in a month, using 1-based month (1..12).
 export const daysInMonth = (year: number, month: number): number =>

@@ -6,6 +6,7 @@ import { isValidAmountFor, knownPayees, EXTERNAL_TARGET } from './logic'
 import { PayeeFields } from './PayeeFields'
 import { actionLabel } from '../../shared/labels'
 import type { Account } from '../accounts/types'
+import type { Investment } from '../investments/types'
 import type { Action, AddActionPayload } from './types'
 
 interface Props {
@@ -13,23 +14,29 @@ interface Props {
   accounts: Account[]
   // Past actions, so the payee field can autocomplete from names already used.
   actions?: Action[]
+  // Mutual-fund holdings, so an edited SIP can name its fund.
+  investments?: Investment[]
   onClose: () => void
   onSave: (payload: AddActionPayload) => void
 }
 
-export const EditActionModal = ({ action, accounts, actions = [], onClose, onSave }: Props) => {
+export const EditActionModal = ({ action, accounts, actions = [], investments = [], onClose, onSave }: Props) => {
   const [date, setDate] = useState(action.date)
   const [amount, setAmount] = useState(String(action.amount))
   const [sourceLabel, setSourceLabel] = useState(action.sourceLabel)
   const [accountIdTo, setAccountIdTo] = useState(action.accountIdTo)
   const [accountIdFrom, setAccountIdFrom] = useState(action.accountIdFrom ?? '')
   const [payee, setPayee] = useState(action.payee ?? '')
+  const [investmentId, setInvestmentId] = useState(action.investmentId ?? '')
   const [notes, setNotes] = useState(action.notes)
   const [error, setError] = useState<string | null>(null)
 
   const isTransfer = action.type === 'transfer'
   const isCreditBill = action.type === 'creditBill'
   const isPayment = action.type === 'payment'
+  const isDonation = action.type === 'donation'
+  const isSip = action.type === 'sip'
+  const hasExternalTarget = isPayment || isDonation || isSip
   // Credit-card bills are negative amounts; other actions must be positive.
   const hasAmount = isValidAmountFor(action.type, parseFloat(amount))
 
@@ -45,10 +52,11 @@ export const EditActionModal = ({ action, accounts, actions = [], onClose, onSav
         amount: parseFloat(amount),
         currency: action.currency,
         accountIdFrom:
-          isTransfer || isPayment ? accountIdFrom || null : null,
-        accountIdTo: isPayment ? EXTERNAL_TARGET : accountIdTo,
+          isTransfer || hasExternalTarget ? accountIdFrom || null : null,
+        accountIdTo: hasExternalTarget ? EXTERNAL_TARGET : accountIdTo,
         sourceLabel: sourceLabel.trim(),
-        payee: isPayment ? payee.trim() : '',
+        payee: isPayment || isDonation ? payee.trim() : '',
+        investmentId: isSip ? investmentId || null : null,
         notes,
         status: action.status,
       })
@@ -90,7 +98,7 @@ export const EditActionModal = ({ action, accounts, actions = [], onClose, onSav
         )}
       </div>
 
-      {isPayment ? (
+      {isPayment || isDonation ? (
         <PayeeFields
           idPrefix="ea"
           accounts={accounts}
@@ -102,6 +110,49 @@ export const EditActionModal = ({ action, accounts, actions = [], onClose, onSav
             if (patch.payee !== undefined) setPayee(patch.payee)
           }}
         />
+      ) : isSip ? (
+        <>
+          <div className="field">
+            <label htmlFor="ea-sip-from">Paid from</label>
+            <select
+              id="ea-sip-from"
+              value={accountIdFrom}
+              onChange={(e) => setAccountIdFrom(e.target.value)}
+            >
+              <option value="">Select…</option>
+              {/* SIP sources are bank accounts; keep the current account as an
+                  option even if it's not one so editing a legacy record never
+                  blanks out its value. */}
+              {accounts
+                .filter(
+                  (a) =>
+                    a.accountType === 'savings' || a.id === accountIdFrom,
+                )
+                .map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="ea-sip-fund">Mutual fund</label>
+            <select
+              id="ea-sip-fund"
+              value={investmentId}
+              onChange={(e) => setInvestmentId(e.target.value)}
+            >
+              <option value="">Select…</option>
+              {investments
+                .filter((inv) => inv.type === 'mutual_fund')
+                .map((inv) => (
+                  <option key={inv.id} value={inv.id}>
+                    {inv.name}
+                  </option>
+                ))}
+            </select>
+          </div>
+        </>
       ) : isCreditBill ? (
         <div className="field">
           <label htmlFor="ea-card">Credit card</label>
@@ -213,9 +264,11 @@ export const EditActionModal = ({ action, accounts, actions = [], onClose, onSav
           onClick={save}
           disabled={
             !hasAmount ||
-            (isPayment
+            (isPayment || isDonation
               ? !accountIdFrom || !payee.trim()
-              : !accountIdTo)
+              : isSip
+                ? !accountIdFrom || !investmentId
+                : !accountIdTo)
           }
         >
           Save changes

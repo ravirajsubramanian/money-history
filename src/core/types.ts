@@ -42,7 +42,19 @@ export interface WorthSnapshot {
 
 /** A record of the last destructive operation, so the UI can offer undo. */
 export type DeletedRef =
-  | { kind: 'action'; item: Action }
+  | {
+      kind: 'action'
+      item: Action
+      // A deleted SIP whose NAV purchase was recorded: the purchase was
+      // removed alongside the action so net worth stays consistent, and undo
+      // restores both — at the purchase's original index, so the prior
+      // same-day valuation order comes back.
+      sipPurchase?: {
+        investmentId: string
+        item: SecurityTransaction
+        index: number
+      }
+    }
   | { kind: 'account'; item: Account; index: number }
   | { kind: 'template'; item: CashFlowTemplate }
   | { kind: 'repeat'; item: PendingRepeat }

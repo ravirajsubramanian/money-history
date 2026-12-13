@@ -41,8 +41,9 @@ export const TemplateForm = ({ store }: Props) => {
       </button>
       <Modal open={open} title="Create recurring template" onClose={() => setOpen(false)}>
         <p className="muted small">
-          Templates are not applied automatically. When a pending repeat appears you'll mark it
-          paid manually.
+          Most templates are not applied automatically — when a pending repeat
+          appears you&apos;ll mark it paid manually. SIP and donation templates
+          are the exception: they record themselves on the recurring day.
         </p>
 
         <TemplateFields
@@ -50,6 +51,7 @@ export const TemplateForm = ({ store }: Props) => {
           onChange={(patch) => setValues((v) => ({ ...v, ...patch }))}
           accounts={store.accounts}
           actions={store.actions}
+          investments={store.investments}
         />
 
         {error && <div className="error-banner">{error}</div>}

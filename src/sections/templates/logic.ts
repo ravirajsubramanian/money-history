@@ -7,6 +7,7 @@ import type {
   PendingRepeat,
 } from './types'
 import type { Action } from '../cash-flow/types'
+import { isAutomaticType } from '../cash-flow/logic'
 import type { Store } from '../../core/types'
 import { newId } from '../../shared/ids'
 import { ValidationError } from '../../shared/errors'
@@ -32,6 +33,7 @@ export const validateAddTemplate = (
       accountIdTo: payload.accountIdTo,
       sourceLabel: payload.sourceLabel,
       payee: payload.payee,
+      investmentId: payload.investmentId,
       notes: payload.notes,
       status: 'auto',
     },
@@ -57,6 +59,8 @@ export const createTemplate = (
   accountIdTo: payload.accountIdTo,
   sourceLabel: payload.sourceLabel,
   payee: (payload.payee ?? '').trim(),
+  investmentId:
+    payload.type === 'sip' ? payload.investmentId ?? null : null,
   notes: payload.notes,
   dayOfMonth: payload.dayOfMonth,
   status: 'active',
@@ -85,6 +89,8 @@ export const updateTemplate = (
           accountIdTo: payload.accountIdTo,
           sourceLabel: payload.sourceLabel,
           payee: (payload.payee ?? '').trim(),
+          investmentId:
+            payload.type === 'sip' ? payload.investmentId ?? null : null,
           notes: payload.notes,
           dayOfMonth: payload.dayOfMonth,
         }
@@ -127,6 +133,9 @@ export const restorePendingRepeat = (
 // lastRepeatDate marker consistent so the paid-month bookkeeping follows the
 // action. Only repeated actions (which carry a templateId) are affected; edits
 // within the same month or unrelated records leave the marker untouched.
+// For AUTOMATIC templates (SIP, donation) the vacated month is also added to
+// dismissedMonths: without it, moving an auto-recorded action into another
+// month would let the sweep re-fire for the vacated one and double-charge.
 export const syncTemplateRepeatMarker = (
   store: Store,
   updated: Action,
@@ -137,6 +146,21 @@ export const syncTemplateRepeatMarker = (
   if (!original || original.templateId !== templateId) return store.templates
   if (yearMonthOf(original.date) === yearMonthOf(updated.date)) {
     return store.templates
+  }
+  const template = store.templates.find((t) => t.id === templateId)
+  if (template && isAutomaticType(template.type)) {
+    const vacated = yearMonthOf(original.date)
+    return store.templates.map((t) => {
+      if (t.id !== templateId) return t
+      const dismissed = t.dismissedMonths ?? []
+      return {
+        ...t,
+        lastRepeatDate: updated.date,
+        dismissedMonths: dismissed.includes(vacated)
+          ? dismissed
+          : [...dismissed, vacated],
+      }
+    })
   }
   return store.templates.map((t) =>
     t.id === templateId ? { ...t, lastRepeatDate: updated.date } : t,
@@ -165,6 +189,8 @@ const templateHasActionInMonth = (
 
 // Generate the pending repeats for a given viewed year-month.
 // Pure function. Does NOT mutate the store and does NOT create actions.
+// Automatic templates (SIPs and donations) never appear here: they record
+// themselves via autoRecordDueActions instead of waiting to be marked paid.
 export const generatePendingRepeats = (
   store: Store,
   yearMonth: string,
@@ -172,6 +198,7 @@ export const generatePendingRepeats = (
   const { year, month } = parseYearMonth(yearMonth)
   return store.templates
     .filter((t) => t.status === 'active')
+    .filter((t) => !isAutomaticType(t.type))
     .filter((t) => !templateHasActionInMonth(store, t, yearMonth))
     .map((t) => {
       const day = clampDayOfMonth(year, month, t.dayOfMonth)
@@ -240,4 +267,60 @@ export const deletePendingRepeat = (
         : [...dismissed, yearMonth],
     }
   })
+
+// The automatic sweep: record the actions that every active automatic
+// template (SIP, donation) owes for the current month when its scheduled day
+// has arrived. Pure function — the caller (the store) commits the result.
+// Idempotent: a template that already produced (or dismissed) an action this
+// month is skipped, so re-running never double-charges. Days clamp to the
+// month's last day (a day-31 SIP fires on Feb 28/29). Only the month
+// containing `todayIso` is swept; earlier months are not chased.
+export const autoRecordDueActions = (
+  store: Store,
+  todayIso: string,
+): { actions: Action[]; templates: CashFlowTemplate[] } => {
+  const yearMonth = yearMonthOf(todayIso)
+  const { year, month } = parseYearMonth(yearMonth)
+  const actions: Action[] = []
+  let templates = store.templates
+  for (const t of store.templates) {
+    if (t.status !== 'active') continue
+    if (!isAutomaticType(t.type)) continue
+    // A SIP template whose fund no longer exists must not fire: the money
+    // would leave the bank with nothing to invest into and no way to ever
+    // record the purchase.
+    if (
+      t.type === 'sip' &&
+      !store.investments.some(
+        (i) => i.id === t.investmentId && i.type === 'mutual_fund',
+      )
+    ) {
+      continue
+    }
+    const day = clampDayOfMonth(year, month, t.dayOfMonth)
+    const dueDate = `${yearMonth}-${String(day).padStart(2, '0')}`
+    if (todayIso < dueDate) continue // the scheduled day has not arrived yet
+    if (templateHasActionInMonth(store, t, yearMonth)) continue
+    actions.push({
+      id: newId(),
+      type: t.type,
+      date: dueDate,
+      amount: t.amount,
+      currency: t.currency,
+      accountIdFrom: t.accountIdFrom,
+      accountIdTo: t.accountIdTo,
+      sourceLabel: t.sourceLabel,
+      payee: t.payee ?? '',
+      investmentId:
+        t.type === 'sip' ? t.investmentId ?? null : null,
+      notes: t.notes,
+      status: 'auto',
+      templateId: t.id,
+    })
+    templates = templates.map((x) =>
+      x.id === t.id ? { ...x, lastRepeatDate: dueDate } : x,
+    )
+  }
+  return { actions, templates }
+}
 
