@@ -859,18 +859,24 @@ body {
   color: var(--muted);
 }
 
-/* Asset allocation breakdown (issue #25) */
-.allocation-bar {
+/* Asset allocation breakdown (issue #25) — pie charts (detail + by asset
+   class), rendered as SVG; colours are keyed off data-key so the same rules
+   colour both the pie slices and the legend swatches. */
+.allocation-pie-wrap {
   display: flex;
-  height: 14px;
-  border-radius: 7px;
-  overflow: hidden;
-  background: var(--border);
-  margin: 4px 0 12px;
+  justify-content: center;
+  margin: 8px 0 12px;
 }
 
-.allocation-segment {
-  height: 100%;
+.allocation-pie {
+  width: 200px;
+  height: 200px;
+}
+
+.allocation-pie path,
+.allocation-pie circle {
+  stroke: var(--bg, #fff);
+  stroke-width: 1;
 }
 
 .allocation-legend {
@@ -909,53 +915,76 @@ body {
   text-align: right;
 }
 
-/* Category colours, shared by bar segments and legend swatches. */
-.allocation-segment[data-key='cash'],
+/* Category colours, shared by pie slices and legend swatches. */
+.allocation-pie [data-key='cash'],
 .allocation-swatch[data-key='cash'] {
+  fill: #2a6df4;
   background: #2a6df4;
 }
 
-.allocation-segment[data-key='fixed_deposit'],
+.allocation-pie [data-key='fixed_deposit'],
 .allocation-swatch[data-key='fixed_deposit'] {
+  fill: #2a8f3a;
   background: #2a8f3a;
 }
 
-.allocation-segment[data-key='recurring_deposit'],
+.allocation-pie [data-key='recurring_deposit'],
 .allocation-swatch[data-key='recurring_deposit'] {
+  fill: #57b264;
   background: #57b264;
 }
 
-.allocation-segment[data-key='bond'],
+.allocation-pie [data-key='bond'],
 .allocation-swatch[data-key='bond'] {
+  fill: #8a5a00;
   background: #8a5a00;
 }
 
-.allocation-segment[data-key='stocks_and_funds'],
+.allocation-pie [data-key='stocks_and_funds'],
 .allocation-swatch[data-key='stocks_and_funds'] {
+  fill: #7c3aed;
   background: #7c3aed;
 }
 
-.allocation-segment[data-key='gold'],
+.allocation-pie [data-key='gold'],
 .allocation-swatch[data-key='gold'] {
+  fill: #d4a017;
   background: #d4a017;
 }
 
-.allocation-segment[data-key='lock_ins'],
+.allocation-pie [data-key='lock_ins'],
 .allocation-swatch[data-key='lock_ins'] {
+  fill: #0e7490;
   background: #0e7490;
 }
 
-.allocation-segment[data-key='retirement'],
+.allocation-pie [data-key='retirement'],
 .allocation-swatch[data-key='retirement'] {
+  fill: #64748b;
   background: #64748b;
 }
 
-.allocation-segment[data-key='real_estate'],
+.allocation-pie [data-key='real_estate'],
 .allocation-swatch[data-key='real_estate'] {
+  fill: #b45309;
   background: #b45309;
 }
 
-.allocation-segment[data-key='foreign'],
+.allocation-pie [data-key='foreign'],
 .allocation-swatch[data-key='foreign'] {
+  fill: #db2777;
   background: #db2777;
+}
+
+/* By-asset-class pie colours (cash / savings / gold / equity / real estate). */
+.allocation-pie [data-key='savings'],
+.allocation-swatch[data-key='savings'] {
+  fill: #0f766e;
+  background: #0f766e;
+}
+
+.allocation-pie [data-key='equity'],
+.allocation-swatch[data-key='equity'] {
+  fill: #4f46e5;
+  background: #4f46e5;
 }

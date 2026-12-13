@@ -13,6 +13,7 @@ import { addForeignHolding } from '../investments/foreign/logic'
 import {
   ALERT_WINDOW_DAYS,
   assetAllocation,
+  assetClassAllocation,
   isoAfterDays,
   upcomingMaturities,
   upcomingRecurring,
@@ -566,6 +567,83 @@ describe('assetAllocation', () => {
       openingBalance: -5000,
     })
     const slices = assetAllocation(
+      [...store.accounts, overdraft],
+      { [accountId]: 100000, [overdraft.id]: -5000 },
+      [],
+    )
+    expect(slices).toHaveLength(1)
+    expect(slices[0].key).toBe('cash')
+    expect(slices[0].value).toBe(100000)
+  })
+})
+
+describe('assetClassAllocation', () => {
+  it('collapses everything into cash, savings, equity, gold and real estate', () => {
+    const { store, accountId } = baseStore()
+    const fd = addInvestment(store, {
+      ...fdPayload(accountId, 'FD', '2027-01-01'),
+      principal: 300000,
+    })
+    const stock = addSecurity(store, {
+      type: 'stock',
+      name: 'Stock A',
+      currency: 'INR',
+    })
+    const stockWithTx: Investment = {
+      ...stock,
+      transactions: [
+        {
+          id: 't1',
+          date: '2026-01-01',
+          kind: 'buy',
+          units: 10,
+          unitPrice: 10,
+          accountIdFrom: null,
+          accountIdTo: '',
+        },
+      ],
+    }
+    const ppf = addLockInInvestment(store, {
+      type: 'ppf',
+      name: 'PPF',
+      currency: 'INR',
+      principal: 150000,
+      fundingAccountId: accountId,
+      startDate: '2011-03-20',
+      interestRatePct: null,
+    })
+    const rsu = addForeignHolding(store, {
+      type: 'rsu',
+      name: 'RSU grant',
+      currency: 'USD',
+      currentValue: 500,
+    })
+
+    const slices = assetClassAllocation(
+      store.accounts,
+      { [accountId]: 100000 },
+      [fd, stockWithTx, ppf, rsu],
+    )
+
+    // Savings merges the FD and PPF; equity merges the stock and the RSU.
+    expect(slices.map((s) => s.key)).toEqual(['savings', 'cash', 'equity'])
+    const savings = slices.find((s) => s.key === 'savings')
+    expect(savings?.value).toBe(300000 + 150000)
+    const equity = slices.find((s) => s.key === 'equity')
+    expect(equity?.value).toBe(10 * 10 + 500)
+    // Per-currency amounts stay separate within the mixed-currency slice.
+    expect(equity?.amounts).toEqual({ INR: 100, USD: 500 })
+  })
+
+  it('drops overdrawn accounts and non-positive slices', () => {
+    const { store, accountId } = baseStore()
+    const overdraft = addAccount(store, {
+      name: 'Overdrawn',
+      bank: 'HDFC',
+      currency: 'INR',
+      openingBalance: -5000,
+    })
+    const slices = assetClassAllocation(
       [...store.accounts, overdraft],
       { [accountId]: 100000, [overdraft.id]: -5000 },
       [],
