@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useRef } from 'react'
+import { ReactNode, useEffect, useId, useRef } from 'react'
 import { createPortal } from 'react-dom'
 
 interface ModalProps {
@@ -13,6 +13,7 @@ const FOCUSABLE =
 
 export const Modal = ({ open, title, onClose, children }: ModalProps) => {
   const modalRef = useRef<HTMLDivElement>(null)
+  const titleId = useId()
 
   // Move focus into the dialog when it opens; restore it when it closes.
   useEffect(() => {
@@ -81,9 +82,15 @@ export const Modal = ({ open, title, onClose, children }: ModalProps) => {
   if (!open) return null
   return createPortal(
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" ref={modalRef}>
+      <div
+        className="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        ref={modalRef}
+      >
         <div className="modal-header">
-          <h2>{title}</h2>
+          <h2 id={titleId}>{title}</h2>
           <button className="icon-btn" onClick={onClose} aria-label="Close">
             ✕
           </button>
