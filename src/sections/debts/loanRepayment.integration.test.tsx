@@ -332,4 +332,79 @@ describe('loan repayment template flow', () => {
     expect(threw).not.toBe(null)
     expect(threw!.message).toMatch(/cannot be changed/)
   })
+
+  it('refuses an undo when a debt edit stranded the deleted payment', () => {
+    const store = mount(() => null)
+    const { debtId } = seed(store)
+    // Record the EMI: the action and its debt payment are created together.
+    act(() => {
+      store.markAsPaid({
+        id: 'r1',
+        date: '2024-01-05',
+        type: 'loanRepayment',
+        amount: 25_000,
+        currency: 'INR',
+        accountIdFrom: store.accounts[0].id,
+        accountIdTo: '',
+        sourceLabel: '',
+        debtId,
+        notes: '',
+        templateId: 't1',
+        status: 'auto',
+      })
+    })
+    // Delete the action: the payment goes with it and the undo record is
+    // set for both.
+    act(() => store.removeAction(store.actions[0].id))
+    expect(store.actions).toHaveLength(0)
+    expect(store.debts.find((d) => d.id === debtId)!.payments).toHaveLength(0)
+
+    // Edit the debt between the delete and the undo: with the payment gone
+    // the start date may move past the deleted payment's date.
+    act(() => {
+      store.updateDebt(debtId, {
+        name: 'Car loan',
+        category: 'loan',
+        currency: 'INR',
+        originalAmount: 100_000,
+        startDate: '2024-03-01',
+        emiAmount: 25_000,
+        provider: 'Maruti Finance',
+        accountNumber: 'LN-42',
+        tenure: '5 years',
+        completionDate: '2029-01-01',
+        notes: '',
+      })
+    })
+
+    // Undo is refused: the payment predates the debt's new start date.
+    act(() => store.undoDelete())
+    expect(store.error).toMatch(/before the debt started/)
+    // Neither the action nor the payment came back, and the undo record is
+    // intact so the user can retry after fixing the dates.
+    expect(store.actions).toHaveLength(0)
+    expect(store.debts.find((d) => d.id === debtId)!.payments).toHaveLength(0)
+    expect(store.lastDeleted?.kind).toBe('action')
+
+    // A valid undo of the same record still works once the dates agree.
+    act(() => {
+      store.updateDebt(debtId, {
+        name: 'Car loan',
+        category: 'loan',
+        currency: 'INR',
+        originalAmount: 100_000,
+        startDate: '2024-01-01',
+        emiAmount: 25_000,
+        provider: 'Maruti Finance',
+        accountNumber: 'LN-42',
+        tenure: '5 years',
+        completionDate: '2029-01-01',
+        notes: '',
+      })
+    })
+    act(() => store.undoDelete())
+    expect(store.actions).toHaveLength(1)
+    expect(store.debts.find((d) => d.id === debtId)!.payments).toHaveLength(1)
+    expect(store.lastDeleted).toBeNull()
+  })
 })

@@ -1,0 +1,79 @@
+// Edit an existing PPF / SSY scheme: the same fields as the add form, with
+// the scheme's current values pre-filled. Saving replaces the scheme's
+// fields (validated by the store) and re-derives the maturity date; the id,
+// type and currency never change.
+import { useState } from 'react'
+import { Modal } from '../../../ui/Modal'
+import type { StoreApi } from '../../../core/useStore'
+import type { InvestmentFormValues } from '../types'
+import {
+  LockInFields,
+  canSaveLockIn,
+  lockInPayload,
+  formValuesFromInvestment,
+} from './LockInFields'
+import type { LockInInvestment } from './types'
+
+interface Props {
+  store: StoreApi
+  inv: LockInInvestment
+  onClose: () => void
+}
+
+export const EditLockInModal = ({ store, inv, onClose }: Props) => {
+  const [values, setValues] = useState<InvestmentFormValues>(() =>
+    formValuesFromInvestment(inv),
+  )
+  const [error, setError] = useState<string | null>(null)
+
+  const update = (patch: Partial<InvestmentFormValues>) =>
+    setValues((v) => ({ ...v, ...patch }))
+
+  const bankAccounts = store.accounts.filter(
+    (a) => a.accountType === 'savings',
+  )
+
+  const save = () => {
+    try {
+      store.updateLockInInvestment(inv.id, lockInPayload(inv.type, values))
+      onClose()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not update scheme.')
+    }
+  };
+
+  return (
+    <Modal open title={`Edit ${inv.name}`} onClose={onClose}>
+      <div className="field">
+        <label htmlFor="inv-name">Name *</label>
+        <input
+          id="inv-name"
+          value={values.name}
+          onChange={(e) => update({ name: e.target.value })}
+        />
+      </div>
+
+      <LockInFields
+        kind={inv.type}
+        values={values}
+        update={update}
+        bankAccounts={bankAccounts}
+      />
+
+      {error && <div className="error-banner">{error}</div>}
+
+      <div className="modal-actions">
+        <button className="btn ghost" onClick={onClose}>
+          Cancel
+        </button>
+        <button
+          className="btn primary"
+          onClick={save}
+          disabled={!canSaveLockIn(values)}
+        >
+          Save changes
+        </button>
+      </div>
+    </Modal>
+  )
+}

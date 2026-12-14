@@ -7,6 +7,7 @@ import type { StoreApi } from '../../../core/useStore'
 import type { Investment } from '../types'
 import { investmentValue } from '../valuation'
 import { RealEstateValueModal } from './RealEstateValueModal'
+import { EditNameModal } from '../EditNameModal'
 
 interface Props {
   store: StoreApi
@@ -16,6 +17,7 @@ interface Props {
 
 export const RealEstateInvestmentItem = ({ store, inv, accountName }: Props) => {
   const [deleting, setDeleting] = useState(false)
+  const [editing, setEditing] = useState(false)
   const [updatingValue, setUpdatingValue] = useState(false)
   return (
     <li className="account-item">
@@ -50,6 +52,13 @@ export const RealEstateInvestmentItem = ({ store, inv, accountName }: Props) => 
             Update value
           </button>
           <button
+            className="text-link"
+            onClick={() => setEditing(true)}
+            aria-label={`Edit ${inv.name}`}
+          >
+            Edit
+          </button>
+          <button
             className="text-link danger"
             onClick={() => setDeleting(true)}
             aria-label={`Delete ${inv.name}`}
@@ -58,6 +67,13 @@ export const RealEstateInvestmentItem = ({ store, inv, accountName }: Props) => 
           </button>
         </div>
       </div>
+      {editing && (
+        <EditNameModal
+          store={store}
+          inv={inv}
+          onClose={() => setEditing(false)}
+        />
+      )}
       {updatingValue && (
         <RealEstateValueModal
           investment={inv}

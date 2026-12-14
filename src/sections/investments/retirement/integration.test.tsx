@@ -314,3 +314,39 @@ describe('retirement schemes UI flow', () => {
     expect(accountBalance(bank, store.actions, store.investments)).toBe(10_000)
   })
 })
+describe('retirement scheme edit flow', () => {
+  beforeEach(() => localStorage.clear())
+
+  it('edits an EPF from its card and keeps its identity', async () => {
+    const store = mount((s) => <InvestmentsPage store={s} />, { router: true })
+    const bankId = seedBank(store)
+    openAndFillScheme(store)
+    fireEvent.click(screen.getByRole('button', { name: 'Add investment' }))
+    await waitFor(() => expect(store.investments).toHaveLength(1))
+    const invId = store.investments[0].id
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit My EPF' }))
+    // The modal is prefilled with the scheme's current values.
+    expect(screen.getByLabelText('Name *')).toHaveValue('My EPF')
+    expect(screen.getByLabelText('Principal *')).toHaveValue(12000)
+    fireEvent.change(screen.getByLabelText('Name *'), {
+      target: { value: 'Renamed EPF' },
+    })
+    fireEvent.change(screen.getByLabelText('Principal *'), {
+      target: { value: '15000' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull(),
+    )
+    const inv = store.investments[0] as EpfInvestment
+    expect(inv.id).toBe(invId)
+    expect(inv.type).toBe('epf')
+    expect(inv.currency).toBe('INR')
+    expect(inv.name).toBe('Renamed EPF')
+    expect(inv.principal).toBe(15_000)
+    expect(screen.getByText('Renamed EPF')).toBeInTheDocument()
+    expect(bankId).toBeTruthy()
+  })
+})

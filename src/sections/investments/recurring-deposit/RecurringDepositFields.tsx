@@ -13,7 +13,10 @@ import type {
   InterestPayout,
   MaturityHandling,
 } from '../fixed-deposit/types'
-import type { AddRecurringDepositPayload } from './types'
+import type {
+  AddRecurringDepositPayload,
+  RecurringDepositInvestment,
+} from './types'
 
 interface Props {
   values: InvestmentFormValues
@@ -204,3 +207,24 @@ export const RecurringDepositFields = ({
     </div>
   </>
 )
+
+// Prefills the shared form-values bag from a stored deposit (used by the
+// edit modal).
+export const formValuesFromInvestment = (
+  inv: RecurringDepositInvestment,
+): InvestmentFormValues => ({
+  name: inv.name,
+  principal: '',
+  monthlyAmount: String(inv.monthlyAmount),
+  termMonths: String(inv.termMonths),
+  fundingAccountId: inv.fundingAccountId,
+  brokerAccountId: inv.brokerAccountId ?? '',
+  interestRatePct:
+    inv.interestRatePct !== null ? String(inv.interestRatePct) : '',
+  startDate: inv.startDate,
+  maturityDate: '',
+  interestPayout: inv.interestPayout,
+  maturityHandling: inv.maturityHandling,
+  currency: inv.currency,
+  value: '',
+})

@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { Modal } from '../../ui/Modal'
 import { DebtForm } from './DebtForm'
 import { DebtPayModal } from './DebtPayModal'
+import { EditDebtModal } from './EditDebtModal'
 import { debtBalance } from './logic'
 import { accountBalance, creditCardAccounts } from '../accounts/logic'
 import { debtCategoryLabel } from '../../shared/labels'
@@ -20,6 +21,7 @@ interface Props {
 export const DebtsSection = ({ store }: Props) => {
   const { accounts, actions, templates, investments, debts } = store
   const [deletingDebt, setDeletingDebt] = useState<Debt | null>(null)
+  const [editingDebt, setEditingDebt] = useState<Debt | null>(null)
   const [payingDebt, setPayingDebt] = useState<Debt | null>(null)
   const [deletingCard, setDeletingCard] = useState<Account | null>(null)
 
@@ -96,6 +98,13 @@ export const DebtsSection = ({ store }: Props) => {
                         : formatCurrency(balance, d.currency)}
                     </div>
                     <div className="account-item-actions">
+                      <button
+                        className="text-link"
+                        onClick={() => setEditingDebt(d)}
+                        aria-label={`Edit ${d.name}`}
+                      >
+                        Edit
+                      </button>
                       {balance > 0 && (
                         <button
                           className="text-link"
@@ -155,6 +164,14 @@ export const DebtsSection = ({ store }: Props) => {
               </li>
             ))}
           </ul>
+        )}
+
+        {editingDebt && (
+          <EditDebtModal
+            store={store}
+            debt={editingDebt}
+            onClose={() => setEditingDebt(null)}
+          />
         )}
 
         {payingDebt && (

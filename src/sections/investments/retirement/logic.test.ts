@@ -11,6 +11,7 @@ import {
 } from '../../../sections/accounts/logic'
 import {
   addRetirementInvestment,
+  updateRetirementInvestment,
   validateAddRetirementInvestment,
 } from '../../../sections/investments/retirement/logic'
 import {
@@ -292,5 +293,60 @@ describe('retirement removal and undo', () => {
     const withInv: Store = { ...storeWith([bank('bank-1')]), investments: [inv] }
     expect(hasLinkedRecords(withInv, 'bank-1')).toBe(true)
     expect(hasLinkedRecords(withInv, 'bank-2')).toBe(false)
+  })
+})
+describe('updateRetirementInvestment', () => {
+  const store = storeWith([bank('bank-1'), bank('bank-2')])
+
+  it('replaces the editable fields and keeps id, type and currency', () => {
+    const inv = addRetirementInvestment(store, retirementPayload())
+    const withInv: Store = { ...store, investments: [inv] }
+    const updated = updateRetirementInvestment(withInv, inv.id, {
+      ...retirementPayload({
+        name: '  Renamed  ',
+        principal: 20_000,
+        fundingAccountId: 'bank-2',
+        startDate: '2021-01-01',
+        interestRatePct: 7.5,
+      }),
+    })
+    const after = updated.find((i) => i.id === inv.id)
+    expect(after).toMatchObject({
+      id: inv.id,
+      type: 'epf',
+      currency: 'INR',
+      name: 'Renamed',
+      principal: 20_000,
+      fundingAccountId: 'bank-2',
+      startDate: '2021-01-01',
+      interestRatePct: 7.5,
+    })
+  })
+
+  it('refuses when the investment does not exist', () => {
+    expect(() =>
+      updateRetirementInvestment(store, 'nope', retirementPayload()),
+    ).toThrow(ValidationError)
+  })
+
+  it('refuses when the investment is not a retirement scheme', () => {
+    const fd = {
+      id: 'fd-1',
+      type: 'fixed_deposit',
+      name: 'FD',
+      currency: 'INR',
+      principal: 1000,
+      fundingAccountId: 'bank-1',
+      brokerAccountId: null,
+      startDate: '2020-01-01',
+      maturityDate: '2025-01-01',
+      interestRatePct: 7,
+      interestPayout: 'on_maturity',
+      maturityHandling: 'reinvest_all',
+    } as const
+    const withFd: Store = { ...store, investments: [fd as never] }
+    expect(() =>
+      updateRetirementInvestment(withFd, 'fd-1', retirementPayload()),
+    ).toThrow(ValidationError)
   })
 })

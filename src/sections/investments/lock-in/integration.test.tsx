@@ -15,6 +15,7 @@ import type { ReactNode } from 'react'
 import type {
   PpfInvestment,
 } from '../../../sections/investments/lock-in/types'
+import { LOCK_IN_YEARS } from '../../../config'
 
 const mount = (
   Page: (s: StoreApi) => ReactNode,
@@ -307,5 +308,42 @@ describe('lock-in investments UI flow', () => {
 
     // Deleting puts the money back, as the confirmation copy promises.
     expect(accountBalance(bank, store.actions, store.investments)).toBe(10_000)
+  })
+})
+
+describe('lock-in scheme edit flow', () => {
+  beforeEach(() => localStorage.clear())
+
+  it('edits a PPF from its card and re-derives the maturity date', async () => {
+    const store = mount((s) => <InvestmentsPage store={s} />, { router: true })
+    seedBank(store)
+    openAndFillScheme(store)
+    fireEvent.click(screen.getByRole('button', { name: 'Add investment' }))
+    await waitFor(() => expect(store.investments).toHaveLength(1))
+    const invId = store.investments[0].id
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit My PPF' }))
+    expect(screen.getByLabelText('Name *')).toHaveValue('My PPF')
+    expect(screen.getByLabelText('Principal *')).toHaveValue(1500)
+    fireEvent.change(screen.getByLabelText('Name *'), {
+      target: { value: 'Renamed PPF' },
+    })
+    fireEvent.change(screen.getByLabelText('Start date *'), {
+      target: { value: '2024-02-01' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull(),
+    )
+    const inv = store.investments[0]
+    if (inv.type !== 'ppf') throw new Error('expected a PPF')
+    expect(inv.id).toBe(invId)
+    expect(inv.name).toBe('Renamed PPF')
+    // The maturity date follows the edited start date + the lock-in.
+    expect(inv.maturityDate).toBe(
+      `${2024 + LOCK_IN_YEARS.ppf}-02-01`,
+    )
+    expect(screen.getByText('Renamed PPF')).toBeInTheDocument()
   })
 })

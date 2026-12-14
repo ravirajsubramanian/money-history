@@ -378,3 +378,110 @@ describe('recurring deposit UI flow', () => {
     expect(accountBalance(bank, store.actions, store.investments)).toBe(50_000)
   })
 })
+describe('recurring deposit edit flow', () => {
+  beforeEach(() => localStorage.clear())
+
+  it('edits an RD from its card and re-derives the maturity date', async () => {
+    const store = mount((s) => <InvestmentsPage store={s} />, { router: true })
+    seedBank(store)
+    openAndFillRD(store)
+    fireEvent.click(screen.getByRole('button', { name: 'Add investment' }))
+    await waitFor(() => expect(store.investments).toHaveLength(1))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit My RD' }))
+    expect(screen.getByLabelText('Name *')).toHaveValue('My RD')
+    expect(screen.getByLabelText('Monthly amount *')).toHaveValue(5000)
+    fireEvent.change(screen.getByLabelText('Name *'), {
+      target: { value: 'Renamed RD' },
+    })
+    fireEvent.change(screen.getByLabelText('Term (months) *'), {
+      target: { value: '24' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull(),
+    )
+    const inv = store.investments[0]
+    if (inv.type !== 'recurring_deposit') throw new Error('expected an RD')
+    expect(inv.name).toBe('Renamed RD')
+    expect(inv.termMonths).toBe(24)
+    expect(inv.maturityDate).toBe('2026-01-15')
+    expect(screen.getByText('Renamed RD')).toBeInTheDocument()
+  })
+
+  it('refuses an edit that would push a recorded deposit out of the window', async () => {
+    const store = mount((s) => <InvestmentsPage store={s} />, { router: true })
+    const bankId = seedBank(store)
+    openAndFillRD(store)
+    fireEvent.click(screen.getByRole('button', { name: 'Add investment' }))
+    await waitFor(() => expect(store.investments).toHaveLength(1))
+    const rdId = store.investments[0].id
+    act(() =>
+      store.recordRDDeposit(rdId, { date: '2024-03-15', amount: 5_000 }),
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit My RD' }))
+    // Moving the start date past the recorded deposit is refused with the
+    // error shown in the modal, which stays open.
+    fireEvent.change(screen.getByLabelText('Start date *'), {
+      target: { value: '2024-04-01' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() =>
+      expect(screen.getByText(/outside the new term window/)).toBeInTheDocument(),
+    )
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeInTheDocument()
+    const inv = store.investments[0]
+    if (inv.type !== 'recurring_deposit') throw new Error('expected an RD')
+    expect(inv.startDate).toBe('2024-01-15')
+    expect(bankId).toBeTruthy()
+  })
+
+  it('refuses an undo of a deposit whose term window was edited away', async () => {
+    const store = mount((s) => <InvestmentsPage store={s} />, { router: true })
+    seedBank(store)
+    openAndFillRD(store)
+    fireEvent.click(screen.getByRole('button', { name: 'Add investment' }))
+    await waitFor(() => expect(store.investments).toHaveLength(1))
+    const rdId = store.investments[0].id
+    act(() =>
+      store.recordRDDeposit(rdId, { date: '2024-01-15', amount: 5_000 }),
+    )
+
+    // Delete the deposit through the UI so the undo record is set.
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Delete deposit of 15 Jan 2024 on My RD',
+      }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Delete deposit' }))
+    await waitFor(() => {
+      const inv = store.investments[0] as RecurringDepositInvestment
+      expect(inv.deposits).toHaveLength(0)
+    })
+
+    // Edit the term between the delete and the undo — with the deposit
+    // gone the edit is allowed, but the deleted deposit now falls outside
+    // the window.
+    fireEvent.click(screen.getByRole('button', { name: 'Edit My RD' }))
+    fireEvent.change(screen.getByLabelText('Start date *'), {
+      target: { value: '2024-02-01' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('button', { name: 'Save changes' }),
+      ).toBeNull(),
+    )
+
+    // Undo is refused: the deposit falls outside the current term window.
+    act(() => store.undoDelete())
+    await waitFor(() => expect(store.error).toMatch(/term window/))
+    const inv = store.investments[0] as RecurringDepositInvestment
+    expect(inv.deposits).toHaveLength(0)
+    // The undo record is intact, so the user can retry after fixing the
+    // term.
+    expect(store.lastDeleted?.kind).toBe('rd_deposit')
+  })
+})

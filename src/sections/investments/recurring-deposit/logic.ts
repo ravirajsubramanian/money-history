@@ -90,6 +90,53 @@ export const validateAddRecurringDeposit = (
   }
 }
 
+// Edits an existing recurring deposit in place. Identity (id, type) and the
+// currency never change; the maturity date is re-derived from the edited
+// start date and term. Deposits already recorded must still fit the new term
+// window, or the edit is refused — a deposit the RD "could not have
+// received" would distort any dated snapshot.
+export const updateRecurringDeposit = (
+  store: Store,
+  id: string,
+  payload: AddRecurringDepositPayload,
+): Investment[] => {
+  const existing = store.investments.find((i) => i.id === id)
+  if (!existing || !isRecurringDeposit(existing)) {
+    throw new ValidationError('Recurring deposit does not exist.')
+  }
+  const maturityDate = addMonths(payload.startDate, payload.termMonths)
+  if (existing.deposits.length > payload.termMonths) {
+    throw new ValidationError(
+      `The term cannot be shortened below the ${existing.deposits.length} deposits already recorded.`,
+    )
+  }
+  const outOfWindow = existing.deposits.find(
+    (dep) => dep.date < payload.startDate || dep.date > maturityDate,
+  )
+  if (outOfWindow) {
+    throw new ValidationError(
+      'A recorded deposit falls outside the new term window — move the start date or delete that deposit first.',
+    )
+  }
+  return store.investments.map((inv) =>
+    isRecurringDeposit(inv) && inv.id === id
+      ? {
+          ...inv,
+          name: payload.name.trim(),
+          monthlyAmount: payload.monthlyAmount,
+          termMonths: payload.termMonths,
+          fundingAccountId: payload.fundingAccountId,
+          brokerAccountId: payload.brokerAccountId,
+          startDate: payload.startDate,
+          maturityDate,
+          interestRatePct: payload.interestRatePct,
+          interestPayout: payload.interestPayout,
+          maturityHandling: payload.maturityHandling,
+        }
+      : inv,
+  )
+}
+
 // Records one monthly deposit against a recurring deposit. The money is
 // always drawn from the deposit's funding account, so there is nothing to
 // choose — just the date and the amount paid. Callers must validate with
@@ -152,21 +199,37 @@ export const removeRDDeposit = (
       : inv,
   )
 
+// Restores a deleted deposit at its original slot. Validates against the
+// CURRENT term window first: the start date or term may have been edited
+// between the delete and this undo, and re-inserting a deposit the RD
+// could not have received would distort any dated snapshot. Throws
+// ValidationError so the caller can refuse the undo without consuming its
+// record; a valid restoration is unchanged.
 export const restoreRDDeposit = (
   store: Store,
   investmentId: string,
   deposit: RDDeposit,
   index: number,
-): Investment[] =>
-  store.investments.map((inv) =>
-    isRecurringDeposit(inv) && inv.id === investmentId
+): Investment[] => {
+  const inv = store.investments.find((i) => i.id === investmentId)
+  if (!inv || !isRecurringDeposit(inv)) {
+    throw new ValidationError('Recurring deposit does not exist.')
+  }
+  if (deposit.date < inv.startDate || deposit.date > inv.maturityDate) {
+    throw new ValidationError(
+      'This deposit falls outside the current term window — the term was edited since it was deleted.',
+    )
+  }
+  return store.investments.map((inv2) =>
+    isRecurringDeposit(inv2) && inv2.id === investmentId
       ? {
-          ...inv,
+          ...inv2,
           deposits: [
-            ...inv.deposits.slice(0, index),
+            ...inv2.deposits.slice(0, index),
             deposit,
-            ...inv.deposits.slice(index),
+            ...inv2.deposits.slice(index),
           ],
         }
-      : inv,
+      : inv2,
   )
+}

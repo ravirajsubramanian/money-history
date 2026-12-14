@@ -278,6 +278,56 @@ describe('debts UI flow', () => {
     ).not.toBeInTheDocument()
   })
 
+  it('edits a debt from the Edit modal', async () => {
+    const store = mount((s) => <InvestmentsPage store={s} />, { router: true })
+    seedBank(store)
+    const debtId = addDebtViaStore(store)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Home mortgage' }))
+    fireEvent.change(screen.getByLabelText('Name *'), {
+      target: { value: 'Home loan' },
+    })
+    fireEvent.change(screen.getByLabelText('Original amount *'), {
+      target: { value: '120000' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+
+    await waitFor(() => {
+      expect(store.debts[0].name).toBe('Home loan')
+    })
+    expect(store.debts[0].id).toBe(debtId)
+    expect(store.debts[0].originalAmount).toBe(120_000)
+    expect(store.debts[0].currency).toBe('INR')
+  })
+
+  it('refuses an edit that would strand a recorded payment', async () => {
+    const store = mount((s) => <InvestmentsPage store={s} />, { router: true })
+    seedBank(store)
+    const debtId = addDebtViaStore(store)
+    act(() => {
+      store.addDebtPayment(debtId, {
+        date: '2024-02-01',
+        amount: 10_000,
+        notes: '',
+      })
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Home mortgage' }))
+    fireEvent.change(screen.getByLabelText('Start date'), {
+      target: { value: '2024-03-01' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+
+    await waitFor(() => {
+      expect(screen.getByText(/start date cannot move past them/)).toBeInTheDocument()
+    })
+    // The debt is unchanged and the modal stays open.
+    expect(store.debts[0].startDate).toBe('2024-01-01')
+    expect(
+      screen.getByRole('button', { name: 'Save changes' }),
+    ).toBeInTheDocument()
+  })
+
   it('deletes a debt and undoes the deletion', async () => {
     const store = mount((s) => <InvestmentsPage store={s} />, { router: true })
     seedBank(store)

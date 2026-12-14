@@ -61,6 +61,10 @@ export interface RecurringDepositApi {
   addRecurringDeposit: (
     payload: AddRecurringDepositPayload,
   ) => RecurringDepositInvestment
+  updateRecurringDeposit: (
+    id: string,
+    payload: AddRecurringDepositPayload,
+  ) => void
   recordRDDeposit: (
     investmentId: string,
     payload: AddRDDepositPayload,
