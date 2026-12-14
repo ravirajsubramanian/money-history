@@ -87,10 +87,14 @@ npm run preview   # serve the built bundle locally to preview it
 npm test              # run all tests once
 npm run test:watch    # run tests in watch mode
 npm run typecheck     # type-check without emitting
+npm run test:e2e      # Playwright E2E tests in a live browser
 ```
 
-> Note: `npm run test:e2e` is declared in `package.json` but Playwright isn't
-> installed yet, so the unit/integration tests via `vitest` are what run today.
+> Note: `npm run test:e2e` drives the **system-installed Google Chrome**
+> (`channel: 'chrome'` in `playwright.config.ts`) because the bundled
+> Playwright Chromium download can fail in restricted networks. Make sure
+> Chrome is installed and `npm install` has run; the Vite dev server is
+> started automatically.
 
 ## How to Use It
 
