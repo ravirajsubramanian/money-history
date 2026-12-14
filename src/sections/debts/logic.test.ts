@@ -12,8 +12,10 @@ import {
   debtBalanceAsOf,
   removeDebt,
   restoreDebt,
+  updateDebt,
   validateAddDebt,
   validateAddDebtPayment,
+  validateUpdateDebt,
 } from '../../sections/debts/logic'
 import {
   createEmptyStore,
@@ -341,5 +343,89 @@ describe('debt removal and undo', () => {
     expect(restoreDebt(removedFrom, d1, 0)).toEqual([d1, d2])
     // An out-of-range index falls back to the end.
     expect(restoreDebt(removedFrom, d1, 99)).toEqual([d2, d1])
+  })
+})
+
+describe('updateDebt / validateUpdateDebt', () => {
+  const debt = addDebt(createEmptyStore(), debtPayload())
+  const store = storeWith([debt])
+
+  it('edits a debt in place, keeping id, currency and payments', () => {
+    const paid = withPayment(debt, 10_000)
+    const edited: Store = { ...store, debts: [paid] }
+    const next = updateDebt(edited, paid.id, {
+      ...debtPayload({ name: '  Home loan  ', emiAmount: null }),
+    })
+    expect(next).toHaveLength(1)
+    expect(next[0].id).toBe(paid.id)
+    expect(next[0].currency).toBe(paid.currency)
+    expect(next[0].payments).toEqual(paid.payments)
+    expect(next[0].name).toBe('Home loan')
+    expect(next[0].emiAmount).toBeNull()
+    // Other debts are untouched.
+    const other = addDebt(createEmptyStore(), debtPayload({ name: 'Other' }))
+    const both = updateDebt({ ...edited, debts: [paid, other] }, paid.id, {
+      ...debtPayload(),
+    })
+    expect(both[1]).toBe(other)
+  })
+
+  it('rejects an unknown debt', () => {
+    expect(() =>
+      validateUpdateDebt(store, 'nope', debtPayload()),
+    ).toThrow(ValidationError)
+  })
+
+  it('applies the add-time validation rules', () => {
+    expect(() =>
+      validateUpdateDebt(store, debt.id, debtPayload({ name: '  ' })),
+    ).toThrow(ValidationError)
+    expect(() =>
+      validateUpdateDebt(store, debt.id, debtPayload({ originalAmount: 0 })),
+    ).toThrow(/greater than zero/)
+  })
+
+  it('rejects a start date that moves past a recorded payment', () => {
+    const paid = withPayment(debt, 10_000, '2024-02-01')
+    const edited: Store = { ...store, debts: [paid] }
+    expect(() =>
+      validateUpdateDebt(
+        edited,
+        paid.id,
+        debtPayload({ startDate: '2024-03-01' }),
+      ),
+    ).toThrow(/start date cannot move past them/)
+  })
+
+  it('accepts a start date at or before every payment', () => {
+    const paid = withPayment(debt, 10_000, '2024-02-01')
+    const edited: Store = { ...store, debts: [paid] }
+    expect(() =>
+      validateUpdateDebt(
+        edited,
+        paid.id,
+        debtPayload({ startDate: '2024-02-01' }),
+      ),
+    ).not.toThrow()
+  })
+
+  it('rejects an original amount below what has been repaid', () => {
+    const paid = withPayment(withPayment(debt, 10_000), 5_000)
+    const edited: Store = { ...store, debts: [paid] }
+    expect(() =>
+      validateUpdateDebt(
+        edited,
+        paid.id,
+        debtPayload({ originalAmount: 14_999 }),
+      ),
+    ).toThrow(/less than what has already been repaid/)
+    // The exact repaid total is still allowed (balance drops to zero).
+    expect(() =>
+      validateUpdateDebt(
+        edited,
+        paid.id,
+        debtPayload({ originalAmount: 15_000 }),
+      ),
+    ).not.toThrow()
   })
 })

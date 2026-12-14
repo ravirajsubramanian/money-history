@@ -61,6 +61,7 @@ export interface AddDebtPaymentPayload {
 export interface DebtsApi {
   debts: Debt[]
   addDebt: (payload: AddDebtPayload) => Debt
+  updateDebt: (id: string, payload: AddDebtPayload) => void
   removeDebt: (id: string) => void
   addDebtPayment: (
     debtId: string,

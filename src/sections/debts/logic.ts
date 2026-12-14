@@ -47,6 +47,57 @@ export const addDebt = (_store: Store, payload: AddDebtPayload): Debt => ({
 export const removeDebt = (store: Store, id: string): Debt[] =>
   store.debts.filter((d) => d.id !== id)
 
+// Validates an edit of an existing debt: the same rules as adding, plus the
+// recorded payment history must stay valid under the new values — a start
+// date cannot move past a recorded payment, and the original amount cannot
+// drop below what has already been repaid.
+export const validateUpdateDebt = (
+  store: Store,
+  id: string,
+  payload: AddDebtPayload,
+): void => {
+  const existing = store.debts.find((d) => d.id === id)
+  if (!existing) {
+    throw new ValidationError('Debt does not exist.')
+  }
+  validateAddDebt(store, payload)
+  if (existing.payments.some((p) => p.date < payload.startDate)) {
+    throw new ValidationError(
+      'Payments were recorded before this date — the start date cannot move past them.',
+    )
+  }
+  if (payload.originalAmount < debtPaid(existing)) {
+    throw new ValidationError(
+      'Original amount cannot be less than what has already been repaid.',
+    )
+  }
+}
+
+// Edits a debt in place. The id, currency and payment history never change;
+// callers must validate with validateUpdateDebt first.
+export const updateDebt = (
+  store: Store,
+  id: string,
+  payload: AddDebtPayload,
+): Debt[] =>
+  store.debts.map((d) =>
+    d.id !== id
+      ? d
+      : {
+          ...d,
+          name: payload.name.trim(),
+          category: payload.category,
+          originalAmount: payload.originalAmount,
+          startDate: payload.startDate,
+          emiAmount: payload.emiAmount,
+          provider: payload.provider?.trim() || undefined,
+          accountNumber: payload.accountNumber?.trim() || undefined,
+          tenure: payload.tenure?.trim() || undefined,
+          completionDate: payload.completionDate || undefined,
+          notes: payload.notes,
+        },
+  )
+
 // Undo support: re-insert a previously deleted debt at its original slot.
 export const restoreDebt = (
   store: Store,

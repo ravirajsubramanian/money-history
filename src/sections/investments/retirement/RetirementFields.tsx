@@ -5,7 +5,10 @@ import type { Account } from '../../accounts/types'
 import { CURRENCY } from '../../../config'
 import type { InvestmentFormValues } from '../types'
 import { RETIREMENT_LABEL } from '../../../shared/labels'
-import type { AddRetirementInvestmentPayload } from './types'
+import type {
+  AddRetirementInvestmentPayload,
+  RetirementInvestment,
+} from './types'
 
 interface Props {
   kind: 'epf' | 'nps'
@@ -115,3 +118,24 @@ export const RetirementFields = ({ kind, values, update, bankAccounts }: Props) 
     </p>
   </>
 )
+
+// Prefills the shared form-values bag from a stored scheme (used by the
+// edit modal).
+export const formValuesFromInvestment = (
+  inv: RetirementInvestment,
+): InvestmentFormValues => ({
+  name: inv.name,
+  principal: String(inv.principal),
+  monthlyAmount: '',
+  termMonths: '',
+  fundingAccountId: inv.fundingAccountId,
+  brokerAccountId: '',
+  interestRatePct:
+    inv.interestRatePct !== null ? String(inv.interestRatePct) : '',
+  startDate: inv.startDate,
+  maturityDate: '',
+  interestPayout: 'on_maturity',
+  maturityHandling: 'reinvest_all',
+  currency: inv.currency,
+  value: '',
+})

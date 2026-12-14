@@ -63,6 +63,8 @@ export interface InvestmentsApi
     ForeignApi {
   investments: Investment[]
   removeInvestment: (id: string) => void
+  // Shared rename for the kinds whose card edit is name-only.
+  renameInvestment: (id: string, name: string) => void
 }
 
 // The string-state bag the add-investment form drives its per-kind field

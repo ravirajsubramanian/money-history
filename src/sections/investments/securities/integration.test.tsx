@@ -343,3 +343,34 @@ describe('securities UI flow', () => {
     })
   })
 })
+describe('security rename flow', () => {
+  beforeEach(() => localStorage.clear())
+
+  it('renames a stock holding from its card', async () => {
+    const store = mount()
+    seedBank(store)
+    fireEvent.click(screen.getByRole('button', { name: '+ Add Investment' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Stocks' }))
+    fireEvent.change(screen.getByLabelText('Name *'), {
+      target: { value: 'Reliance' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Add investment' }))
+    await waitFor(() => expect(store.investments).toHaveLength(1))
+    const invId = store.investments[0].id
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Reliance' }))
+    expect(screen.getByLabelText('Name *')).toHaveValue('Reliance')
+    fireEvent.change(screen.getByLabelText('Name *'), {
+      target: { value: 'Reliance Industries' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull(),
+    )
+    const inv = store.investments[0]
+    expect(inv.id).toBe(invId)
+    expect(inv.name).toBe('Reliance Industries')
+    expect(screen.getByText('Reliance Industries')).toBeInTheDocument()
+  })
+})

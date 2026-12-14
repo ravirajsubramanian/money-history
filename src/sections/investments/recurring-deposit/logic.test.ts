@@ -16,6 +16,7 @@ import {
   recordRDDeposit,
   removeRDDeposit,
   restoreRDDeposit,
+  updateRecurringDeposit,
   validateAddRecurringDeposit,
   validateRDDeposit,
 } from '../../../sections/investments/recurring-deposit/logic'
@@ -414,6 +415,50 @@ describe('remove and restore RD deposits', () => {
     expect((restored[0] as typeof rd).deposits).toEqual([first, second])
     expect(investmentValue(restored[0])).toBe(10_000)
   })
+
+  it('refuses a restoration outside the current term window', () => {
+    const store = createEmptyStore()
+    store.accounts = [bank('bank-1', 10_000)]
+    const rd = addRecurringDeposit(store, rdPayload({ startDate: '2024-01-01' }))
+    store.investments = [rd]
+    const first = recordRDDeposit(store, rd.id, {
+      date: '2024-01-15',
+      amount: 5_000,
+    })
+    store.investments = [{ ...rd, deposits: [first] }]
+    const removed = removeRDDeposit(store, rd.id, first.id)
+
+    // The term was edited between the delete and the undo, so the current
+    // window no longer contains the deposit: the restoration is refused.
+    const moved: Store = {
+      ...store,
+      investments: [
+        {
+          ...rd,
+          startDate: '2024-02-01',
+          maturityDate: '2025-02-01',
+        } as Store['investments'][number],
+      ],
+    }
+    expect(() => restoreRDDeposit(moved, rd.id, first, 0)).toThrow(
+      ValidationError,
+    )
+    expect(() => restoreRDDeposit(moved, rd.id, first, 0)).toThrow(
+      /term window/,
+    )
+    // An unknown RD is refused too, and a deposit inside the window still
+    // restores unchanged.
+    expect(() => restoreRDDeposit(store, 'nope', first, 0)).toThrow(
+      ValidationError,
+    )
+    const restored = restoreRDDeposit(
+      { ...store, investments: removed },
+      rd.id,
+      first,
+      0,
+    )
+    expect((restored[0] as typeof rd).deposits).toEqual([first])
+  })
 })
 
 describe('account deletion guards and investment removal', () => {
@@ -441,5 +486,82 @@ describe('account deletion guards and investment removal', () => {
     expect(restoreInvestment({ ...withRd, investments: removed }, rd)).toEqual([
       rd,
     ])
+  })
+})
+describe('updateRecurringDeposit', () => {
+  it('replaces the editable fields and re-derives the maturity date', () => {
+    const store = storeWith([bank('bank-1')])
+    const rd = addRecurringDeposit(store, rdPayload())
+    const withRd: Store = { ...store, investments: [rd] }
+    const updated = updateRecurringDeposit(withRd, rd.id, {
+      ...rdPayload({
+        name: '  Renamed  ',
+        monthlyAmount: 6_000,
+        termMonths: 24,
+        startDate: '2024-02-01',
+        interestRatePct: 7,
+      }),
+    })
+    const after = updated.find((i) => i.id === rd.id)
+    expect(after).toMatchObject({
+      id: rd.id,
+      type: 'recurring_deposit',
+      currency: 'INR',
+      name: 'Renamed',
+      monthlyAmount: 6_000,
+      termMonths: 24,
+      startDate: '2024-02-01',
+      interestRatePct: 7,
+      maturityDate: '2026-02-01',
+    })
+  })
+
+  it('refuses an edit that would push a recorded deposit out of the window', () => {
+    const store = storeWith([bank('bank-1')])
+    const rd = addRecurringDeposit(store, rdPayload())
+    const dep = recordRDDeposit(
+      { ...store, investments: [rd] },
+      rd.id,
+      { date: '2024-03-01', amount: 5_000 },
+    )
+    const withDep: Store = {
+      ...store,
+      investments: [{ ...rd, deposits: [dep] }],
+    }
+    // Moving the start date after the deposit must be refused.
+    expect(() =>
+      updateRecurringDeposit(withDep, rd.id, rdPayload({ startDate: '2024-04-01' })),
+    ).toThrow(ValidationError)
+    // Shortening the term below the maturity must be refused too.
+    expect(() =>
+      updateRecurringDeposit(withDep, rd.id, rdPayload({ termMonths: 1 })),
+    ).toThrow(ValidationError)
+  })
+
+  it('refuses shortening the term below the recorded deposit count', () => {
+    const store = storeWith([bank('bank-1')])
+    const rd = addRecurringDeposit(store, rdPayload({ termMonths: 12 }))
+    const withDeps: Store = {
+      ...store,
+      investments: [
+        {
+          ...rd,
+          deposits: [
+            { id: 'd1', date: '2024-02-01', amount: 5_000 },
+            { id: 'd2', date: '2024-03-01', amount: 5_000 },
+          ],
+        },
+      ],
+    }
+    expect(() =>
+      updateRecurringDeposit(withDeps, rd.id, rdPayload({ termMonths: 1 })),
+    ).toThrow(ValidationError)
+  })
+
+  it('refuses when the investment does not exist', () => {
+    const store = storeWith([bank('bank-1')])
+    expect(() =>
+      updateRecurringDeposit(store, 'nope', rdPayload()),
+    ).toThrow(ValidationError)
   })
 })

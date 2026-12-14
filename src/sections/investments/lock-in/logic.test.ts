@@ -11,6 +11,7 @@ import {
 } from '../../../sections/accounts/logic'
 import {
   addLockInInvestment,
+  updateLockInInvestment,
   validateAddLockInInvestment,
 } from '../../../sections/investments/lock-in/logic'
 import {
@@ -294,5 +295,58 @@ describe('lock-in removal and undo', () => {
     const withInv: Store = { ...storeWith([bank('bank-1')]), investments: [inv] }
     expect(hasLinkedRecords(withInv, 'bank-1')).toBe(true)
     expect(hasLinkedRecords(withInv, 'bank-2')).toBe(false)
+  })
+})
+describe('updateLockInInvestment', () => {
+  const store = storeWith([bank('bank-1'), bank('bank-2')])
+
+  it('replaces the editable fields and re-derives the maturity date', () => {
+    const inv = addLockInInvestment(store, lockInPayload({ type: 'ppf' }))
+    const withInv: Store = { ...store, investments: [inv] }
+    const updated = updateLockInInvestment(withInv, inv.id, {
+      ...lockInPayload({
+        name: '  Renamed  ',
+        principal: 30_000,
+        fundingAccountId: 'bank-2',
+        startDate: '2021-06-01',
+        interestRatePct: 7.1,
+      }),
+    })
+    const after = updated.find((i) => i.id === inv.id) as PpfInvestment
+    expect(after).toMatchObject({
+      id: inv.id,
+      type: 'ppf',
+      currency: 'INR',
+      name: 'Renamed',
+      principal: 30_000,
+      fundingAccountId: 'bank-2',
+      startDate: '2021-06-01',
+      interestRatePct: 7.1,
+      // Derived: start + the scheme's lock-in.
+      maturityDate: `${2021 + LOCK_IN_YEARS.ppf}-06-01`,
+    })
+  })
+
+  it('refuses when the investment does not exist', () => {
+    expect(() =>
+      updateLockInInvestment(store, 'nope', lockInPayload()),
+    ).toThrow(ValidationError)
+  })
+
+  it('refuses when the investment is not a lock-in scheme', () => {
+    const epf = {
+      id: 'epf-1',
+      type: 'epf',
+      name: 'EPF',
+      currency: 'INR',
+      principal: 1000,
+      fundingAccountId: 'bank-1',
+      startDate: '2020-01-01',
+      interestRatePct: 8,
+    } as const
+    const withEpf: Store = { ...store, investments: [epf as never] }
+    expect(() =>
+      updateLockInInvestment(withEpf, 'epf-1', lockInPayload()),
+    ).toThrow(ValidationError)
   })
 })

@@ -7,6 +7,7 @@ import { FOREIGN_KIND_LABEL } from '../../../shared/labels'
 import type { StoreApi } from '../../../core/useStore'
 import type { Investment } from '../types'
 import { ForeignValueModal } from './ForeignValueModal'
+import { EditNameModal } from '../EditNameModal'
 
 interface Props {
   store: StoreApi
@@ -15,6 +16,7 @@ interface Props {
 
 export const ForeignInvestmentItem = ({ store, inv }: Props) => {
   const [deleting, setDeleting] = useState(false)
+  const [editing, setEditing] = useState(false)
   const [updatingValue, setUpdatingValue] = useState(false)
   return (
     <li className="account-item">
@@ -39,6 +41,13 @@ export const ForeignInvestmentItem = ({ store, inv }: Props) => {
             Update value
           </button>
           <button
+            className="text-link"
+            onClick={() => setEditing(true)}
+            aria-label={`Edit ${inv.name}`}
+          >
+            Edit
+          </button>
+          <button
             className="text-link danger"
             onClick={() => setDeleting(true)}
             aria-label={`Delete ${inv.name}`}
@@ -47,6 +56,13 @@ export const ForeignInvestmentItem = ({ store, inv }: Props) => {
           </button>
         </div>
       </div>
+      {editing && (
+        <EditNameModal
+          store={store}
+          inv={inv}
+          onClose={() => setEditing(false)}
+        />
+      )}
       {updatingValue && (
         <ForeignValueModal
           investment={inv}

@@ -28,6 +28,11 @@ Money moves through a set of accounts. The flow is:
   their own section; their outstanding balance reduces net worth. Each debt
   may carry optional reference details: loan provider, loan account number,
   tenure and loan completion date — recorded and displayed only.
+- A debt is editable from its card in the Debts section (name, category,
+  amount, dates, EMI and the reference details); the id, currency and
+  payment history never change, edits that would strand a recorded payment
+  or drop the amount below what was repaid are refused, and — like
+  investment edits — they have no undo.
 - Credit cards are **accounts**, not debts: they are listed in the Debts
   section but keep their account properties (bills, payoffs via transfers).
   The same card is never modelled as both.
@@ -91,7 +96,10 @@ Money moves through a set of accounts. The flow is:
   monthly deposit is recorded explicitly (it draws from the funding account),
   so the value never grows on schedule assumptions. Each deposit's date must
   fall within the RD's term window, and at most `termMonths` deposits can be
-  recorded.
+  recorded. Undoing a deleted deposit is checked against the *current* term
+  window too — an edit since the delete can refuse the undo, which keeps its
+  undo record. Likewise, undoing a deleted loan repayment re-checks its debt
+  payment against the (possibly edited) debt's amount and start date.
 - Bonds are held at **face value** (units × face value per unit). Buying a
   bond below (or above) face value therefore moves net worth instantly by
   the discount (or premium) — amortization and cost-basis tracking are not
@@ -110,6 +118,10 @@ Money moves through a set of accounts. The flow is:
   AED, JPY, … — see `SUPPORTED_CURRENCIES` in `src/config.ts`). There is no
   funding account and no transaction history; the value only changes through
   an explicit edit, and amounts are **not** converted to INR anywhere yet.
+- Every investment record is editable and deletable. Balances and past-dated
+  views are derived on render, so editing a funded record's funding account,
+  principal or dates retroactively re-derives what history shows — and there
+  is **no undo for edits** (deletes remain undoable).
 - Real-estate properties are investments whose net-worth value is their
   **buying value** only. The value never grows on assumptions without a
   transaction; it changes only when the user edits it explicitly. A purchase

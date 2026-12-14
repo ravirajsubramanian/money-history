@@ -41,4 +41,5 @@ export interface AddLockInInvestmentPayload {
 // Store methods the lock-in schemes expose to the UI.
 export interface LockInApi {
   addLockInInvestment: (payload: AddLockInInvestmentPayload) => LockInInvestment
+  updateLockInInvestment: (id: string, payload: AddLockInInvestmentPayload) => void
 }

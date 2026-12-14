@@ -5,7 +5,10 @@ import type { Account } from '../../accounts/types'
 import { CURRENCY, LOCK_IN_YEARS } from '../../../config'
 import type { InvestmentFormValues } from '../types'
 import { LOCK_IN_LABEL } from '../../../shared/labels'
-import type { AddLockInInvestmentPayload } from './types'
+import type {
+  AddLockInInvestmentPayload,
+  LockInInvestment,
+} from './types'
 
 interface Props {
   kind: 'ppf' | 'ssy'
@@ -115,3 +118,24 @@ export const LockInFields = ({ kind, values, update, bankAccounts }: Props) => (
     </p>
   </>
 )
+
+// Prefills the shared form-values bag from a stored scheme (used by the
+// edit modal).
+export const formValuesFromInvestment = (
+  inv: LockInInvestment,
+): InvestmentFormValues => ({
+  name: inv.name,
+  principal: String(inv.principal),
+  monthlyAmount: '',
+  termMonths: '',
+  fundingAccountId: inv.fundingAccountId,
+  brokerAccountId: '',
+  interestRatePct:
+    inv.interestRatePct !== null ? String(inv.interestRatePct) : '',
+  startDate: inv.startDate,
+  maturityDate: '',
+  interestPayout: 'on_maturity',
+  maturityHandling: 'reinvest_all',
+  currency: inv.currency,
+  value: '',
+})

@@ -9,6 +9,7 @@ import type { Investment } from '../types'
 import { goldHoldingValue, goldItemValue } from './logic'
 import { GoldItemForm } from './GoldItemForm'
 import { GoldSaleModal } from './GoldSaleModal'
+import { EditNameModal } from '../EditNameModal'
 import type { GoldItem } from './types'
 
 interface Props {
@@ -18,6 +19,7 @@ interface Props {
 
 export const GoldInvestmentItem = ({ store, inv }: Props) => {
   const [deleting, setDeleting] = useState(false)
+  const [editing, setEditing] = useState(false)
   const [goldItemForm, setGoldItemForm] = useState<{
     item: GoldItem | null // null = adding a new item
   } | null>(null)
@@ -90,6 +92,13 @@ export const GoldInvestmentItem = ({ store, inv }: Props) => {
         </div>
         <div className="account-item-actions">
           <button
+            className="text-link"
+            onClick={() => setEditing(true)}
+            aria-label={`Edit ${inv.name}`}
+          >
+            Edit
+          </button>
+          <button
             className="text-link danger"
             onClick={() => setDeleting(true)}
             aria-label={`Delete ${inv.name}`}
@@ -98,6 +107,13 @@ export const GoldInvestmentItem = ({ store, inv }: Props) => {
           </button>
         </div>
       </div>
+      {editing && (
+        <EditNameModal
+          store={store}
+          inv={inv}
+          onClose={() => setEditing(false)}
+        />
+      )}
       {goldItemForm && (
         <GoldItemForm
           store={store}

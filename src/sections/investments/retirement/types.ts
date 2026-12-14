@@ -42,4 +42,8 @@ export interface RetirementApi {
   addRetirementInvestment: (
     payload: AddRetirementInvestmentPayload,
   ) => RetirementInvestment
+  updateRetirementInvestment: (
+    id: string,
+    payload: AddRetirementInvestmentPayload,
+  ) => void
 }

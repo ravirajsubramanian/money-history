@@ -7,6 +7,7 @@ import type { StoreApi } from '../../../core/useStore'
 import type { Investment } from '../types'
 import type { RDDeposit } from './types'
 import { RDDepositForm } from './RDDepositForm'
+import { EditRecurringDepositModal } from './EditRecurringDepositModal'
 import { rdDeposited } from './logic'
 import {
   INTEREST_PAYOUT_CARD_LABEL,
@@ -21,6 +22,7 @@ interface Props {
 
 export const RecurringDepositInvestmentItem = ({ store, inv, accountName }: Props) => {
   const [deleting, setDeleting] = useState(false)
+  const [editing, setEditing] = useState(false)
   const [deletingDeposit, setDeletingDeposit] = useState<RDDeposit | null>(null)
   return (
     <li className="account-item">
@@ -66,6 +68,13 @@ export const RecurringDepositInvestmentItem = ({ store, inv, accountName }: Prop
         </div>
         <div className="account-item-actions">
           <button
+            className="text-link"
+            onClick={() => setEditing(true)}
+            aria-label={`Edit ${inv.name}`}
+          >
+            Edit
+          </button>
+          <button
             className="text-link danger"
             onClick={() => setDeleting(true)}
             aria-label={`Delete ${inv.name}`}
@@ -74,6 +83,13 @@ export const RecurringDepositInvestmentItem = ({ store, inv, accountName }: Prop
           </button>
         </div>
       </div>
+      {editing && (
+        <EditRecurringDepositModal
+          store={store}
+          inv={inv}
+          onClose={() => setEditing(false)}
+        />
+      )}
       {deletingDeposit && (
         <Modal
           open

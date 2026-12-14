@@ -53,13 +53,18 @@ import {
   findPaymentForAction,
   removeDebt,
   restoreDebt,
+  updateDebt,
   updateLoanRepaymentPayment,
   validateAddDebt,
+  validateAddDebtPayment,
+  validateUpdateDebt,
 } from '../sections/debts/logic'
 
 import {
   removeInvestment,
+  renameInvestment,
   restoreInvestment,
+  validateRenameInvestment,
 } from '../sections/investments/logic'
 
 import type { AddInvestmentPayload } from '../sections/investments/fixed-deposit/types'
@@ -79,6 +84,7 @@ import {
   recordRDDeposit,
   removeRDDeposit,
   restoreRDDeposit,
+  updateRecurringDeposit,
   validateAddRecurringDeposit,
   validateRDDeposit,
 } from '../sections/investments/recurring-deposit/logic'
@@ -134,12 +140,14 @@ import {
 import type { AddLockInInvestmentPayload } from '../sections/investments/lock-in/types'
 import {
   addLockInInvestment,
+  updateLockInInvestment,
   validateAddLockInInvestment,
 } from '../sections/investments/lock-in/logic'
 
 import type { AddRetirementInvestmentPayload } from '../sections/investments/retirement/types'
 import {
   addRetirementInvestment,
+  updateRetirementInvestment,
   validateAddRetirementInvestment,
 } from '../sections/investments/retirement/logic'
 
@@ -449,6 +457,32 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       }
       return
     }
+    if (deleted.kind === 'action' && deleted.debtPayment) {
+      // The debt may have been edited between the delete and this undo:
+      // its amount or start date could now strand the deleted payment.
+      // Validate the payment against the complete current state before
+      // restoring either the action or the payment, so a stale restore is
+      // refused without consuming the undo record.
+      try {
+        validateAddDebtPayment(s, deleted.debtPayment.debtId, {
+          date: deleted.debtPayment.item.date,
+          amount: deleted.debtPayment.item.amount,
+          notes: deleted.debtPayment.item.notes,
+        })
+      } catch (e) {
+        stateRef.current = {
+          ...stateRef.current,
+          store: s,
+          error:
+            e instanceof Error
+              ? e.message
+              : 'Could not undo the repayment.',
+          viewedYearMonth: stateRef.current.viewedYearMonth,
+        }
+        flush()
+        return
+      }
+    }
     deletedRef.current = null
     let store = s
     if (deleted.kind === 'action') {
@@ -525,14 +559,30 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
         ),
       }
     } else if (deleted.kind === 'rd_deposit') {
-      store = {
-        ...s,
-        investments: restoreRDDeposit(
+      try {
+        const investments = restoreRDDeposit(
           s,
           deleted.investmentId,
           deleted.item,
           deleted.index,
-        ),
+        )
+        store = { ...s, investments }
+      } catch (e) {
+        // The term window may have been edited since the deposit was
+        // deleted; keep the undo record so the user can retry after
+        // fixing the term, exactly like the security-transaction restore.
+        deletedRef.current = deleted
+        stateRef.current = {
+          ...stateRef.current,
+          store: s,
+          error:
+            e instanceof Error
+              ? e.message
+              : 'Could not undo the deposit.',
+          viewedYearMonth: stateRef.current.viewedYearMonth,
+        }
+        flush()
+        return
       }
     } else if (deleted.kind === 'gold_item') {
       store = {
@@ -762,6 +812,19 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
     [commit],
   )
 
+  const updateRecurringDepositAction = useCallback(
+    (id: string, payload: AddRecurringDepositPayload) => {
+      validateAddRecurringDeposit(stateRef.current.store, payload)
+      const investments = updateRecurringDeposit(
+        stateRef.current.store,
+        id,
+        payload,
+      )
+      commit(() => ({ investments }))
+    },
+    [commit],
+  )
+
   const recordRDDepositAction = useCallback(
     (investmentId: string, payload: AddRDDepositPayload) => {
       validateRDDeposit(stateRef.current.store, investmentId, payload)
@@ -818,12 +881,47 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
     [commit],
   )
 
+  const updateLockInInvestmentAction = useCallback(
+    (id: string, payload: AddLockInInvestmentPayload) => {
+      validateAddLockInInvestment(stateRef.current.store, payload)
+      const investments = updateLockInInvestment(
+        stateRef.current.store,
+        id,
+        payload,
+      )
+      commit(() => ({ investments }))
+    },
+    [commit],
+  )
+
   const addRetirementInvestmentAction = useCallback(
     (payload: AddRetirementInvestmentPayload) => {
       validateAddRetirementInvestment(stateRef.current.store, payload)
       const investment = addRetirementInvestment(stateRef.current.store, payload)
       commit((store) => ({ investments: [...store.investments, investment] }))
       return investment
+    },
+    [commit],
+  )
+
+  const updateRetirementInvestmentAction = useCallback(
+    (id: string, payload: AddRetirementInvestmentPayload) => {
+      validateAddRetirementInvestment(stateRef.current.store, payload)
+      const investments = updateRetirementInvestment(
+        stateRef.current.store,
+        id,
+        payload,
+      )
+      commit(() => ({ investments }))
+    },
+    [commit],
+  )
+
+  const renameInvestmentAction = useCallback(
+    (id: string, name: string) => {
+      validateRenameInvestment(stateRef.current.store, id, name)
+      const investments = renameInvestment(stateRef.current.store, id, name)
+      commit(() => ({ investments }))
     },
     [commit],
   )
@@ -1108,6 +1206,15 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
     [commit],
   )
 
+  const updateDebtAction = useCallback(
+    (id: string, payload: AddDebtPayload) => {
+      validateUpdateDebt(stateRef.current.store, id, payload)
+      const debts = updateDebt(stateRef.current.store, id, payload)
+      commit(() => ({ debts }))
+    },
+    [commit],
+  )
+
   const recordSecurityTransactionAction = useCallback(
     (investmentId: string, payload: AddSecurityTransactionPayload) => {
       try {
@@ -1326,11 +1433,15 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       addInvestment: addInvestmentAction,
       updateInvestment: updateInvestmentAction,
       addRecurringDeposit: addRecurringDepositAction,
+      updateRecurringDeposit: updateRecurringDepositAction,
       recordRDDeposit: recordRDDepositAction,
       removeRDDeposit: removeRDDepositAction,
       addLockInInvestment: addLockInInvestmentAction,
+      updateLockInInvestment: updateLockInInvestmentAction,
       addRetirementInvestment: addRetirementInvestmentAction,
+      updateRetirementInvestment: updateRetirementInvestmentAction,
       removeInvestment: removeInvestmentAction,
+      renameInvestment: renameInvestmentAction,
       addRealEstate: addRealEstateAction,
       updateRealEstateValue: updateRealEstateValueAction,
       addForeignHolding: addForeignHoldingAction,
@@ -1348,6 +1459,7 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       removeSecurityTransaction: removeSecurityTransactionAction,
       recordSipPurchase: recordSipPurchaseAction,
       addDebt: addDebtAction,
+      updateDebt: updateDebtAction,
       removeDebt: removeDebtAction,
       addDebtPayment: addDebtPaymentAction,
       updateTaxSettings: updateTaxSettingsAction,

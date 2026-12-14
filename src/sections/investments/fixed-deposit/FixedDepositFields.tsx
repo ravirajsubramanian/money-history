@@ -9,6 +9,7 @@ import {
   MATURITY_HANDLING_LABEL,
 } from '../labels'
 import type {
+  FixedDepositInvestment,
   InterestPayout,
   MaturityHandling,
   AddInvestmentPayload,
@@ -184,3 +185,24 @@ export const FixedDepositFields = ({
     </div>
   </>
 )
+
+// Prefills the shared form-values bag from a stored deposit (used by the
+// edit modal). A legacy deposit without a rate starts with an empty
+// (thus not-yet-savable) rate.
+export const formValuesFromInvestment = (
+  inv: FixedDepositInvestment,
+): InvestmentFormValues => ({
+  name: inv.name,
+  principal: String(inv.principal),
+  monthlyAmount: '',
+  termMonths: '',
+  fundingAccountId: inv.fundingAccountId,
+  brokerAccountId: inv.brokerAccountId ?? '',
+  interestRatePct: inv.interestRatePct !== null ? String(inv.interestRatePct) : '',
+  startDate: inv.startDate,
+  maturityDate: inv.maturityDate,
+  interestPayout: inv.interestPayout,
+  maturityHandling: inv.maturityHandling,
+  currency: inv.currency,
+  value: '',
+})

@@ -13,6 +13,7 @@ import {
   securityUnits,
 } from './logic'
 import { SecurityTxForm } from './SecurityTxForm'
+import { EditNameModal } from '../EditNameModal'
 import type { SecurityTransaction } from './types'
 
 interface Props {
@@ -23,6 +24,7 @@ interface Props {
 
 export const SecurityInvestmentItem = ({ store, inv, accountName }: Props) => {
   const [deleting, setDeleting] = useState(false)
+  const [editing, setEditing] = useState(false)
   const [deletingTx, setDeletingTx] = useState<{
     tx: SecurityTransaction
     error: string | null
@@ -73,6 +75,13 @@ export const SecurityInvestmentItem = ({ store, inv, accountName }: Props) => {
         </div>
         <div className="account-item-actions">
           <button
+            className="text-link"
+            onClick={() => setEditing(true)}
+            aria-label={`Edit ${inv.name}`}
+          >
+            Edit
+          </button>
+          <button
             className="text-link danger"
             onClick={() => setDeleting(true)}
             aria-label={`Delete ${inv.name}`}
@@ -81,6 +90,13 @@ export const SecurityInvestmentItem = ({ store, inv, accountName }: Props) => {
           </button>
         </div>
       </div>
+      {editing && (
+        <EditNameModal
+          store={store}
+          inv={inv}
+          onClose={() => setEditing(false)}
+        />
+      )}
       {deleting && (
         <Modal
           open

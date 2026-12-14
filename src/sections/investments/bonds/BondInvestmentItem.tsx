@@ -8,6 +8,7 @@ import type { StoreApi } from '../../../core/useStore'
 import type { Investment } from '../types'
 import { bondUnits } from './logic'
 import { BondTransactionModal } from './BondTransactionModal'
+import { EditNameModal } from '../EditNameModal'
 import type { BondTransaction } from './types'
 
 interface Props {
@@ -18,6 +19,7 @@ interface Props {
 
 export const BondInvestmentItem = ({ store, inv, accountName }: Props) => {
   const [deleting, setDeleting] = useState(false)
+  const [editing, setEditing] = useState(false)
   const [recording, setRecording] = useState(false)
   const [deletingTxn, setDeletingTxn] = useState<BondTransaction | null>(null)
   const units = bondUnits(inv)
@@ -73,6 +75,13 @@ export const BondInvestmentItem = ({ store, inv, accountName }: Props) => {
             Record
           </button>
           <button
+            className="text-link"
+            onClick={() => setEditing(true)}
+            aria-label={`Edit ${inv.name}`}
+          >
+            Edit
+          </button>
+          <button
             className="text-link danger"
             onClick={() => setDeleting(true)}
             aria-label={`Delete ${inv.name}`}
@@ -81,6 +90,13 @@ export const BondInvestmentItem = ({ store, inv, accountName }: Props) => {
           </button>
         </div>
       </div>
+      {editing && (
+        <EditNameModal
+          store={store}
+          inv={inv}
+          onClose={() => setEditing(false)}
+        />
+      )}
       {deleting && (
         <Modal
           open
