@@ -1,4 +1,78 @@
 import { Link, NavLink, Outlet } from 'react-router-dom'
+import type { ReactNode } from 'react'
+
+// Minimal line icons for the nav — one per section, shared stroke style so
+// the bar reads uniformly.
+const icon = (path: ReactNode) => (
+  <svg
+    className="nav-icon"
+    width="15"
+    height="15"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    {path}
+  </svg>
+)
+
+const ICONS = {
+  dashboard: icon(
+    <>
+      <rect x="3" y="3" width="7" height="7" rx="1.5" />
+      <rect x="14" y="3" width="7" height="7" rx="1.5" />
+      <rect x="3" y="14" width="7" height="7" rx="1.5" />
+      <rect x="14" y="14" width="7" height="7" rx="1.5" />
+    </>,
+  ),
+  cashFlow: icon(
+    <>
+      <path d="M4 7h13" />
+      <path d="M14 4l3 3-3 3" />
+      <path d="M20 17H7" />
+      <path d="M10 14l-3 3 3 3" />
+    </>,
+  ),
+  accounts: icon(
+    <>
+      <path d="M3 9l9-6 9 6" />
+      <path d="M5 9v10h14V9" />
+      <path d="M9 19v-6h6v6" />
+    </>,
+  ),
+  investments: icon(
+    <>
+      <path d="M3 17l5-5 4 3 6-7" />
+      <path d="M15 8h4v4" />
+    </>,
+  ),
+  reports: icon(
+    <>
+      <path d="M6 2h9l4 4v16H6z" />
+      <path d="M14 2v5h5" />
+      <path d="M9 13h7M9 17h7" />
+    </>,
+  ),
+  tax: icon(
+    <>
+      <rect x="4" y="3" width="16" height="18" rx="2" />
+      <path d="M8 8h8M8 12h8M8 16h4" />
+    </>,
+  ),
+}
+
+const NAV_ITEMS: { to: string; label: string; icon: ReactNode }[] = [
+  { to: '/', label: 'Dashboard', icon: ICONS.dashboard },
+  { to: '/cash-flow', label: 'Cash Flow', icon: ICONS.cashFlow },
+  { to: '/accounts', label: 'Accounts', icon: ICONS.accounts },
+  { to: '/investments', label: 'Investments & Debts', icon: ICONS.investments },
+  { to: '/reports', label: 'Reports', icon: ICONS.reports },
+  { to: '/tax', label: 'Tax', icon: ICONS.tax },
+]
 
 export const Layout = () => (
   <div className="app">
@@ -7,42 +81,19 @@ export const Layout = () => (
         💰 Money History
       </Link>
       <nav className="app-nav">
-        <NavLink
-          to="/"
-          className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
-        >
-          Home
-        </NavLink>
-        <NavLink
-          to="/cash-flow"
-          className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
-        >
-          Cash Flow
-        </NavLink>
-        <NavLink
-          to="/accounts"
-          className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
-        >
-          Accounts
-        </NavLink>
-        <NavLink
-          to="/investments"
-          className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
-        >
-          Investments &amp; Debts
-        </NavLink>
-        <NavLink
-          to="/reports"
-          className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
-        >
-          Reports
-        </NavLink>
-        <NavLink
-          to="/tax"
-          className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
-        >
-          Tax
-        </NavLink>
+        {NAV_ITEMS.map((item) => (
+          <NavLink
+            key={item.to}
+            to={item.to}
+            end={item.to === '/'}
+            className={({ isActive }) =>
+              isActive ? 'nav-link active' : 'nav-link'
+            }
+          >
+            {item.icon}
+            {item.label}
+          </NavLink>
+        ))}
       </nav>
     </header>
     <main className="app-main">

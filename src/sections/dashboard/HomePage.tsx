@@ -9,8 +9,12 @@ import { PendingSips } from '../investments/securities/PendingSips'
 import { UpcomingAlerts } from './UpcomingAlerts'
 import { AssetAllocation } from './AssetAllocation'
 import { Tip } from '../../ui/Tip'
+import { StatCard } from '../../ui/StatCard'
+import { GroupedAmounts } from '../../ui/GroupedAmounts'
 import { formatCurrency } from '../../shared/format'
 import { accountTypeLabel } from '../../shared/labels'
+import { summaryTotals } from '../../core/netWorth'
+import { isForeignHolding } from '../investments/foreign/logic'
 import type { Action } from '../cash-flow/types'
 
 interface Props {
@@ -96,18 +100,52 @@ export const HomePage = ({ store }: Props) => {
     [accounts, bal],
   )
 
+  // Summary tiles: assets are every account plus every holding; debts are
+  // outstanding balances plus unpaid credit-card bills; liquid cash is the
+  // bank-account total. summaryTotals keeps the identity
+  // totalAssets − totalDebts = netWorth, and totals that include holdings
+  // carry the same foreign-currency caveat as the Net Worth widget.
+  const totals = useMemo(
+    () =>
+      summaryTotals({
+        accounts: allAccounts,
+        actions,
+        investments: store.investments,
+        debts: store.debts,
+      }),
+    [allAccounts, actions, store.investments, store.debts],
+  )
+  const hasForeignHoldings = store.investments.some(isForeignHolding)
+  const foreignNote =
+    'Includes foreign-currency holdings counted as entered — no conversion'
+
   return (
     <div className="page">
       <div className="page-head">
         <h1>Dashboard</h1>
       </div>
 
-      <NetWorth
-        accounts={allAccounts}
-        actions={actions}
-        investments={store.investments}
-        debts={store.debts}
-      />
+      <div className="stats-grid" role="group" aria-label="Summary">
+        <NetWorth
+          accounts={allAccounts}
+          actions={actions}
+          investments={store.investments}
+          debts={store.debts}
+        />
+        <StatCard
+          label="Total Assets"
+          value={<GroupedAmounts groups={totals.totalAssets} />}
+          sub={hasForeignHoldings ? foreignNote : undefined}
+        />
+        <StatCard
+          label="Total Debts"
+          value={<GroupedAmounts groups={totals.totalDebts} />}
+        />
+        <StatCard
+          label="Liquid Cash"
+          value={<GroupedAmounts groups={totals.liquidCash} />}
+        />
+      </div>
 
       <UpcomingAlerts store={store} />
 

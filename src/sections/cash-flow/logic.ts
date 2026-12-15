@@ -303,3 +303,33 @@ export const validateAddAction = (
     }
   }
 }
+export interface MonthSummary {
+  // Salary income recorded in the month.
+  income: number
+  // Money moving out of tracked bank accounts in the month (transfers,
+  // payments, donations, SIPs and loan repayments).
+  outflow: number
+  // income − outflow.
+  net: number
+}
+
+// Totals for one calendar month, for the Cash Flow page's summary tiles.
+// Note: the month-group subtotals elsewhere keep amounts per currency, but
+// actions are single-currency today — CashFlowForm pins the currency and
+// edits preserve it — so these totals safely sum as entered. Revisit when
+// the record form grows a currency selector.
+export const monthSummary = (actions: Action[], ym: string): MonthSummary => {
+  const inMonth = actions.filter((a) => a.date.startsWith(ym))
+  const sum = (match: (a: Action) => boolean) =>
+    inMonth.filter(match).reduce((total, a) => total + a.amount, 0)
+  const income = sum((a) => a.type === 'salary')
+  const outflow = sum(
+    (a) =>
+      a.type === 'transfer' ||
+      a.type === 'payment' ||
+      a.type === 'donation' ||
+      a.type === 'sip' ||
+      a.type === 'loanRepayment',
+  )
+  return { income, outflow, net: income - outflow }
+}

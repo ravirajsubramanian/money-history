@@ -4,12 +4,14 @@ import { StoreApi } from '../../core/useStore'
 import type { Action } from './types'
 import type { CashFlowTemplate, PendingRepeat } from '../templates/types'
 import { CashFlowForm } from './CashFlowForm'
+import { monthSummary } from './logic'
 import { TemplateForm } from '../templates/TemplateForm'
 import { TemplateItem } from '../templates/TemplateItem'
 import { EditTemplateModal } from '../templates/EditTemplateModal'
 import { EditActionModal } from './EditActionModal'
 import { MarkPaidModal } from '../templates/MarkPaidModal'
 import { Modal } from '../../ui/Modal'
+import { StatCard } from '../../ui/StatCard'
 import { ActionItem } from './ActionItem'
 import { PendingRepeatItem } from '../templates/PendingRepeatItem'
 import { Tip } from '../../ui/Tip'
@@ -156,6 +158,13 @@ export const CashFlowPage = ({ store }: Props) => {
 
   const thisMonth = currentYearMonth()
 
+  // Month summary tiles for the viewed month (see monthSummary for the
+  // single-currency assumption).
+  const monthSummaryTotals = useMemo(
+    () => monthSummary(actions, viewedYearMonth),
+    [actions, viewedYearMonth],
+  )
+
   if (accounts.length === 0) {
     return (
       <div className="page">
@@ -178,6 +187,31 @@ export const CashFlowPage = ({ store }: Props) => {
       <div className="page-head">
         <h1>Cash Flow</h1>
         <CashFlowForm store={store} />
+      </div>
+
+      <div className="stats-grid equal" role="group" aria-label="Month summary">
+        <StatCard label="Income" value={formatCurrency(monthSummaryTotals.income)} />
+        <StatCard
+          label="Outflows / Transfers"
+          value={formatCurrency(monthSummaryTotals.outflow)}
+        />
+        <StatCard
+          label="Net Movement"
+          value={
+            monthSummaryTotals.net === 0
+              ? formatCurrency(0)
+              : `${monthSummaryTotals.net > 0 ? '+' : '−'}${formatCurrency(
+                  Math.abs(monthSummaryTotals.net),
+                )}`
+          }
+        />
+        <StatCard
+          label="Pending"
+          value={`${pendingRepeats.length} action${
+            pendingRepeats.length === 1 ? '' : 's'
+          }`}
+          sub={yearMonthLabel(viewedYearMonth)}
+        />
       </div>
 
       {/* Pending repeats — not yet paid */}
