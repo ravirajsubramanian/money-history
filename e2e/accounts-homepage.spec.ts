@@ -55,7 +55,7 @@ test.describe('adding bank accounts', () => {
     // --- Flow 1: record three bank accounts on the Accounts page ---
     await test.step('FLOW: record bank accounts', async () => {
       await test.step('navigate to /accounts', async () => {
-        await page.goto('/accounts')
+        await page.goto('/#/accounts')
         await expect(
           page.getByRole('heading', { name: 'Accounts' }),
         ).toBeVisible()
@@ -69,7 +69,7 @@ test.describe('adding bank accounts', () => {
     // --- Flow 2: verify the same accounts appear on the homepage ---
     await test.step('FLOW: verify accounts on the homepage', async () => {
       await test.step('navigate to the homepage', async () => {
-        await page.goto('/')
+        await page.goto('/#/')
         await expect(
           page.getByRole('heading', { name: 'Dashboard' }),
         ).toBeVisible()
