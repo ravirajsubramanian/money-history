@@ -129,7 +129,7 @@ export const recordAction = async (
   const dialog = page.getByRole('dialog', { name: 'Record Action' })
 
   await test.step(`choose action type "${opts.type}"`, async () => {
-    await dialog.getByRole('button', { name: opts.type }).click()
+    await dialog.getByRole('button', { name: opts.type, exact: true }).click()
   })
 
   await test.step(`fill amount ${opts.amount} and the type-specific fields`, async () => {
@@ -335,6 +335,9 @@ export interface NewDebt {
   category?: 'Mortgage loan' | 'Loan' | 'Others'
   emiAmount?: string
   provider?: string
+  // Explicit start date (YYYY-MM-DD); defaults to the form's today. Set it
+  // when a flow records payments dated earlier this month.
+  startDate?: string
 }
 
 // Adds a debt through the Investments & Debts page's "Add Debt" modal and
@@ -356,6 +359,9 @@ export const addDebt = async (page: Page, debt: NewDebt): Promise<void> => {
         await dialog.getByLabel('Category').selectOption({ label: debt.category })
       }
       await dialog.getByLabel('Original amount *').fill(debt.amount)
+      if (debt.startDate !== undefined) {
+        await dialog.getByLabel('Start date').fill(debt.startDate)
+      }
       if (debt.emiAmount !== undefined) {
         await dialog.getByLabel('EMI amount (optional)').fill(debt.emiAmount)
       }

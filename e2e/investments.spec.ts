@@ -34,7 +34,6 @@ test.describe('investments', () => {
         maturityDate: '2030-12-31',
       })
       await test.step('verify the FD reduced the funding account balance', async () => {
-        await page.goto('/#/accounts')
         await expectAccountBalance(page, 'Savings', 150000)
       })
     })
@@ -48,7 +47,6 @@ test.describe('investments', () => {
         fund: 'Nifty 50 Index Fund',
       })
       await test.step('verify the SIP reduced the funding account balance', async () => {
-        await page.goto('/#/accounts')
         await expectAccountBalance(page, 'Savings', 140000)
       })
     })

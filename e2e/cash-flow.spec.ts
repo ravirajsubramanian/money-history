@@ -62,26 +62,26 @@ test.describe('recording cash-flow actions', () => {
       await expectAccountBalance(page, 'Savings', 276500)
     })
 
-    // --- Flow 5: the month history shows the three subtotals ---
+    // --- Flow 5: the month history shows the three subtotals, bucket by bucket ---
     await test.step('FLOW: verify the month subtotals', async () => {
       await page.goto('/#/cash-flow')
       const subtotals = page.locator('.month-group-subtotals')
       await expect(
         subtotals,
         'Expected an Income subtotal of the recorded salary',
-      ).toContainText(formatCurrency(100000))
+      ).toContainText(`Income ${formatCurrency(100000)}`)
       await expect(
         subtotals,
         'Expected a Moved subtotal of the recorded transfer',
-      ).toContainText(formatCurrency(20000))
+      ).toContainText(`Moved ${formatCurrency(20000)}`)
       await expect(
         subtotals,
         'Expected a Paid subtotal of the recorded payment',
-      ).toContainText(formatCurrency(3500))
+      ).toContainText(`Paid ${formatCurrency(3500)}`)
     })
 
-    // --- Flow 6: delete the payment and verify the balance is restored ---
-    await test.step('FLOW: delete the external payment', async () => {
+    // --- Flow 6: delete the payment, then undo the delete ---
+    await test.step('FLOW: delete the external payment and undo it', async () => {
       await test.step('click Delete on the payment action', async () => {
         await page
           .locator('.action-item', { hasText: 'Paid Landlord' })
@@ -94,6 +94,23 @@ test.describe('recording cash-flow actions', () => {
         'Expected the deleted payment to disappear from the history',
       ).toHaveCount(0)
       await expectAccountBalance(page, 'Savings', 280000)
+
+      await test.step('click Undo in the toast', async () => {
+        const toast = page.getByRole('status')
+        await expect(
+          toast,
+          'Expected an undo toast after deleting the action',
+        ).toContainText('Action deleted.')
+        await toast.getByRole('button', { name: 'Undo' }).click()
+      })
+      await test.step('verify the payment and the balance are restored', async () => {
+        await page.goto('/#/cash-flow')
+        await expect(
+          page.locator('.action-item', { hasText: 'Paid Landlord' }),
+          'Expected the undone payment to reappear in the history',
+        ).toBeVisible()
+        await expectAccountBalance(page, 'Savings', 276500)
+      })
     })
   })
 })

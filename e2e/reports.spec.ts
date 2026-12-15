@@ -1,7 +1,18 @@
-// Reports: after recording a salary and a transfer, the Reports page shows
-// the current financial year with the matching income and transfer totals.
+// Reports: after recording one of every kind of money movement, the Reports
+// page shows the current financial year with every outflow bucket matching
+// what was recorded.
 import { test, expect, type Page } from '@playwright/test'
-import { addBankAccount, recordSalary, recordTransfer } from './helpers'
+import {
+  addBankAccount,
+  addCreditCard,
+  addMutualFund,
+  recordCreditBill,
+  recordPayment,
+  recordSalary,
+  recordSip,
+  recordTransfer,
+  type NewAccount,
+} from './helpers'
 import { formatCurrency, todayISO } from '../src/shared/format'
 import { financialYearOf } from '../src/shared/dates'
 
@@ -21,18 +32,21 @@ test.describe('reports', () => {
   }) => {
     const fy = financialYearOf(todayISO())
 
-    // --- Flow 1: record a salary and a transfer this month ---
-    await test.step('FLOW: record a salary and a transfer', async () => {
-      await addBankAccount(page, {
-        name: 'Savings',
+    // --- Flow 1: record one of every kind of money movement this month ---
+    await test.step('FLOW: record money movements of every kind', async () => {
+      const accounts: NewAccount[] = [
+        { name: 'Savings', bank: 'HDFC Bank', openingBalance: '10000' },
+        { name: 'Spending', bank: 'ICICI Bank', openingBalance: '0' },
+      ]
+      for (const acct of accounts) {
+        await addBankAccount(page, acct)
+      }
+      await addCreditCard(page, {
+        name: 'Millennia Card',
         bank: 'HDFC Bank',
-        openingBalance: '10000',
-      })
-      await addBankAccount(page, {
-        name: 'Spending',
-        bank: 'ICICI Bank',
         openingBalance: '0',
       })
+
       await recordSalary(page, {
         amount: '100000',
         source: 'Acme Corp',
@@ -42,6 +56,23 @@ test.describe('reports', () => {
         amount: '20000',
         from: 'Savings',
         to: 'Spending',
+      })
+      await recordCreditBill(page, { amount: '-3000', card: 'Millennia Card' })
+      await recordTransfer(page, {
+        amount: '3000',
+        from: 'Savings',
+        to: 'Millennia Card',
+      })
+      await recordPayment(page, {
+        amount: '1500',
+        from: 'Savings',
+        payee: 'Grocer',
+      })
+      await addMutualFund(page, 'Index Fund')
+      await recordSip(page, {
+        amount: '5000',
+        from: 'Savings',
+        fund: 'Index Fund',
       })
     })
 
@@ -68,14 +99,49 @@ test.describe('reports', () => {
         ).toHaveText(formatCurrency(100000))
       })
 
-      await test.step('verify the transfers total', async () => {
+      await test.step(
+        'verify the transfers bucket counts internal transfers and the card payoff',
+        async () => {
+          await expect(
+            fyStat(page, 'Transfers'),
+            `Expected FY transfers (20000 + 3000 payoff) to equal ${formatCurrency(23000)}`,
+          ).toHaveText(formatCurrency(23000))
+        },
+      )
+
+      await test.step('verify the credit-bills bucket', async () => {
         await expect(
-          fyStat(page, 'Transfers'),
-          `Expected FY transfers to equal ${formatCurrency(20000)}`,
-        ).toHaveText(formatCurrency(20000))
+          fyStat(page, 'Credit bills'),
+          `Expected FY credit bills to equal ${formatCurrency(3000)}`,
+        ).toHaveText(formatCurrency(3000))
       })
 
-      await test.step('verify the net-worth change and charts render', async () => {
+      await test.step('verify the payments bucket', async () => {
+        await expect(
+          fyStat(page, 'Payments'),
+          `Expected FY payments to equal ${formatCurrency(1500)}`,
+        ).toHaveText(formatCurrency(1500))
+      })
+
+      await test.step('verify the invested bucket', async () => {
+        await expect(
+          fyStat(page, 'Invested'),
+          `Expected FY invested (the SIP) to equal ${formatCurrency(5000)}`,
+        ).toHaveText(formatCurrency(5000))
+      })
+
+      await test.step('verify the FY arrows are disabled on a single-FY dataset', async () => {
+        await expect(
+          page.getByRole('button', { name: 'Previous financial year' }),
+          'Expected no older FY to navigate to',
+        ).toBeDisabled()
+        await expect(
+          page.getByRole('button', { name: 'Next financial year' }),
+          'Expected no newer FY to navigate to',
+        ).toBeDisabled()
+      })
+
+      await test.step('verify the charts render', async () => {
         await expect(
           page.locator('section.widget', {
             has: page.getByRole('heading', { name: 'Monthly outflows' }),
