@@ -10,6 +10,7 @@ import { UpcomingAlerts } from './UpcomingAlerts'
 import { AssetAllocation } from './AssetAllocation'
 import { Tip } from '../../ui/Tip'
 import { StatCard } from '../../ui/StatCard'
+import { GroupedAmounts } from '../../ui/GroupedAmounts'
 import { formatCurrency } from '../../shared/format'
 import { accountTypeLabel } from '../../shared/labels'
 import { summaryTotals } from '../../core/netWorth'
@@ -133,14 +134,17 @@ export const HomePage = ({ store }: Props) => {
         />
         <StatCard
           label="Total Assets"
-          value={formatCurrency(totals.totalAssets)}
+          value={<GroupedAmounts groups={totals.totalAssets} />}
           sub={hasForeignHoldings ? foreignNote : undefined}
         />
         <StatCard
           label="Total Debts"
-          value={formatCurrency(totals.totalDebts)}
+          value={<GroupedAmounts groups={totals.totalDebts} />}
         />
-        <StatCard label="Liquid Cash" value={formatCurrency(totals.liquidCash)} />
+        <StatCard
+          label="Liquid Cash"
+          value={<GroupedAmounts groups={totals.liquidCash} />}
+        />
       </div>
 
       <UpcomingAlerts store={store} />

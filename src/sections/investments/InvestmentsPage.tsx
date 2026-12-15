@@ -18,7 +18,7 @@ import { RealEstateInvestmentItem } from './real-estate/RealEstateInvestmentItem
 import { ForeignInvestmentItem } from './foreign/ForeignInvestmentItem'
 import { DebtsSection } from '../debts/DebtsSection'
 import { StatCard } from '../../ui/StatCard'
-import { formatCurrency } from '../../shared/format'
+import { GroupedAmounts } from '../../ui/GroupedAmounts'
 import { summaryTotals } from '../../core/netWorth'
 import { isForeignHolding } from './foreign/logic'
 import type { StoreApi } from '../../core/useStore'
@@ -105,6 +105,17 @@ export const InvestmentsPage = ({ store }: Props) => {
     ? 'Includes foreign-currency holdings counted as entered — no conversion'
     : undefined
 
+  // Net Capital per currency: investment value minus debt, kept separate for
+  // each currency rather than subtracting across currencies.
+  const netCapital = (() => {
+    const sums = new Map<string, number>()
+    for (const [cur, amt] of totals.totalInvestments) sums.set(cur, amt)
+    for (const [cur, amt] of totals.totalDebts) {
+      sums.set(cur, (sums.get(cur) ?? 0) - amt)
+    }
+    return [...sums.entries()].sort(([a], [b]) => a.localeCompare(b))
+  })()
+
   const accountName = (id: string | null): string =>
     (id && accounts.find((a) => a.id === id)?.name) || '—'
 
@@ -124,18 +135,24 @@ export const InvestmentsPage = ({ store }: Props) => {
       <div className="stats-grid" role="group" aria-label="Summary">
         <StatCard
           label="Investment Portfolio"
-          value={formatCurrency(totals.totalInvestments)}
+          value={<GroupedAmounts groups={totals.totalInvestments} />}
           sub={foreignNote}
           primary
         />
         <StatCard
           label="Total Debts"
-          value={formatCurrency(totals.totalDebts)}
+          value={<GroupedAmounts groups={totals.totalDebts} />}
         />
         <StatCard
           label="Net Capital"
-          value={formatCurrency(totals.totalInvestments - totals.totalDebts)}
-          sub="Investments minus Debts"
+          value={<GroupedAmounts groups={netCapital} />}
+          sub={
+            foreignNote ? (
+              <>Investments minus Debts · {foreignNote}</>
+            ) : (
+              'Investments minus Debts'
+            )
+          }
         />
       </div>
 
