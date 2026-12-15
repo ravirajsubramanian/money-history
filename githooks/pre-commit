@@ -1,0 +1,15 @@
+#!/bin/sh
+# Pre-commit hook: block the commit unless unit/integration tests and
+# e2e tests all pass. Bypass with: git commit --no-verify
+set -e
+
+echo "pre-commit: typecheck..."
+npm run typecheck --silent
+
+echo "pre-commit: unit + integration tests..."
+npm run test --silent
+
+echo "pre-commit: e2e tests..."
+npx playwright test --config playwright.hook.config.ts
+
+echo "pre-commit: all checks passed."

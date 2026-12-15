@@ -1,45 +1,13 @@
-import { test, expect, type Page } from '@playwright/test'
+// Adds three bank accounts through the shared addBankAccount helper and
+// verifies they appear on the homepage with balances and a correct total.
+import { test, expect } from '@playwright/test'
+import { addBankAccount } from './helpers'
 import { formatCurrency } from '../src/shared/format'
 
 interface NewAccount {
   name: string
   bank: string
   openingBalance: string
-}
-
-// Adds one bank account through the Accounts page's "Add Account" modal.
-// Each step is wrapped in a named test.step so a failure clearly reports
-// which action broke.
-const addBankAccount = async (page: Page, acct: NewAccount) => {
-  await test.step(`open the Add Account form on /accounts`, async () => {
-    await page.getByRole('button', { name: '+ Add Account' }).click()
-    await expect(
-      page.getByRole('dialog', { name: 'Add Account' }),
-    ).toBeVisible()
-  })
-
-  await test.step(`fill in "${acct.name}" (bank: ${acct.bank}, opening balance: ${acct.openingBalance})`, async () => {
-    // The default kind is already "Bank account" (savings).
-    await page.getByLabel('Account name *').fill(acct.name)
-    await page.getByLabel('Bank').fill(acct.bank)
-    await page.getByLabel('Opening balance').fill(acct.openingBalance)
-  })
-
-  await test.step(`click "Add account" for "${acct.name}"`, async () => {
-    await page
-      .getByRole('dialog', { name: 'Add Account' })
-      .getByRole('button', { name: 'Add account', exact: true })
-      .click()
-  })
-
-  await test.step(`verify "${acct.name}" appears in the account list`, async () => {
-    await expect(
-      page
-        .locator('ul.account-list')
-        .getByRole('listitem')
-        .filter({ hasText: acct.name }),
-    ).toBeVisible()
-  })
 }
 
 test.describe('adding bank accounts', () => {
@@ -54,13 +22,6 @@ test.describe('adding bank accounts', () => {
   }) => {
     // --- Flow 1: record three bank accounts on the Accounts page ---
     await test.step('FLOW: record bank accounts', async () => {
-      await test.step('navigate to /accounts', async () => {
-        await page.goto('/accounts')
-        await expect(
-          page.getByRole('heading', { name: 'Accounts' }),
-        ).toBeVisible()
-      })
-
       for (const acct of accounts) {
         await addBankAccount(page, acct)
       }
@@ -69,9 +30,9 @@ test.describe('adding bank accounts', () => {
     // --- Flow 2: verify the same accounts appear on the homepage ---
     await test.step('FLOW: verify accounts on the homepage', async () => {
       await test.step('navigate to the homepage', async () => {
-        await page.goto('/')
+        await page.goto('/#/')
         await expect(
-          page.getByRole('heading', { name: 'Dashboard' }),
+          page.getByRole('heading', { level: 1, name: 'Dashboard' }),
         ).toBeVisible()
       })
 
