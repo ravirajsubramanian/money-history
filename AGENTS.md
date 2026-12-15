@@ -170,6 +170,13 @@ types, localStorage, net worth, `useStore`). Cross-section behaviour
 tests live in `src/tests/`. When changing a section, you should only
 need that section's folder plus `shared/` and `core/types.ts`.
 
+## Git Hooks
+
+- A pre-commit hook (`githooks/pre-commit`) blocks commits unless typecheck,
+  unit/integration tests and e2e tests all pass. Register it per checkout with
+  `npm run hooks:install` (`git config core.hooksPath githooks`); bypass with
+  `git commit --no-verify`.
+
 ## Taxes
 
 - The **Tax** page reports capital gains and tax per financial year

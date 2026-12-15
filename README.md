@@ -96,6 +96,18 @@ npm run test:e2e      # Playwright E2E tests in a live browser
 > Chrome is installed and `npm install` has run; the Vite dev server is
 > started automatically.
 
+### Git hooks
+
+A pre-commit hook (`githooks/pre-commit`) blocks any commit unless typecheck,
+unit/integration tests and e2e tests all pass. Git hooks are not cloned, so
+register them once per checkout:
+
+```bash
+npm run hooks:install   # git config core.hooksPath githooks
+```
+
+Bypass in an emergency with `git commit --no-verify`.
+
 ## How to Use It
 
 1. **Add your first account.** Go to **Accounts** (or click **Add Account**
