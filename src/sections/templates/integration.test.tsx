@@ -375,7 +375,9 @@ describe('CashFlowPage recurring template flow', () => {
     await waitFor(() => {
       expect(document.querySelector('.pending-item')).toBeNull()
     })
-    expect(screen.getByText('+₹2,500.00')).toBeInTheDocument()
+    expect(
+      document.querySelector('.action-item .amount'),
+    ).toHaveTextContent('+₹2,500.00')
     expect(document.querySelector('.action-item .badge')).toHaveTextContent(
       'repeated',
     )

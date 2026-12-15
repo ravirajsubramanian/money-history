@@ -17,6 +17,10 @@ import { RetirementInvestmentItem } from './retirement/RetirementInvestmentItem'
 import { RealEstateInvestmentItem } from './real-estate/RealEstateInvestmentItem'
 import { ForeignInvestmentItem } from './foreign/ForeignInvestmentItem'
 import { DebtsSection } from '../debts/DebtsSection'
+import { StatCard } from '../../ui/StatCard'
+import { formatCurrency } from '../../shared/format'
+import { debtBalance } from '../debts/logic'
+import { investmentValue } from './valuation'
 import type { StoreApi } from '../../core/useStore'
 import type { Investment } from './types'
 
@@ -89,6 +93,12 @@ const InvestmentItem = ({
 export const InvestmentsPage = ({ store }: Props) => {
   const { accounts, investments } = store
 
+  const totalInvestments = investments.reduce(
+    (sum, inv) => sum + investmentValue(inv),
+    0,
+  )
+  const totalDebts = store.debts.reduce((sum, d) => sum + debtBalance(d), 0)
+
   const accountName = (id: string | null): string =>
     (id && accounts.find((a) => a.id === id)?.name) || '—'
 
@@ -104,6 +114,20 @@ export const InvestmentsPage = ({ store }: Props) => {
         </div>
       </div>
 
+
+      <div className="stats-grid" aria-label="Summary">
+        <StatCard
+          label="Investment Portfolio"
+          value={formatCurrency(totalInvestments)}
+          primary
+        />
+        <StatCard label="Total Debts" value={formatCurrency(totalDebts)} />
+        <StatCard
+          label="Net Capital"
+          value={formatCurrency(totalInvestments - totalDebts)}
+          sub="Investments minus Debts"
+        />
+      </div>
 
       <PendingSips store={store} />
 

@@ -9,8 +9,11 @@ import { PendingSips } from '../investments/securities/PendingSips'
 import { UpcomingAlerts } from './UpcomingAlerts'
 import { AssetAllocation } from './AssetAllocation'
 import { Tip } from '../../ui/Tip'
+import { StatCard } from '../../ui/StatCard'
 import { formatCurrency } from '../../shared/format'
 import { accountTypeLabel } from '../../shared/labels'
+import { debtBalance } from '../debts/logic'
+import { investmentValue } from '../investments/valuation'
 import type { Action } from '../cash-flow/types'
 
 interface Props {
@@ -96,18 +99,35 @@ export const HomePage = ({ store }: Props) => {
     [accounts, bal],
   )
 
+  // Summary tiles: assets are everything that adds to net worth (bank
+  // accounts + holdings); debts are outstanding balances; liquid cash is the
+  // bank-account total.
+  const totalInvestments = store.investments.reduce(
+    (sum, inv) => sum + investmentValue(inv),
+    0,
+  )
+  const totalDebts = store.debts.reduce((sum, d) => sum + debtBalance(d), 0)
+
   return (
     <div className="page">
       <div className="page-head">
         <h1>Dashboard</h1>
       </div>
 
-      <NetWorth
-        accounts={allAccounts}
-        actions={actions}
-        investments={store.investments}
-        debts={store.debts}
-      />
+      <div className="stats-grid" aria-label="Summary">
+        <NetWorth
+          accounts={allAccounts}
+          actions={actions}
+          investments={store.investments}
+          debts={store.debts}
+        />
+        <StatCard
+          label="Total Assets"
+          value={formatCurrency(totalBalance + totalInvestments)}
+        />
+        <StatCard label="Total Debts" value={formatCurrency(totalDebts)} />
+        <StatCard label="Liquid Cash" value={formatCurrency(totalBalance)} />
+      </div>
 
       <UpcomingAlerts store={store} />
 

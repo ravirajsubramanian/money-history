@@ -10,6 +10,7 @@ import { EditTemplateModal } from '../templates/EditTemplateModal'
 import { EditActionModal } from './EditActionModal'
 import { MarkPaidModal } from '../templates/MarkPaidModal'
 import { Modal } from '../../ui/Modal'
+import { StatCard } from '../../ui/StatCard'
 import { ActionItem } from './ActionItem'
 import { PendingRepeatItem } from '../templates/PendingRepeatItem'
 import { Tip } from '../../ui/Tip'
@@ -156,6 +157,25 @@ export const CashFlowPage = ({ store }: Props) => {
 
   const thisMonth = currentYearMonth()
 
+  // Month summary tiles for the viewed month: income, money flowing out
+  // (transfers + payments + donations + SIPs + loan repayments), the net
+  // movement between them, and the pending repeat count.
+  const monthSummary = useMemo(() => {
+    const inMonth = actions.filter((a) => a.date.startsWith(viewedYearMonth))
+    const sum = (match: (a: Action) => boolean) =>
+      inMonth.filter(match).reduce((total, a) => total + a.amount, 0)
+    const income = sum((a) => a.type === 'salary')
+    const outflow = sum(
+      (a) =>
+        a.type === 'transfer' ||
+        a.type === 'payment' ||
+        a.type === 'donation' ||
+        a.type === 'sip' ||
+        a.type === 'loanRepayment',
+    )
+    return { income, outflow, net: income - outflow }
+  }, [actions, viewedYearMonth])
+
   if (accounts.length === 0) {
     return (
       <div className="page">
@@ -178,6 +198,27 @@ export const CashFlowPage = ({ store }: Props) => {
       <div className="page-head">
         <h1>Cash Flow</h1>
         <CashFlowForm store={store} />
+      </div>
+
+      <div className="stats-row" aria-label="Month summary">
+        <StatCard label="Income" value={formatCurrency(monthSummary.income)} />
+        <StatCard
+          label="Outflows / Transfers"
+          value={formatCurrency(monthSummary.outflow)}
+        />
+        <StatCard
+          label="Net Movement"
+          value={`${monthSummary.net >= 0 ? '+' : '−'}${formatCurrency(
+            Math.abs(monthSummary.net),
+          )}`}
+        />
+        <StatCard
+          label="Pending"
+          value={`${pendingRepeats.length} action${
+            pendingRepeats.length === 1 ? '' : 's'
+          }`}
+          sub={yearMonthLabel(viewedYearMonth)}
+        />
       </div>
 
       {/* Pending repeats — not yet paid */}
