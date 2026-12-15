@@ -173,7 +173,11 @@ need that section's folder plus `shared/` and `core/types.ts`.
 ## Git Hooks
 
 - A pre-commit hook (`githooks/pre-commit`) blocks commits unless typecheck,
-  unit/integration tests and e2e tests all pass. Register it per checkout with
+  unit/integration tests and e2e tests all pass. For e2e it uses a
+  hook-specific Playwright config (`playwright.hook.config.ts`) that starts a
+  dedicated dev server on its own port and never reuses an existing process;
+  `playwright.config.ts` stays for explicit `npm run test:e2e` runs. Register
+  it per checkout with
   `npm run hooks:install` (`git config core.hooksPath githooks`); bypass with
   `git commit --no-verify`.
 

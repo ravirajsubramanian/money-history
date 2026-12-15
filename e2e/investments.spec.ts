@@ -9,7 +9,7 @@ import {
   recordSip,
   expectAccountBalance,
 } from './helpers'
-import { formatCurrency } from '../src/shared/format'
+import { formatCurrency, formatUnits } from '../src/shared/format'
 
 test.describe('investments', () => {
   test('funds an FD, then records a SIP and enters its NAV', async ({
@@ -74,11 +74,24 @@ test.describe('investments', () => {
         await dialog.getByRole('button', { name: 'Record purchase' }).click()
         await expect(dialog).toBeHidden()
       })
-      await test.step('verify the to-do is gone once the purchase is recorded', async () => {
+      await test.step('verify the purchase shows 100 units at a unit price of 100', async () => {
+        const tx = page.locator('.tx-item', {
+          hasText: `Bought ${formatUnits(100)} @`,
+        })
+        await expect(
+          tx,
+          'Expected the recorded purchase to show 100 units',
+        ).toBeVisible()
+        await expect(tx).toContainText(formatCurrency(100))
+      })
+      await test.step('verify the to-do is gone and the balance is untouched', async () => {
         await expect(
           page.getByRole('heading', { name: 'SIPs awaiting purchase entry' }),
           'Expected the SIP to-do to disappear after the NAV was entered',
         ).toHaveCount(0)
+        // The SIP already moved the money; recording the purchase must not
+        // deduct from the funding account again.
+        await expectAccountBalance(page, 'Savings', 140000)
       })
     })
   })

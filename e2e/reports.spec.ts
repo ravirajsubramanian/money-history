@@ -152,6 +152,14 @@ test.describe('reports', () => {
           page.getByRole('heading', { name: `Net worth over FY ${fy}` }),
           'Expected a net-worth chart for the selected FY',
         ).toBeVisible()
+        await expect(
+          page.getByRole('img', { name: 'Monthly outflows by category' }),
+          'Expected the monthly outflows chart image',
+        ).toBeVisible()
+        await expect(
+          page.getByRole('img', { name: 'Net worth over the financial year' }),
+          'Expected the net-worth chart image',
+        ).toBeVisible()
       })
     })
   })

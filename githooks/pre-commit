@@ -10,6 +10,6 @@ echo "pre-commit: unit + integration tests..."
 npm run test --silent
 
 echo "pre-commit: e2e tests..."
-npm run test:e2e --silent
+npx playwright test --config playwright.hook.config.ts
 
 echo "pre-commit: all checks passed."
