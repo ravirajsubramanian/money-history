@@ -12,8 +12,8 @@ import { Tip } from '../../ui/Tip'
 import { StatCard } from '../../ui/StatCard'
 import { formatCurrency } from '../../shared/format'
 import { accountTypeLabel } from '../../shared/labels'
-import { debtBalance } from '../debts/logic'
-import { investmentValue } from '../investments/valuation'
+import { summaryTotals } from '../../core/netWorth'
+import { isForeignHolding } from '../investments/foreign/logic'
 import type { Action } from '../cash-flow/types'
 
 interface Props {
@@ -99,14 +99,24 @@ export const HomePage = ({ store }: Props) => {
     [accounts, bal],
   )
 
-  // Summary tiles: assets are everything that adds to net worth (bank
-  // accounts + holdings); debts are outstanding balances; liquid cash is the
-  // bank-account total.
-  const totalInvestments = store.investments.reduce(
-    (sum, inv) => sum + investmentValue(inv),
-    0,
+  // Summary tiles: assets are every account plus every holding; debts are
+  // outstanding balances plus unpaid credit-card bills; liquid cash is the
+  // bank-account total. summaryTotals keeps the identity
+  // totalAssets − totalDebts = netWorth, and totals that include holdings
+  // carry the same foreign-currency caveat as the Net Worth widget.
+  const totals = useMemo(
+    () =>
+      summaryTotals({
+        accounts: allAccounts,
+        actions,
+        investments: store.investments,
+        debts: store.debts,
+      }),
+    [allAccounts, actions, store.investments, store.debts],
   )
-  const totalDebts = store.debts.reduce((sum, d) => sum + debtBalance(d), 0)
+  const hasForeignHoldings = store.investments.some(isForeignHolding)
+  const foreignNote =
+    'Includes foreign-currency holdings counted as entered — no conversion'
 
   return (
     <div className="page">
@@ -114,7 +124,7 @@ export const HomePage = ({ store }: Props) => {
         <h1>Dashboard</h1>
       </div>
 
-      <div className="stats-grid" aria-label="Summary">
+      <div className="stats-grid" role="group" aria-label="Summary">
         <NetWorth
           accounts={allAccounts}
           actions={actions}
@@ -123,10 +133,14 @@ export const HomePage = ({ store }: Props) => {
         />
         <StatCard
           label="Total Assets"
-          value={formatCurrency(totalBalance + totalInvestments)}
+          value={formatCurrency(totals.totalAssets)}
+          sub={hasForeignHoldings ? foreignNote : undefined}
         />
-        <StatCard label="Total Debts" value={formatCurrency(totalDebts)} />
-        <StatCard label="Liquid Cash" value={formatCurrency(totalBalance)} />
+        <StatCard
+          label="Total Debts"
+          value={formatCurrency(totals.totalDebts)}
+        />
+        <StatCard label="Liquid Cash" value={formatCurrency(totals.liquidCash)} />
       </div>
 
       <UpcomingAlerts store={store} />

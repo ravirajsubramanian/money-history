@@ -4,6 +4,7 @@ import { StoreApi } from '../../core/useStore'
 import type { Action } from './types'
 import type { CashFlowTemplate, PendingRepeat } from '../templates/types'
 import { CashFlowForm } from './CashFlowForm'
+import { monthSummary } from './logic'
 import { TemplateForm } from '../templates/TemplateForm'
 import { TemplateItem } from '../templates/TemplateItem'
 import { EditTemplateModal } from '../templates/EditTemplateModal'
@@ -157,24 +158,12 @@ export const CashFlowPage = ({ store }: Props) => {
 
   const thisMonth = currentYearMonth()
 
-  // Month summary tiles for the viewed month: income, money flowing out
-  // (transfers + payments + donations + SIPs + loan repayments), the net
-  // movement between them, and the pending repeat count.
-  const monthSummary = useMemo(() => {
-    const inMonth = actions.filter((a) => a.date.startsWith(viewedYearMonth))
-    const sum = (match: (a: Action) => boolean) =>
-      inMonth.filter(match).reduce((total, a) => total + a.amount, 0)
-    const income = sum((a) => a.type === 'salary')
-    const outflow = sum(
-      (a) =>
-        a.type === 'transfer' ||
-        a.type === 'payment' ||
-        a.type === 'donation' ||
-        a.type === 'sip' ||
-        a.type === 'loanRepayment',
-    )
-    return { income, outflow, net: income - outflow }
-  }, [actions, viewedYearMonth])
+  // Month summary tiles for the viewed month (see monthSummary for the
+  // single-currency assumption).
+  const monthSummaryTotals = useMemo(
+    () => monthSummary(actions, viewedYearMonth),
+    [actions, viewedYearMonth],
+  )
 
   if (accounts.length === 0) {
     return (
@@ -200,17 +189,21 @@ export const CashFlowPage = ({ store }: Props) => {
         <CashFlowForm store={store} />
       </div>
 
-      <div className="stats-row" aria-label="Month summary">
-        <StatCard label="Income" value={formatCurrency(monthSummary.income)} />
+      <div className="stats-grid equal" role="group" aria-label="Month summary">
+        <StatCard label="Income" value={formatCurrency(monthSummaryTotals.income)} />
         <StatCard
           label="Outflows / Transfers"
-          value={formatCurrency(monthSummary.outflow)}
+          value={formatCurrency(monthSummaryTotals.outflow)}
         />
         <StatCard
           label="Net Movement"
-          value={`${monthSummary.net >= 0 ? '+' : '−'}${formatCurrency(
-            Math.abs(monthSummary.net),
-          )}`}
+          value={
+            monthSummaryTotals.net === 0
+              ? formatCurrency(0)
+              : `${monthSummaryTotals.net > 0 ? '+' : '−'}${formatCurrency(
+                  Math.abs(monthSummaryTotals.net),
+                )}`
+          }
         />
         <StatCard
           label="Pending"

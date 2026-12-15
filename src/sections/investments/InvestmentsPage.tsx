@@ -19,8 +19,8 @@ import { ForeignInvestmentItem } from './foreign/ForeignInvestmentItem'
 import { DebtsSection } from '../debts/DebtsSection'
 import { StatCard } from '../../ui/StatCard'
 import { formatCurrency } from '../../shared/format'
-import { debtBalance } from '../debts/logic'
-import { investmentValue } from './valuation'
+import { summaryTotals } from '../../core/netWorth'
+import { isForeignHolding } from './foreign/logic'
 import type { StoreApi } from '../../core/useStore'
 import type { Investment } from './types'
 
@@ -93,11 +93,17 @@ const InvestmentItem = ({
 export const InvestmentsPage = ({ store }: Props) => {
   const { accounts, investments } = store
 
-  const totalInvestments = investments.reduce(
-    (sum, inv) => sum + investmentValue(inv),
-    0,
-  )
-  const totalDebts = store.debts.reduce((sum, d) => sum + debtBalance(d), 0)
+  // Portfolio tiles; totals that include holdings carry the same
+  // foreign-currency caveat as the Dashboard's Net Worth widget.
+  const totals = summaryTotals({
+    accounts,
+    actions: store.actions,
+    investments,
+    debts: store.debts,
+  })
+  const foreignNote = investments.some(isForeignHolding)
+    ? 'Includes foreign-currency holdings counted as entered — no conversion'
+    : undefined
 
   const accountName = (id: string | null): string =>
     (id && accounts.find((a) => a.id === id)?.name) || '—'
@@ -115,16 +121,20 @@ export const InvestmentsPage = ({ store }: Props) => {
       </div>
 
 
-      <div className="stats-grid" aria-label="Summary">
+      <div className="stats-grid" role="group" aria-label="Summary">
         <StatCard
           label="Investment Portfolio"
-          value={formatCurrency(totalInvestments)}
+          value={formatCurrency(totals.totalInvestments)}
+          sub={foreignNote}
           primary
         />
-        <StatCard label="Total Debts" value={formatCurrency(totalDebts)} />
+        <StatCard
+          label="Total Debts"
+          value={formatCurrency(totals.totalDebts)}
+        />
         <StatCard
           label="Net Capital"
-          value={formatCurrency(totalInvestments - totalDebts)}
+          value={formatCurrency(totals.totalInvestments - totals.totalDebts)}
           sub="Investments minus Debts"
         />
       </div>

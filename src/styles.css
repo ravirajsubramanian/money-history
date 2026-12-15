@@ -26,8 +26,10 @@
 
   --danger: #dc2626;
   --danger-soft: #fdecec;
+  --danger-text: #b91c1c;
   --positive: #16a34a;
   --positive-soft: #e8f7ee;
+  --positive-text: #166534;
   --transfer: #b45309;
   --transfer-soft: #fdf3e3;
 
@@ -53,6 +55,7 @@ body {
 body {
   color: var(--text);
   background: var(--bg);
+  font-family: var(--font);
 }
 
 #root {
@@ -258,25 +261,14 @@ body {
 
 /* Net worth widget (dashboard hero card) */
 .networth-value {
-  font-size: 30px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-}
-
-.widget-networth .networth-value {
   font-size: 32px;
   font-weight: 700;
+  letter-spacing: -0.01em;
 }
 
 .networth-meta {
   color: var(--muted);
   font-size: 13px;
-}
-
-.widget-networth .networth-meta {
-  color: var(--muted);
-  font-size: 13px;
-  margin-top: 4px;
 }
 
 /* Net worth delta */
@@ -293,12 +285,12 @@ body {
 }
 
 .networth-delta.up {
-  color: var(--positive);
+  color: var(--positive-text);
   background: var(--positive-soft);
 }
 
 .networth-delta.down {
-  color: var(--danger);
+  color: var(--danger-text);
   background: var(--danger-soft);
 }
 
@@ -461,11 +453,9 @@ body {
   font-weight: 600;
 }
 
-/* Equal-width stat tiles (Cash Flow month summary). */
-.stats-row {
-  display: grid;
+/* Equal-width variant for four tiles (Cash Flow month summary). */
+.stats-grid.equal {
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 14px;
 }
 
 /* ---- Accounts & shared list rows ---- */
@@ -644,10 +634,6 @@ body {
   gap: 4px;
 }
 
-.pending-sips {
-  /* the pending-SIPs panel reuses the pending-section look */
-}
-
 /* ---- Cash flow ---- */
 
 .history-section {
@@ -714,7 +700,7 @@ body {
 }
 
 .amount-in {
-  color: var(--positive);
+  color: var(--positive-text);
 }
 
 .amount-transfer {
