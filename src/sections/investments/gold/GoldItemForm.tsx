@@ -1,20 +1,39 @@
-// Add or edit one physical-gold item: a coin or piece of jewellery with a
-// weight in grams and a purity in karats. Purchase date, price and notes are
-// stored for reference only; the value is always weight × the current rate
-// for the karat.
+// Add or edit one physical-gold item. Mandatory: weight in grams, karat and
+// gold colour. Optional: item identity (name), stock broker / dealer,
+// storage, photo links, purchase attributes and notes — all stored for
+// reference only; the value is always weight × the current rate for the
+// karat.
 import { useState } from 'react'
 import { Modal } from '../../../ui/Modal'
 import { GOLD_RATES_PER_GRAM } from '../../../config'
-import { GOLD_FORM_LABEL, goldKaratLabel } from '../../../shared/labels'
+import {
+  GOLD_COLOR_LABEL,
+  GOLD_FORM_LABEL,
+  goldKaratLabel,
+} from '../../../shared/labels'
 import { formatCurrency } from '../../../shared/format'
 import type { StoreApi } from '../../../core/useStore'
-import type { GoldInvestment, GoldItem, GoldItemForm as GoldForm, GoldKarat } from './types'
+import type {
+  GoldInvestment,
+  GoldItem,
+  GoldItemDraft,
+  GoldItemForm as GoldForm,
+  GoldKarat,
+  GoldColor,
+} from './types'
+import { GOLD_COLORS } from './logic'
 
 interface Props {
   store: StoreApi
   investment: GoldInvestment
   // The item being edited, or null when adding a new one.
   item: GoldItem | null
+  // A submitted draft to refill an add-form with when an undo reopens it.
+  // Ignored when editing an existing item.
+  draft?: GoldItemDraft
+  // Called with the submitted draft after a save; the parent decides what
+  // the toast offers (an undo reopen carries the draft back).
+  onSaved?: (draft: GoldItemDraft) => void
   onClose: () => void
 }
 
@@ -22,26 +41,49 @@ const KARATS = Object.keys(GOLD_RATES_PER_GRAM).map(
   (k) => Number(k) as GoldKarat,
 )
 
-export const GoldItemForm = ({ store, investment, item, onClose }: Props) => {
-  const [name, setName] = useState(item?.name ?? '')
-  const [form, setForm] = useState<GoldForm>(item?.form ?? 'coin')
-  const [karat, setKarat] = useState<GoldKarat>(item?.karat ?? 22)
-  const [weight, setWeight] = useState(item ? String(item.weightGrams) : '')
-  const [purchaseDate, setPurchaseDate] = useState(item?.purchaseDate ?? '')
+export const GoldItemForm = ({
+  store,
+  investment,
+  item,
+  draft,
+  onSaved,
+  onClose,
+}: Props) => {
+  // An add-form initialised from an undo-reopen draft keeps its submitted
+  // values; every other open starts fresh.
+  const [name, setName] = useState(item?.name ?? draft?.name ?? '')
+  const [form, setForm] = useState<GoldForm>(item?.form ?? draft?.form ?? 'coin')
+  const [karat, setKarat] = useState<GoldKarat>(
+    item?.karat ?? draft?.karat ?? 22,
+  )
+  const [weight, setWeight] = useState(
+    item ? String(item.weightGrams) : (draft?.weight ?? ''),
+  )
+  const [color, setColor] = useState<GoldColor | ''>(
+    item?.color ?? draft?.color ?? '',
+  )
+  const [broker, setBroker] = useState(item?.broker ?? draft?.broker ?? '')
+  const [storage, setStorage] = useState(
+    item?.storage ?? draft?.storage ?? '',
+  )
+  const [photos, setPhotos] = useState(item?.photos ?? draft?.photos ?? '')
+  const [purchaseDate, setPurchaseDate] = useState(
+    item?.purchaseDate ?? draft?.purchaseDate ?? '',
+  )
   const [purchasePrice, setPurchasePrice] = useState(
     item?.purchasePrice !== null && item?.purchasePrice !== undefined
       ? String(item.purchasePrice)
-      : '',
+      : (draft?.purchasePrice ?? ''),
   )
-  const [notes, setNotes] = useState(item?.notes ?? '')
+  const [notes, setNotes] = useState(item?.notes ?? draft?.notes ?? '')
   const [error, setError] = useState<string | null>(null)
 
   const grams = parseFloat(weight)
   const price = purchasePrice.trim() === '' ? null : parseFloat(purchasePrice)
   const canSave =
-    name.trim().length > 0 &&
     Number.isFinite(grams) &&
     grams > 0 &&
+    color !== '' &&
     (price === null || (Number.isFinite(price) && price >= 0))
 
   // Live preview of what this item is worth at the current rates.
@@ -57,6 +99,10 @@ export const GoldItemForm = ({ store, investment, item, onClose }: Props) => {
         form,
         karat,
         weightGrams: grams,
+        color: color || null,
+        broker,
+        storage,
+        photos,
         purchaseDate,
         purchasePrice: price,
         notes,
@@ -66,7 +112,23 @@ export const GoldItemForm = ({ store, investment, item, onClose }: Props) => {
       } else {
         store.addGoldItem(investment.id, payload)
       }
-      onClose()
+      if (onSaved) {
+        onSaved({
+          name,
+          form,
+          karat,
+          weight,
+          color,
+          broker,
+          storage,
+          photos,
+          purchaseDate,
+          purchasePrice,
+          notes,
+        })
+      } else {
+        onClose()
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not save the item.')
     }
@@ -75,17 +137,16 @@ export const GoldItemForm = ({ store, investment, item, onClose }: Props) => {
   return (
     <Modal
       open
-      title={item ? `Edit Gold Item – ${item.name}` : 'Add Gold Item'}
+      title={item ? `Edit Gold Item – ${item.name || 'Gold item'}` : 'Add Gold Item'}
       onClose={onClose}
     >
       <div className="field">
-        <label htmlFor="gold-item-name">Name *</label>
+        <label htmlFor="gold-item-name">Item identity</label>
         <input
           id="gold-item-name"
           value={name}
-          aria-required="true"
           onChange={(e) => setName(e.target.value)}
-          placeholder="e.g. Bridal necklace"
+          placeholder="e.g. Bridal necklace (optional)"
         />
       </div>
 
@@ -109,6 +170,7 @@ export const GoldItemForm = ({ store, investment, item, onClose }: Props) => {
           <select
             id="gold-item-karat"
             value={karat}
+            aria-required="true"
             onChange={(e) => setKarat(Number(e.target.value) as GoldKarat)}
           >
             {KARATS.map((k) => (
@@ -119,6 +181,23 @@ export const GoldItemForm = ({ store, investment, item, onClose }: Props) => {
             ))}
           </select>
         </div>
+      </div>
+
+      <div className="field">
+        <label htmlFor="gold-item-color">Gold colour *</label>
+        <select
+          id="gold-item-color"
+          value={color}
+          aria-required="true"
+          onChange={(e) => setColor(e.target.value as GoldColor | '')}
+        >
+          <option value="">Select…</option>
+          {(GOLD_COLORS as readonly GoldColor[]).map((c) => (
+            <option key={c} value={c}>
+              {GOLD_COLOR_LABEL[c]}
+            </option>
+          ))}
+        </select>
       </div>
 
       <div className="field">
@@ -138,6 +217,36 @@ export const GoldItemForm = ({ store, investment, item, onClose }: Props) => {
             Worth {formatCurrency(preview)} at the current {goldKaratLabel(karat)} rate.
           </p>
         )}
+      </div>
+
+      <div className="field">
+        <label htmlFor="gold-item-broker">Stock broker / dealer</label>
+        <input
+          id="gold-item-broker"
+          value={broker}
+          onChange={(e) => setBroker(e.target.value)}
+          placeholder="e.g. SVR Jewellers (optional)"
+        />
+      </div>
+
+      <div className="field">
+        <label htmlFor="gold-item-storage">Storage</label>
+        <input
+          id="gold-item-storage"
+          value={storage}
+          onChange={(e) => setStorage(e.target.value)}
+          placeholder="e.g. bank locker, home (optional)"
+        />
+      </div>
+
+      <div className="field">
+        <label htmlFor="gold-item-photos">Photos</label>
+        <input
+          id="gold-item-photos"
+          value={photos}
+          onChange={(e) => setPhotos(e.target.value)}
+          placeholder="photo links, comma-separated (optional)"
+        />
       </div>
 
       <div className="field two-col">

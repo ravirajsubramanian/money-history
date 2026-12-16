@@ -1,11 +1,23 @@
 import { useState } from 'react'
 import { Modal } from '../../ui/Modal'
 import { StoreApi } from '../../core/useStore'
+import { useReopen } from '../../core/reopen'
+import { useRoutePath } from '../../core/routePath'
 import { CURRENCY } from '../../config'
 import type { AccountType } from './types'
 
 interface Props {
   store: StoreApi
+}
+
+// The submitted draft, held by the store so an undo can refill the form
+// with it even after a route change unmounted this component.
+interface AccountDraft {
+  name: string
+  bank: string
+  currency: string
+  balance: string
+  accountType: AccountType
 }
 
 export const AccountForm = ({ store }: Props) => {
@@ -33,6 +45,8 @@ export const AccountForm = ({ store }: Props) => {
 
   const canSave = name.trim().length > 0
 
+  const routePath = useRoutePath()
+
   const save = () => {
     if (!canSave) {
       setError('Account name is required.')
@@ -46,7 +60,27 @@ export const AccountForm = ({ store }: Props) => {
       accountType,
     })
     setOpen(false)
+    // Undo rolls the store back, reactivates this route and reopens the
+    // form with the submitted draft restored.
+    store.notify('Account added', {
+      path: routePath,
+      form: 'account',
+      draft: { name, bank, currency, balance, accountType },
+    })
   }
+
+  // An undo reopen refills the fields with the submitted draft; explicit
+  // opens above stay fresh.
+  useReopen(store, 'account', (draft) => {
+    const d = draft as AccountDraft
+    setName(d.name)
+    setBank(d.bank)
+    setCurrency(d.currency)
+    setBalance(d.balance)
+    setAccountType(d.accountType)
+    setError(null)
+    setOpen(true)
+  })
 
   return (
     <>

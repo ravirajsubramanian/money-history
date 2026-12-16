@@ -5,12 +5,22 @@ import { useState } from 'react'
 import { Modal } from '../../../ui/Modal'
 import { validateRDDeposit } from './logic'
 import type { StoreApi } from '../../../core/useStore'
+import { useReopen } from '../../../core/reopen'
+import { useRoutePath } from '../../../core/routePath'
 import { formatCurrency, todayISO } from '../../../shared/format'
 import type { RecurringDepositInvestment } from './types'
 
 interface Props {
   store: StoreApi
   investment: RecurringDepositInvestment
+}
+
+// The submitted draft, held by the store (not by this component) so it
+// survives the deletion or unmounting of the holding card and of the route:
+// an undo restores the investment and reopens this form with the draft.
+interface RDDepositDraft {
+  date: string
+  amount: string
 }
 
 export const RDDepositForm = ({ store, investment }: Props) => {
@@ -33,6 +43,11 @@ export const RDDepositForm = ({ store, investment }: Props) => {
   const amt = parseFloat(amount)
   const canSave = date !== '' && Number.isFinite(amt) && amt > 0
 
+  const routePath = useRoutePath()
+  // One form per deposit: the reopen id carries the investment, so an undo
+  // reopens the form of the RD the instalment was recorded against.
+  const formId = `rd-deposit:${investment.id}`
+
   const save = () => {
     const payload = { date, amount: amt }
     // Validate first so the message shown comes from this call: store.error
@@ -47,7 +62,22 @@ export const RDDepositForm = ({ store, investment }: Props) => {
     }
     store.recordRDDeposit(investment.id, payload)
     setOpen(false)
+    // Undo rolls the store back, reactivates this route and reopens this
+    // form with the submitted draft restored; explicit opens stay fresh.
+    store.notify('Instalment recorded', {
+      path: routePath,
+      form: formId,
+      draft: { date, amount },
+    })
   }
+
+  useReopen(store, formId, (draft) => {
+    const d = draft as RDDepositDraft
+    setDate(d.date)
+    setAmount(d.amount)
+    setError(null)
+    setOpen(true)
+  })
 
   return (
     <>

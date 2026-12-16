@@ -31,11 +31,13 @@ Money moves through a set of accounts. The flow is:
 - A debt is editable from its card in the Debts section (name, category,
   amount, dates, EMI and the reference details); the id, currency and
   payment history never change, edits that would strand a recorded payment
-  or drop the amount below what was repaid are refused, and — like
-  investment edits — they have no undo.
+  or drop the amount below what was repaid are refused. Like other edits,
+  a debt edit can be undone for 10 seconds through the notification toast
+  (no dedicated undo record).
 - Credit cards are **accounts**, not debts: they are listed in the Debts
   section but keep their account properties (bills, payoffs via transfers).
-  The same card is never modelled as both.
+  The same card is never modelled as both. The Accounts page and the add
+  form both say so, because the add-card option lives on Accounts.
 - Repaying a debt is **two manual steps** for one real-world event: record
   the payment under Debts (part or full), and record the funding transfer
   from **Bank Account 2** under Cash Flow. There is no automatic cross-check
@@ -110,9 +112,14 @@ Money moves through a set of accounts. The flow is:
 - Physical gold is a holding of items (coins / jewellery), each with a weight
   in grams and a purity in karats. Value is weight × the rate constant for
   the karat (`GOLD_RATES_PER_GRAM` in `src/config.ts` — update by hand when
-  rates move); purchase date/price are stored for reference only. Selling an
-  item pays its proceeds into a tracked bank account and stops it counting
-  towards net worth.
+  rates move). The item form requires weight, karat and gold colour;
+  item identity (name), stock broker / dealer, storage, photo links,
+  purchase date/price and notes are optional reference details that never
+  affect the value (records saved before these fields existed stay valid;
+  an older item saved without a colour is asked for one when it is next
+  edited, like the FD interest rate).
+  Selling an item pays its proceeds into a tracked bank account and stops it
+  counting towards net worth.
 - RSUs and foreign investments in stocks/ETFs are holdings whose value is
   entered manually and stored in the holding's own currency (USD, GBP, EUR,
   AED, JPY, … — see `SUPPORTED_CURRENCIES` in `src/config.ts`). There is no
@@ -120,8 +127,9 @@ Money moves through a set of accounts. The flow is:
   an explicit edit, and amounts are **not** converted to INR anywhere yet.
 - Every investment record is editable and deletable. Balances and past-dated
   views are derived on render, so editing a funded record's funding account,
-  principal or dates retroactively re-derives what history shows — and there
-  is **no undo for edits** (deletes remain undoable).
+  principal or dates retroactively re-derives what history shows. Edits and
+  adds are undoable for 10 seconds through the notification toast (see
+  Notifications & Undo); deletes keep their dedicated undo record.
 - Real-estate properties are investments whose net-worth value is their
   **buying value** only. The value never grows on assumptions without a
   transaction; it changes only when the user edits it explicitly. A purchase
@@ -129,6 +137,31 @@ Money moves through a set of accounts. The flow is:
   (e.g. owned before tracking started) records the purchase with no
   transaction. Rent income is not tracked yet — the "gives rent" flag is
   informational.
+
+- The **Add Investment** button on the Investments page first asks for the
+  **asset class** — fixed income, gold, real estate or equity — and then
+  shows the form for the chosen kind (fixed income: FD, RD, bond, PPF, SSY,
+  EPF, NPS; equity: stocks, mutual funds, RSUs, foreign investments). The
+  per-kind field modules still live in each kind's folder.
+
+## Notifications & Undo
+
+- Every completed operation (add, record or save) shows a small toast with a
+  **10-second undo window** drawn as a shrinking bar. Several notices can be
+  on screen at once, each keeping its own pinned undo snapshot for its full
+  window — a newer notice never replaces an earlier operation's undo.
+  Undo rolls the store back to the snapshot pinned when the notice was
+  shown; for adds it also reactivates the originating route and reopens the
+  form with the submitted draft restored (the store holds the draft, so it
+  survives route changes), so a corrected submission is one click away.
+  Delete operations keep their dedicated undo record (with its
+  cross-checks); a delete toast and notice toasts can be on screen at the
+  same time — and when a notice undo rolls back a delete made inside its
+  window, the now-stale delete-undo record is dropped so the record can
+  never be restored twice (a delete made before the notice is independent
+  and kept). The undo is a plain snapshot restore, so it also reverts
+  anything else committed inside the window — acceptable for a single-user
+  tool.
 
 ## History
 

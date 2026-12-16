@@ -81,6 +81,7 @@ export const RealEstateInvestmentItem = ({ store, inv, accountName }: Props) => 
           onConfirm={(currentValue) => {
             store.updateRealEstateValue(inv.id, currentValue)
             setUpdatingValue(false)
+            store.notify('Value updated')
           }}
         />
       )}
@@ -92,7 +93,7 @@ export const RealEstateInvestmentItem = ({ store, inv, accountName }: Props) => 
         >
           <p>
             The property will be removed from your investments. You can undo
-            this for a few seconds afterwards.
+            this for a 10 seconds afterwards.
           </p>
           <div className="modal-actions">
             <button

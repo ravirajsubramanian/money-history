@@ -105,7 +105,7 @@ export const SecurityInvestmentItem = ({ store, inv, accountName }: Props) => {
         >
           <p>
             The holding and all its transactions will be removed. You can undo
-            this for a few seconds afterwards.
+            this for a 10 seconds afterwards.
           </p>
           <div className="modal-actions">
             <button
@@ -138,7 +138,7 @@ export const SecurityInvestmentItem = ({ store, inv, accountName }: Props) => {
                 ? 'This removes the buy, puts its money back into the account it was drawn from, and undoes its effect on the holding. '
                 : 'This removes the buy and its units. No account was involved. '
               : 'This removes the redeem and its units, and takes the money back out of the account it was paid into. '}
-            You can undo this for a few seconds afterwards.
+            You can undo this for a 10 seconds afterwards.
           </p>
           {deletingTx.error && (
             <div className="error-banner">{deletingTx.error}</div>

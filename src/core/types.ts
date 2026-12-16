@@ -73,11 +73,52 @@ export type DeletedRef =
   | { kind: 'debt'; item: Debt; index: number }
   | { kind: 'advance_tax'; item: AdvanceTaxPayment; index: number }
 
+// A completed-operation notification shown as a toast. Every notify() gets a
+// fresh id so the toast UI can restart its countdown animation per toast.
+export interface Notice {
+  id: string
+  message: string
+}
+
+// A request to reopen an add form after its undo: the store holds the
+// submitted draft so the draft and the reopen survive route changes, and
+// undo activates the originating route before the form refills its fields
+// from the draft.
+export interface ReopenRequest {
+  // The route path that owns the originating form ('' when unknown — e.g.
+  // a test host without a router; the form still refills in place).
+  path: string
+  // The stable id the originating form matches when it consumes the request
+  // (unique per form instance, e.g. carrying the holding id).
+  form: string
+  // The submitted draft; the reopened form restores its fields from this.
+  draft: unknown
+}
+
 // Session-only undo support for the last destructive operation.
 export interface UndoApi {
   lastDeleted: DeletedRef | null
   undoDelete: () => void
   clearDeleted: () => void
+  // The completed-operation notices (add/record/save), newest first. Each
+  // keeps its own undo snapshot for its full window, so a newer notice
+  // never replaces an earlier operation's available undo.
+  notices: Notice[]
+  // Show a toast for a just-completed operation. The store snapshot taken
+  // before the operation that preceded this call is what undo restores.
+  // reopen (optional) lets undo reactivate the originating route and reopen
+  // the form with the submitted draft restored.
+  notify: (message: string, reopen?: ReopenRequest) => void
+  // Undo the notice with this id; returns the reopen request it handed to
+  // the form layer (if any) so the UI can activate the originating route.
+  undoNotice: (id: string) => ReopenRequest | null
+  clearNotice: (id: string) => void
+  // Bumped whenever an undo hands a reopen request to the form layer; the
+  // reopened forms watch it (and run on mount) to consume the draft.
+  reopenTick: number
+  // Take the pending reopen request for this form id, if it matches; a
+  // request is consumed exactly once.
+  takeReopen: (form: string) => ReopenRequest | null
 }
 
 /** Public store API returned by useStore: every section's API plus the

@@ -40,6 +40,7 @@ export const EditRecurringDepositModal = ({ store, inv, onClose }: Props) => {
   const save = () => {
     try {
       store.updateRecurringDeposit(inv.id, recurringDepositPayload(values))
+      store.notify('Changes saved')
       onClose()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not update deposit.')

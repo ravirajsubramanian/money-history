@@ -71,7 +71,7 @@ export const LockInInvestmentItem = ({ store, inv, accountName }: Props) => {
         >
           <p>
             The principal will go back to the funding bank account. You can
-            undo this for a few seconds afterwards.
+            undo this for a 10 seconds afterwards.
           </p>
           <div className="modal-actions">
             <button

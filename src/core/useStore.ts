@@ -2,7 +2,13 @@
 // state and localStorage. Section logic lives in src/sections/<name>/logic;
 // this file only sequences validate → mutate → flush.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { DeletedRef, Store, StoreApi } from './types'
+import type {
+  DeletedRef,
+  Notice,
+  ReopenRequest,
+  Store,
+  StoreApi,
+} from './types'
 import { createEmptyStore, loadStore, saveStore } from './storage'
 import { netWorth } from './netWorth'
 
@@ -167,6 +173,7 @@ import {
 
 import { parseYearMonth } from '../shared/dates'
 import { todayISO } from '../shared/format'
+import { newId } from '../shared/ids'
 import { hasLinkedRecords } from './links'
 
 import type {
@@ -187,6 +194,17 @@ type StorageState = {
   viewedYearMonth: string // ISO YYYY-MM or '' (empty = "now")
 }
 
+// A completed-operation notice plus its undo support: the store snapshot
+// pinned at notify time and the reopen request handed to the form layer.
+type NoticeEntry = Notice & {
+  snapshot: Store | null
+  reopen: ReopenRequest | null
+  // The commit sequence at notify time. A delete stamped with a later
+  // sequence happened inside this notice's window, so undoing the notice
+  // rolls that delete back and its delete-undo record must be dropped.
+  seq: number
+}
+
 export const useStore = (_mountKey: number = 0): StoreApi => {
   const [, setTick] = useState(0)
   const stateRef = useRef<StorageState>({
@@ -196,6 +214,21 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
   })
   // Session-only: the last destructive operation, for the undo toast.
   const deletedRef = useRef<DeletedRef | null>(null)
+  // Session-only: the completed-operation notices and their undo support.
+  // Each entry pins its own snapshot at notify time, so every notice keeps
+  // its own undo for its full 10-second window even when another operation
+  // completes in the meantime. preStateRef holds the snapshot taken before
+  // the most recent commit; notify pins a copy of it into the new entry.
+  const noticesRef = useRef<NoticeEntry[]>([])
+  const preStateRef = useRef<Store | null>(null)
+  // Monotonic commit counter: a delete stamped after a notice's sequence
+  // happened inside that notice's window and is rolled back by its undo.
+  const seqRef = useRef(0)
+  const deletedSeqRef = useRef(0)
+  // The reopen request an undo handed to the form layer, awaiting the
+  // originating form's consumption (it survives route changes).
+  const pendingReopenRef = useRef<ReopenRequest | null>(null)
+  const reopenTickRef = useRef(0)
 
   // Persist to localStorage whenever the store changes.
   useEffect(() => {
@@ -211,12 +244,21 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
   // forgotten.
   const commit = useCallback(
     (update: (store: Store) => Partial<Store>, deleted?: DeletedRef | null) => {
+      // Snapshot the pre-change store (the arrays are never mutated in
+      // place) so a notice's undo can restore it.
+      preStateRef.current = stateRef.current.store
+      seqRef.current += 1
       stateRef.current = {
         store: { ...stateRef.current.store, ...update(stateRef.current.store) },
         error: null,
         viewedYearMonth: stateRef.current.viewedYearMonth,
       }
-      if (deleted !== undefined) deletedRef.current = deleted
+      if (deleted !== undefined) {
+        deletedRef.current = deleted
+        // Stamp the delete so a notice undo can tell whether it happened
+        // inside the notice's window.
+        if (deleted) deletedSeqRef.current = seqRef.current
+      }
       flush()
     },
     [flush],
@@ -624,6 +666,77 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
     flush()
   }, [flush])
 
+  // Show a toast for a just-completed operation. The snapshot for the undo
+  // is the one commit() took before the operation this follows, pinned into
+  // the entry so later commits cannot redirect it. Delete undos and notices
+  // coexist, and several notices can stack: each toast has its own window.
+  const notifyAction = useCallback(
+    (message: string, reopen?: ReopenRequest) => {
+      noticesRef.current = [
+        {
+          id: newId(),
+          message,
+          snapshot: preStateRef.current,
+          reopen: reopen ?? null,
+          seq: seqRef.current,
+        },
+        ...noticesRef.current,
+      ]
+      flush()
+    },
+    [flush],
+  )
+
+  const undoNoticeAction = useCallback(
+    (id: string): ReopenRequest | null => {
+      const entry = noticesRef.current.find((n) => n.id === id)
+      if (!entry) return null
+      noticesRef.current = noticesRef.current.filter((n) => n.id !== id)
+      const pre = entry.snapshot
+      if (pre) {
+        stateRef.current = {
+          ...stateRef.current,
+          store: pre,
+          error: null,
+        }
+        // A delete stamped after this notice's sequence happened inside its
+        // window; the restore rolls it back, so drop the delete-undo record
+        // (a delete from before the snapshot is independent and kept).
+        if (deletedRef.current && deletedSeqRef.current > entry.seq) {
+          deletedRef.current = null
+        }
+        if (entry.reopen) {
+          // Hand the draft to the form layer; the originating form consumes
+          // it on (re)mount, so it survives route changes.
+          pendingReopenRef.current = entry.reopen
+          reopenTickRef.current += 1
+        }
+      }
+      flush()
+      return entry.reopen
+    },
+    [flush],
+  )
+
+  const clearNoticeAction = useCallback(
+    (id: string) => {
+      noticesRef.current = noticesRef.current.filter((n) => n.id !== id)
+      flush()
+    },
+    [flush],
+  )
+
+  // The originating form takes the pending reopen request it matches; a
+  // request is consumed exactly once.
+  const takeReopenAction = useCallback((form: string) => {
+    const req = pendingReopenRef.current
+    if (req && req.form === form) {
+      pendingReopenRef.current = null
+      return req
+    }
+    return null
+  }, [])
+
   const createTemplateAction = useCallback(
     (payload: AddTemplatePayload) => {
       validateAddTemplate(stateRef.current.store, payload)
@@ -742,6 +855,9 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
 
   const resetStore = useCallback(() => {
     deletedRef.current = null
+    noticesRef.current = []
+    preStateRef.current = null
+    pendingReopenRef.current = null
     stateRef.current = {
       store: createEmptyStore(),
       error: null,
@@ -1413,6 +1529,8 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       netWorth: nw,
       error: stateRef.current.error,
       lastDeleted: deletedRef.current,
+      notices: noticesRef.current,
+      reopenTick: reopenTickRef.current,
       refresh: flush,
       addAccount: addAccountAction,
       removeAccount: removeAccountAction,
@@ -1422,6 +1540,10 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       moveAccount: moveAccountAction,
       undoDelete: undoDeleteAction,
       clearDeleted: clearDeletedAction,
+      notify: notifyAction,
+      undoNotice: undoNoticeAction,
+      clearNotice: clearNoticeAction,
+      takeReopen: takeReopenAction,
       createTemplate: createTemplateAction,
       updateTemplate: updateTemplateAction,
       markAsPaid: markAsPaidAction,
@@ -1479,6 +1601,8 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
     o.netWorth = nw
     o.error = stateRef.current.error
     o.lastDeleted = deletedRef.current
+    o.notices = noticesRef.current
+    o.reopenTick = reopenTickRef.current
   }
   return objRef.current
 }

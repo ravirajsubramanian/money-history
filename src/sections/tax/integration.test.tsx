@@ -145,6 +145,61 @@ describe('tax page', () => {
     expect(report).toHaveTextContent('-₹50.00')
   })
 
+  it('undo of the record restores the submitted amount and notes', () => {
+    const store = mount((s) => <TaxPage store={s} />)
+    seedHolding(store)
+
+    fireEvent.change(screen.getByLabelText('Amount paid (₹) *'), {
+      target: { value: '200' },
+    })
+    fireEvent.change(screen.getByLabelText('Notes (optional)'), {
+      target: { value: 'Q1 instalment' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Record advance tax' }))
+    expect(store.tax.advanceTaxes).toHaveLength(1)
+    // The form clears after a successful record.
+    expect(
+      (screen.getByLabelText('Amount paid (₹) *') as HTMLInputElement).value,
+    ).toBe('')
+
+    act(() => {
+      store.undoNotice(store.notices[0].id)
+    })
+    expect(store.tax.advanceTaxes).toHaveLength(0)
+    // The draft is back, ready to correct and resubmit.
+    expect(
+      (screen.getByLabelText('Amount paid (₹) *') as HTMLInputElement).value,
+    ).toBe('200')
+    expect(
+      (screen.getByLabelText('Notes (optional)') as HTMLInputElement).value,
+    ).toBe('Q1 instalment')
+  })
+
+  it('undo of the settings save restores the displayed regime and slab rate', () => {
+    const store = mount((s) => <TaxPage store={s} />)
+
+    // Save a change away from the defaults (new regime, no slab rate).
+    fireEvent.change(screen.getByLabelText('Tax regime'), {
+      target: { value: 'old' },
+    })
+    fireEvent.change(screen.getByLabelText('Current slab rate (%)'), {
+      target: { value: '30' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }))
+    expect(store.tax.regime).toBe('old')
+
+    act(() => {
+      store.undoNotice(store.notices[0].id)
+    })
+    expect(store.tax.regime).toBe('new')
+    // The controlled inputs follow the store, not the reverted save.
+    expect(screen.getByLabelText('Tax regime')).toHaveValue('new')
+    expect(
+      (screen.getByLabelText('Current slab rate (%)') as HTMLInputElement)
+        .value,
+    ).toBe('')
+  })
+
   it('deletes an advance-tax payment and undoes the deletion', async () => {
     const store = mount((s) => <TaxPage store={s} />)
     seedHolding(store)

@@ -80,6 +80,10 @@ const seedGold = (store: StoreApi) => {
       form: 'jewellery',
       karat: 22,
       weightGrams: 20,
+      color: 'yellow',
+      broker: 'SVR Jewellers',
+      storage: 'bank locker',
+      photos: '',
       purchaseDate: '2023-05-01',
       purchasePrice: 120_000,
       notes: 'SVR Jewellers',
@@ -180,11 +184,12 @@ describe('gold store flow', () => {
 describe('gold UI flow', () => {
   beforeEach(() => localStorage.clear())
 
-  it('adds a holding from the GoldForm, then an item from the item form', async () => {
+  it('adds a holding from the add-investment flow, then an item from the item form', async () => {
     const store = mount((s) => <InvestmentsPage store={s} />, { router: true })
     seedBank(store)
 
-    fireEvent.click(screen.getByRole('button', { name: '+ Add Gold' }))
+    fireEvent.click(screen.getByRole('button', { name: '+ Add Investment' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Gold' }))
     fireEvent.change(screen.getByLabelText('Name *'), {
       target: { value: 'Family Gold' },
     })
@@ -196,11 +201,14 @@ describe('gold UI flow', () => {
     fireEvent.click(
       screen.getByRole('button', { name: 'Add gold item to Family Gold' }),
     )
-    fireEvent.change(screen.getByLabelText('Name *'), {
+    fireEvent.change(screen.getByLabelText('Item identity'), {
       target: { value: 'Bridal necklace' },
     })
     fireEvent.change(screen.getByLabelText('Karat *'), {
       target: { value: '22' },
+    })
+    fireEvent.change(screen.getByLabelText('Gold colour *'), {
+      target: { value: 'yellow' },
     })
     fireEvent.change(screen.getByLabelText('Weight (grams) *'), {
       target: { value: '20' },
@@ -229,7 +237,7 @@ describe('gold UI flow', () => {
     const itemId = goldOf(store).items[0].id
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit Bridal necklace' }))
-    fireEvent.change(screen.getByLabelText('Name *'), {
+    fireEvent.change(screen.getByLabelText('Item identity'), {
       target: { value: 'Bridal set' },
     })
     fireEvent.change(screen.getByLabelText('Weight (grams) *'), {
@@ -321,5 +329,150 @@ describe('gold UI flow', () => {
 
     expect(store.netWorth).toBe(30_000 + 20 * GOLD_RATES_PER_GRAM[22])
     expect(screen.getByText(/1 investment/)).toBeInTheDocument()
+  })
+  it('asks a legacy item for a colour when it is next edited', async () => {
+    const store = mount((s) => <InvestmentsPage store={s} />, { router: true })
+    seedBank(store)
+    // A record saved before the colour field existed.
+    act(() => {
+      const gold = store.addGold({ name: 'Legacy Gold', currency: 'INR' })
+      store.addGoldItem(gold.id, {
+        name: 'Old coin',
+        form: 'coin',
+        karat: 24,
+        weightGrams: 8,
+        purchaseDate: '',
+        purchasePrice: null,
+        notes: '',
+      })
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Old coin' }))
+    // Without a colour the save stays disabled until one is chosen.
+    const saveBtn = screen.getByRole('button', {
+      name: 'Save changes',
+    }) as HTMLButtonElement
+    expect(saveBtn.disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText('Gold colour *'), {
+      target: { value: 'yellow' },
+    })
+    expect(saveBtn.disabled).toBe(false)
+    fireEvent.click(saveBtn)
+
+    await waitFor(() =>
+      expect(goldOf(store).items[0].color).toBe('yellow'),
+    )
+  })
+
+  it('saves an item with a blank identity', async () => {
+    const store = mount((s) => <InvestmentsPage store={s} />, { router: true })
+    seedBank(store)
+    seedGold(store)
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Add gold item to Family Gold' }),
+    )
+    // No identity, no broker, no storage, no photos — just the mandatory
+    // weight and colour.
+    fireEvent.change(screen.getByLabelText('Gold colour *'), {
+      target: { value: 'rose' },
+    })
+    fireEvent.change(screen.getByLabelText('Weight (grams) *'), {
+      target: { value: '5' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Add item' }))
+
+    await waitFor(() => {
+      expect(goldOf(store).items).toHaveLength(2)
+    })
+    const unnamed = goldOf(store).items[1]
+    expect(unnamed.name).toBe('')
+    expect(unnamed.color).toBe('rose')
+    expect(unnamed.broker).toBe('')
+    // The card falls back to a generic label for the unnamed item.
+    expect(
+      screen.getByRole('button', { name: 'Edit gold item' }),
+    ).toBeInTheDocument()
+  })
+  it('reopens a blank item form on the next explicit open', async () => {
+    const store = mount((s) => <InvestmentsPage store={s} />, { router: true })
+    seedBank(store)
+    seedGold(store)
+
+    // Add an item and dismiss its toast (the undo window is over).
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Add gold item to Family Gold' }),
+    )
+    fireEvent.change(screen.getByLabelText('Gold colour *'), {
+      target: { value: 'yellow' },
+    })
+    fireEvent.change(screen.getByLabelText('Weight (grams) *'), {
+      target: { value: '7' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Add item' }))
+    await waitFor(() => {
+      expect(goldOf(store).items).toHaveLength(2)
+    })
+
+    // The next explicit open is a fresh form, not the previous draft (the
+    // draft only survives the undo reopen, which the store holds).
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Add gold item to Family Gold' }),
+    )
+    expect(
+      (screen.getByLabelText('Weight (grams) *') as HTMLInputElement).value,
+    ).toBe('')
+  })
+
+  it('undo of an added item reopens the form with its draft even after another form was opened and canceled', async () => {
+    const store = mount((s) => <InvestmentsPage store={s} />, { router: true })
+    seedBank(store)
+    seedGold(store)
+
+    // Add an item with a distinctive draft.
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Add gold item to Family Gold' }),
+    )
+    fireEvent.change(screen.getByLabelText('Gold colour *'), {
+      target: { value: 'yellow' },
+    })
+    fireEvent.change(screen.getByLabelText('Weight (grams) *'), {
+      target: { value: '7' },
+    })
+    fireEvent.change(screen.getByLabelText('Item identity'), {
+      target: { value: 'Bridal set' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Add item' }))
+    await waitFor(() => {
+      expect(goldOf(store).items).toHaveLength(2)
+    })
+
+    // Open another add form, type a different draft, and cancel it: the
+    // saved draft is held by the store, not by the active form.
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Add gold item to Family Gold' }),
+    )
+    fireEvent.change(screen.getByLabelText('Weight (grams) *'), {
+      target: { value: '9' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    // Undo the add: the store rolls back and the form reopens with the
+    // submitted draft, not the canceled one and not a fresh form.
+    act(() => {
+      store.undoNotice(store.notices[0].id)
+    })
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: 'Add item' }),
+      ).toBeInTheDocument(),
+    )
+    expect(
+      (screen.getByLabelText('Weight (grams) *') as HTMLInputElement).value,
+    ).toBe('7')
+    expect(
+      (screen.getByLabelText('Item identity') as HTMLInputElement).value,
+    ).toBe('Bridal set')
+    expect(goldOf(store).items).toHaveLength(1)
   })
 })

@@ -99,7 +99,7 @@ export const RecurringDepositInvestmentItem = ({ store, inv, accountName }: Prop
           <p>
             The deposit of {formatCurrency(deletingDeposit.amount, inv.currency)}{' '}
             on {formatDate(deletingDeposit.date)} will go back to the funding
-            bank account. You can undo this for a few seconds afterwards.
+            bank account. You can undo this for a 10 seconds afterwards.
           </p>
           <div className="modal-actions">
             <button
@@ -128,7 +128,7 @@ export const RecurringDepositInvestmentItem = ({ store, inv, accountName }: Prop
         >
           <p>
             The deposits recorded will go back to the funding bank account.
-            You can undo this for a few seconds afterwards.
+            You can undo this for a 10 seconds afterwards.
           </p>
           <div className="modal-actions">
             <button

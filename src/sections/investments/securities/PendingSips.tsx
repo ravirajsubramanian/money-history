@@ -7,6 +7,8 @@ import { useState } from 'react'
 import { Modal } from '../../../ui/Modal'
 import { pendingSipActions } from './logic'
 import type { StoreApi } from '../../../core/useStore'
+import { useReopen } from '../../../core/reopen'
+import { useRoutePath } from '../../../core/routePath'
 import { formatCurrency, formatDate } from '../../../shared/format'
 import type { Action } from '../../cash-flow/types'
 
@@ -19,15 +21,18 @@ interface Props {
 const SipNavModal = ({
   action,
   accounts,
+  initialNav,
   onClose,
   onConfirm,
 }: {
   action: Action
   accounts: StoreApi['accounts']
+  // The draft an undo restores; explicit opens start empty.
+  initialNav: string
   onClose: () => void
   onConfirm: (nav: number) => boolean
 }) => {
-  const [nav, setNav] = useState('')
+  const [nav, setNav] = useState(initialNav)
   const [error, setError] = useState<string | null>(null)
   const from = accounts.find((a) => a.id === action.accountIdFrom)
   const parsed = parseFloat(nav)
@@ -87,7 +92,19 @@ const SipNavModal = ({
 }
 
 export const PendingSips = ({ store }: Props) => {
-  const [navFor, setNavFor] = useState<Action | null>(null)
+  // The open NAV modal and the draft it reopens with after an undo.
+  const [navFor, setNavFor] = useState<{
+    action: Action
+    nav: string
+  } | null>(null)
+  const routePath = useRoutePath()
+  // An undo of "SIP purchase recorded" restores the draft and reopens the
+  // originating form — even when the purchase removed the last pending SIP
+  // (the store restore brings the to-do back first).
+  useReopen(store, 'sip-nav', (draft) => {
+    const d = draft as { action: Action; nav: string }
+    setNavFor({ action: d.action, nav: d.nav })
+  })
   const pending = pendingSipActions(store)
   if (pending.length === 0) return null
 
@@ -117,7 +134,7 @@ export const PendingSips = ({ store }: Props) => {
             </div>
             <button
               className="btn ghost"
-              onClick={() => setNavFor(a)}
+              onClick={() => setNavFor({ action: a, nav: '' })}
               aria-label={`Enter NAV for SIP of ${formatCurrency(a.amount, a.currency)} on ${a.date}`}
             >
               Enter NAV
@@ -127,13 +144,23 @@ export const PendingSips = ({ store }: Props) => {
       </ul>
       {navFor && (
         <SipNavModal
-          action={navFor}
+          key={navFor.action.id}
+          action={navFor.action}
           accounts={store.accounts}
+          initialNav={navFor.nav}
           onClose={() => setNavFor(null)}
           onConfirm={(nav) => {
-            const tx = store.recordSipPurchase(navFor.id, nav)
+            const tx = store.recordSipPurchase(navFor.action.id, nav)
             if (tx) {
+              const action = navFor.action
               setNavFor(null)
+              // The store holds the draft: undoing rolls the store back and
+              // reopens this form with the NAV still filled in.
+              store.notify('SIP purchase recorded', {
+                path: routePath,
+                form: 'sip-nav',
+                draft: { action, nav: String(nav) },
+              })
               return true
             }
             return false

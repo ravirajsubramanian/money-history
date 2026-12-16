@@ -50,6 +50,7 @@ const openAndFill = (
   } = {},
 ) => {
   fireEvent.click(screen.getByRole('button', { name: '+ Add Investment' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Equity' }))
   fireEvent.click(screen.getByRole('button', { name: kind }))
   fireEvent.change(screen.getByLabelText('Name *'), {
     target: { value: name },

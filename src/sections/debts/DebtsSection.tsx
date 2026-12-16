@@ -181,6 +181,7 @@ export const DebtsSection = ({ store }: Props) => {
             onConfirm={(amount, date, notes) => {
               store.addDebtPayment(payingDebt.id, { amount, date, notes })
               setPayingDebt(null)
+              store.notify('Payment recorded')
             }}
           />
         )}
@@ -193,7 +194,7 @@ export const DebtsSection = ({ store }: Props) => {
           >
             <p>
               The debt and its payment history will be removed. You can undo this
-              for a few seconds afterwards.
+              for a 10 seconds afterwards.
             </p>
             <div className="modal-actions">
               <button
@@ -223,7 +224,7 @@ export const DebtsSection = ({ store }: Props) => {
           >
             <p>
               Credit cards with linked actions or templates cannot be deleted.
-              You can undo this for a few seconds afterwards.
+              You can undo this for a 10 seconds afterwards.
             </p>
             <div className="modal-actions">
               <button

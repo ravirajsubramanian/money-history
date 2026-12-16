@@ -266,6 +266,7 @@ describe('securities UI flow', () => {
     const bankId = store.accounts[0].id
 
     fireEvent.click(screen.getByRole('button', { name: '+ Add Investment' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Equity' }))
     fireEvent.click(screen.getByRole('button', { name: 'Mutual funds' }))
     fireEvent.change(screen.getByLabelText('Name *'), {
       target: { value: 'PPFAS Flexi Cap' },
@@ -350,6 +351,7 @@ describe('security rename flow', () => {
     const store = mount()
     seedBank(store)
     fireEvent.click(screen.getByRole('button', { name: '+ Add Investment' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Equity' }))
     fireEvent.click(screen.getByRole('button', { name: 'Stocks' }))
     fireEvent.change(screen.getByLabelText('Name *'), {
       target: { value: 'Reliance' },

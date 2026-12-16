@@ -6,6 +6,8 @@ import { useState } from 'react'
 import { Modal } from '../../../ui/Modal'
 import { validateSecurityTransaction } from './logic'
 import type { StoreApi } from '../../../core/useStore'
+import { useReopen } from '../../../core/reopen'
+import { useRoutePath } from '../../../core/routePath'
 import { todayISO } from '../../../shared/format'
 import type { SecurityInvestment, SecurityKind } from './types'
 
@@ -17,6 +19,17 @@ interface Props {
 const KIND_LABEL: Record<SecurityKind, string> = {
   buy: 'Buy',
   redeem: 'Redeem',
+}
+
+// The submitted draft, held by the store so an undo can refill the form
+// with it even after the holding card (or the route) unmounted it.
+interface SecurityTxDraft {
+  kind: SecurityKind
+  date: string
+  units: string
+  unitPrice: string
+  accountIdFrom: string
+  accountIdTo: string
 }
 
 export const SecurityTxForm = ({ store, investment }: Props) => {
@@ -62,6 +75,11 @@ export const SecurityTxForm = ({ store, investment }: Props) => {
     // A redeem must name the account the money lands in; a buy may have none.
     (kind === 'redeem' ? accountIdTo !== '' : true)
 
+  const routePath = useRoutePath()
+  // One form per holding: the reopen id carries the holding, so an undo
+  // reopens the form of the holding the transaction was recorded against.
+  const formId = `security-tx:${investment.id}`
+
   const save = () => {
     const payload = {
       date,
@@ -84,9 +102,36 @@ export const SecurityTxForm = ({ store, investment }: Props) => {
       return
     }
     const result = store.recordSecurityTransaction(investment.id, payload)
-    if (result) setOpen(false)
-    else setError(store.error ?? 'Could not record the transaction.')
+    if (result) {
+      setOpen(false)
+      // Undo rolls the store back, reactivates this route and reopens the
+      // form with the submitted draft restored; explicit opens stay fresh.
+      store.notify('Transaction recorded', {
+        path: routePath,
+        form: formId,
+        draft: {
+          kind,
+          date,
+          units,
+          unitPrice,
+          accountIdFrom,
+          accountIdTo,
+        },
+      })
+    } else setError(store.error ?? 'Could not record the transaction.')
   }
+
+  useReopen(store, formId, (draft) => {
+    const d = draft as SecurityTxDraft
+    setKind(d.kind)
+    setDate(d.date)
+    setUnits(d.units)
+    setUnitPrice(d.unitPrice)
+    setAccountIdFrom(d.accountIdFrom)
+    setAccountIdTo(d.accountIdTo)
+    setError(null)
+    setOpen(true)
+  })
 
   return (
     <>

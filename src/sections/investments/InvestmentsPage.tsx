@@ -3,9 +3,6 @@
 // (and its modals) in its own folder; the Debts section lives in
 // src/sections/debts.
 import { InvestmentForm } from './InvestmentForm'
-import { BondForm } from './bonds/BondForm'
-import { GoldForm } from './gold/GoldForm'
-import { RealEstateForm } from './real-estate/RealEstateForm'
 import { FixedDepositInvestmentItem } from './fixed-deposit/FixedDepositInvestmentItem'
 import { RecurringDepositInvestmentItem } from './recurring-deposit/RecurringDepositInvestmentItem'
 import { BondInvestmentItem } from './bonds/BondInvestmentItem'
@@ -125,9 +122,6 @@ export const InvestmentsPage = ({ store }: Props) => {
         <h1>Investments &amp; Debts</h1>
         <div className="page-head-actions">
           <InvestmentForm store={store} />
-          <BondForm store={store} />
-          <GoldForm store={store} />
-          <RealEstateForm store={store} />
         </div>
       </div>
 

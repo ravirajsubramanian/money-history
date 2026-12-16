@@ -85,7 +85,9 @@ const openAndFillBond = (
   } = {},
 ) => {
   const bankId = store.accounts.find((a) => a.accountType === 'savings')!.id
-  fireEvent.click(screen.getByRole('button', { name: '+ Add Bond' }))
+  fireEvent.click(screen.getByRole('button', { name: '+ Add Investment' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Fixed income' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Bond' }))
   fireEvent.change(screen.getByLabelText('Name *'), {
     target: { value: name },
   })
@@ -310,7 +312,7 @@ describe('bond store flow', () => {
 describe('bonds UI flow', () => {
   beforeEach(() => localStorage.clear())
 
-  it('adds a bond from the BondForm', async () => {
+  it('adds a bond from the add-investment flow', async () => {
     const store = mount((s) => <InvestmentsPage store={s} />, { router: true })
     const bankId = seedBank(store)
 

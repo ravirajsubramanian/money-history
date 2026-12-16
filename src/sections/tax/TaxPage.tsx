@@ -4,6 +4,8 @@
 // only the gains from transactions recorded here are taxed.
 import { useMemo, useState } from 'react'
 import type { StoreApi } from '../../core/useStore'
+import { useReopen } from '../../core/reopen'
+import { useRoutePath } from '../../core/routePath'
 import type { TaxRegime, AdvanceTaxPayment } from './types'
 import { Modal } from '../../ui/Modal'
 import {
@@ -22,8 +24,23 @@ const REGIME_LABEL: Record<TaxRegime, string> = {
   new: 'New regime',
 }
 
+// The settings values displayed before a save, so an undo of the save
+// restores them along with store.tax.
+interface TaxSettingsDraft {
+  regime: TaxRegime
+  slabRatePct: number
+}
+
+// The submitted advance-tax draft, restored by an undo of the record so it
+// is ready to correct and resubmit.
+interface AdvanceTaxDraft {
+  amount: string
+  notes: string
+}
+
 export const TaxPage = ({ store }: { store: StoreApi }) => {
   const { tax } = store
+  const routePath = useRoutePath()
 
   // Settings form state; initialised from the saved settings.
   const [regime, setRegime] = useState<TaxRegime>(tax.regime)
@@ -59,8 +76,16 @@ export const TaxPage = ({ store }: { store: StoreApi }) => {
       )
       return
     }
+    // The displayed values before the save: an undo restores them along
+    // with store.tax so the controls never disagree with the store.
+    const prev: TaxSettingsDraft = { regime: tax.regime, slabRatePct: tax.slabRatePct }
     store.updateTaxSettings(payload)
     setSettingsError(null)
+    store.notify('Tax settings saved', {
+      path: routePath,
+      form: 'tax-settings',
+      draft: prev,
+    })
   }
 
   const canSaveSettings =
@@ -83,12 +108,33 @@ export const TaxPage = ({ store }: { store: StoreApi }) => {
     const payment = store.recordAdvanceTax(payload)
     if (payment) {
       setPaymentError(null)
+      // Capture the submitted draft before clearing: an undo restores both
+      // fields so it is ready to correct and resubmit.
+      const draft: AdvanceTaxDraft = { amount, notes }
       setAmount('')
       setNotes('')
+      store.notify('Advance tax recorded', {
+        path: routePath,
+        form: 'advance-tax',
+        draft,
+      })
     } else {
       setPaymentError(store.error ?? 'Could not record the payment.')
     }
   }
+
+  // Undo reopens: the settings controls follow store.tax, and the
+  // advance-tax fields get their submitted draft back.
+  useReopen(store, 'tax-settings', (draft) => {
+    const d = draft as TaxSettingsDraft
+    setRegime(d.regime)
+    setSlabRate(d.slabRatePct === 0 ? '' : String(d.slabRatePct))
+  })
+  useReopen(store, 'advance-tax', (draft) => {
+    const d = draft as AdvanceTaxDraft
+    setAmount(d.amount)
+    setNotes(d.notes)
+  })
 
   const canSavePayment =
     isValidFinancialYear(fy.trim()) &&
@@ -290,7 +336,7 @@ export const TaxPage = ({ store }: { store: StoreApi }) => {
           <p>
             The advance tax of {formatCurrency(deletingPayment.amount)} for{' '}
             {deletingPayment.financialYear} will be removed from the tax on
-            gains. You can undo this for a few seconds afterwards.
+            gains. You can undo this for a 10 seconds afterwards.
           </p>
           <div className="modal-actions">
             <button

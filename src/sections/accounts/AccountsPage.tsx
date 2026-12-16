@@ -77,6 +77,11 @@ export const AccountsPage = ({ store }: Props) => {
         <AccountForm store={store} />
       </div>
 
+      <p className="muted small page-hint">
+        Credit cards added from this page are not listed above — they are
+        shown under Debts on the Investments &amp; Debts page.
+      </p>
+
       {accounts.length === 0 ? (
         <p className="empty">
           No bank accounts yet. Add a savings bank account to get started.
@@ -157,7 +162,7 @@ export const AccountsPage = ({ store }: Props) => {
           onClose={() => setConfirmDelete(null)}
         >
           <p>
-            You can undo this for a few seconds afterwards. Accounts with linked
+            You can undo this for a 10 seconds afterwards. Accounts with linked
             actions or templates cannot be deleted.
           </p>
           <div className="modal-actions">

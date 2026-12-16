@@ -105,7 +105,7 @@ export const BondInvestmentItem = ({ store, inv, accountName }: Props) => {
         >
           <p>
             The bond and its transaction history will be removed. You can undo
-            this for a few seconds afterwards.
+            this for a 10 seconds afterwards.
           </p>
           <div className="modal-actions">
             <button
@@ -143,7 +143,7 @@ export const BondInvestmentItem = ({ store, inv, accountName }: Props) => {
             The {BOND_KIND_LABEL[deletingTxn.kind].toLowerCase()} of{' '}
             {formatCurrency(deletingTxn.amount, inv.currency)} on{' '}
             {formatDate(deletingTxn.date)} will be removed from {inv.name}.
-            You can undo this for a few seconds afterwards.
+            You can undo this for a 10 seconds afterwards.
           </p>
           <div className="modal-actions">
             <button
