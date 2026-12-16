@@ -3,7 +3,7 @@
 import { test, expect } from '@playwright/test'
 
 const PAGES: { nav: string; heading: string }[] = [
-  { nav: 'Home', heading: 'Dashboard' },
+  { nav: 'Dashboard', heading: 'Dashboard' },
   { nav: 'Cash Flow', heading: 'Cash Flow' },
   { nav: 'Accounts', heading: 'Accounts' },
   { nav: 'Investments & Debts', heading: 'Investments & Debts' },

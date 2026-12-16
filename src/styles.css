@@ -175,6 +175,40 @@ body {
   flex-wrap: wrap;
 }
 
+/* Small informational line under a page head. */
+.page-hint {
+  margin: -8px 0 8px;
+}
+
+/* Add-investment asset-class picker. */
+.asset-class-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.asset-class-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  text-align: left;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--card);
+  cursor: pointer;
+}
+
+.asset-class-btn:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.asset-class-name {
+  font-weight: 600;
+}
+
 /* Cards */
 .widget {
   background: var(--card);
@@ -832,23 +866,57 @@ body {
   flex: 1;
 }
 
-/* ---- Undo toast ---- */
+/* ---- Undo / notice toasts ---- */
 
-.undo-toast {
+/* Stacked container for the bottom-centre toasts. */
+.undo-toasts {
   position: fixed;
   bottom: 20px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
-  align-items: center;
-  gap: 10px;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 60;
+}
+
+.undo-toast {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 280px;
   background: #111827;
   color: #fff;
   border-radius: 12px;
   padding: 10px 14px;
   font-size: 14px;
   box-shadow: 0 8px 30px rgba(15, 23, 42, 0.35);
-  z-index: 60;
+  overflow: hidden;
+}
+
+.undo-toast-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* The 10-second undo window, drawn as a bar that shrinks to nothing.
+   Restarted per toast because the toast's root key changes. */
+.undo-countdown {
+  height: 3px;
+  border-radius: 2px;
+  background: #a5b0ff;
+  transform-origin: left center;
+  animation: undo-countdown 10s linear forwards;
+}
+
+@keyframes undo-countdown {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
 }
 
 .undo-toast .text-link {

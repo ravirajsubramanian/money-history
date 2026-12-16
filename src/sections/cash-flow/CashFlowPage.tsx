@@ -377,7 +377,10 @@ export const CashFlowPage = ({ store }: Props) => {
           onClose={() => setPayingRepeat(null)}
           onConfirm={(amount) => {
             const action = store.markAsPaid({ ...payingRepeat, amount })
-            if (action) setPayingRepeat(null)
+            if (action) {
+              setPayingRepeat(null)
+              store.notify('Repeat marked paid')
+            }
           }}
         />
       )}
@@ -393,6 +396,7 @@ export const CashFlowPage = ({ store }: Props) => {
           onSave={(payload) => {
             store.updateTemplate(editingTemplate.id, payload)
             setEditingTemplate(null)
+            store.notify('Template updated')
           }}
         />
       )}
@@ -407,7 +411,7 @@ export const CashFlowPage = ({ store }: Props) => {
         >
           <p>
             Future monthly reminders for this template will stop. You can undo
-            this for a few seconds afterwards.
+            this for a 10 seconds afterwards.
           </p>
           <div className="modal-actions">
             <button className="btn ghost" onClick={() => setDeletingTemplate(null)}>
@@ -434,7 +438,7 @@ export const CashFlowPage = ({ store }: Props) => {
         >
           <p>
             This recorded action will be removed and the affected account
-            balances will change. You can undo this for a few seconds
+            balances will change. You can undo this for a 10 seconds
             afterwards.
           </p>
           <div className="modal-actions">
@@ -462,7 +466,7 @@ export const CashFlowPage = ({ store }: Props) => {
         >
           <p>
             The payment for this month will be dismissed without recording it.
-            You can undo this for a few seconds afterwards.
+            You can undo this for a 10 seconds afterwards.
           </p>
           <div className="modal-actions">
             <button className="btn ghost" onClick={() => setDismissingRepeat(null)}>
@@ -498,6 +502,7 @@ export const CashFlowPage = ({ store }: Props) => {
           onSave={(payload) => {
             store.updateAction(editingAction.id, payload)
             setEditingAction(null)
+            store.notify('Action updated')
           }}
         />
       )}

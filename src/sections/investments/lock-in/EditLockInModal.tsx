@@ -36,6 +36,7 @@ export const EditLockInModal = ({ store, inv, onClose }: Props) => {
   const save = () => {
     try {
       store.updateLockInInvestment(inv.id, lockInPayload(inv.type, values))
+      store.notify('Changes saved')
       onClose()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not update scheme.')

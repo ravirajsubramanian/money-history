@@ -35,6 +35,7 @@ export const EditRetirementModal = ({ store, inv, onClose }: Props) => {
   const save = () => {
     try {
       store.updateRetirementInvestment(inv.id, retirementPayload(inv.type, values))
+      store.notify('Changes saved')
       onClose()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not update scheme.')

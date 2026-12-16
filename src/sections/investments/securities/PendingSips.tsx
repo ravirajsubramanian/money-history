@@ -134,6 +134,7 @@ export const PendingSips = ({ store }: Props) => {
             const tx = store.recordSipPurchase(navFor.id, nav)
             if (tx) {
               setNavFor(null)
+              store.notify('SIP purchase recorded')
               return true
             }
             return false

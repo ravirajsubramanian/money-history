@@ -262,6 +262,7 @@ export const addFixedDeposit = async (
       page.getByRole('heading', { name: 'Investments & Debts' }),
     ).toBeVisible()
     await page.getByRole('button', { name: '+ Add Investment' }).click()
+    await page.getByRole('button', { name: 'Fixed income' }).click()
     await expect(
       page.getByRole('dialog', { name: 'Add Investment – Fixed deposit' }),
     ).toBeVisible()
@@ -305,6 +306,7 @@ export const addMutualFund = async (page: Page, name: string): Promise<void> => 
   await test.step(`open the Add Investment form`, async () => {
     await page.goto('/#/investments')
     await page.getByRole('button', { name: '+ Add Investment' }).click()
+    await page.getByRole('button', { name: 'Equity' }).click()
     await expect(
       page.getByRole('dialog', { name: /Add Investment – / }),
     ).toBeVisible()

@@ -47,6 +47,9 @@ export const RDDepositForm = ({ store, investment }: Props) => {
     }
     store.recordRDDeposit(investment.id, payload)
     setOpen(false)
+    // Undo rolls the store back and reopens this form with the draft still
+    // filled in.
+    store.notify('Instalment recorded', () => setOpen(true))
   }
 
   return (

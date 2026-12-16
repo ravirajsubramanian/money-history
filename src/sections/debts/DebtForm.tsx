@@ -70,6 +70,9 @@ export const DebtForm = ({ store }: Props) => {
         notes: notes.trim(),
       })
       setOpen(false)
+      // Undo rolls the store back and reopens this form with the draft
+      // still filled in.
+      store.notify('Debt added', () => setOpen(true))
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not add debt.')
     }

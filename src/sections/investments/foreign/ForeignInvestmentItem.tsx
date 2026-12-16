@@ -70,6 +70,7 @@ export const ForeignInvestmentItem = ({ store, inv }: Props) => {
           onConfirm={(currentValue) => {
             store.updateForeignHoldingValue(inv.id, currentValue)
             setUpdatingValue(false)
+            store.notify('Value updated')
           }}
         />
       )}
@@ -81,7 +82,7 @@ export const ForeignInvestmentItem = ({ store, inv }: Props) => {
         >
           <p>
             The holding and its manually entered value will be removed. You can
-            undo this for a few seconds afterwards.
+            undo this for a 10 seconds afterwards.
           </p>
           <div className="modal-actions">
             <button

@@ -84,8 +84,12 @@ export const SecurityTxForm = ({ store, investment }: Props) => {
       return
     }
     const result = store.recordSecurityTransaction(investment.id, payload)
-    if (result) setOpen(false)
-    else setError(store.error ?? 'Could not record the transaction.')
+    if (result) {
+      setOpen(false)
+      // Undo rolls the store back and reopens this form with the draft
+      // still filled in.
+      store.notify('Transaction recorded', () => setOpen(true))
+    } else setError(store.error ?? 'Could not record the transaction.')
   }
 
   return (

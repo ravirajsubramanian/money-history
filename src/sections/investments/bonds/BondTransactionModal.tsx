@@ -56,6 +56,7 @@ export const BondTransactionModal = ({ bond, store, onClose }: Props) => {
         accountIdTo,
         amount: kind === 'coupon' ? parsedAmount : 0,
       })
+      store.notify('Bond transaction recorded')
       onClose()
     } catch (e) {
       setError(

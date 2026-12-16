@@ -73,6 +73,7 @@ const openAndFillRD = (
 ) => {
   const bankId = store.accounts.find((a) => a.accountType === 'savings')!.id
   fireEvent.click(screen.getByRole('button', { name: '+ Add Investment' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Fixed income' }))
   fireEvent.click(screen.getByRole('button', { name: 'Recurring deposit' }))
   fireEvent.change(screen.getByLabelText('Name *'), {
     target: { value: name },

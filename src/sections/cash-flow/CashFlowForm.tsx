@@ -157,8 +157,10 @@ export const CashFlowForm = ({ store }: Props) => {
         investmentId: isSip ? investmentId || null : null,
         notes,
       })
-      resetForm()
       setOpen(false)
+      // The draft is kept (reset only on the next open) so an undo can
+      // reopen this form with everything still filled in.
+      store.notify('Action recorded', () => setOpen(true))
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not record action.')
     }

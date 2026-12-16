@@ -7,7 +7,7 @@ import type {
 } from '../sections/investments/bonds/types'
 import type { DebtCategory } from '../sections/debts/types'
 import type { InvestmentType } from '../sections/investments/types'
-import type { GoldItemForm } from '../sections/investments/gold/types'
+import type { GoldItemForm, GoldColor } from '../sections/investments/gold/types'
 import type {
   CashFlowTemplate,
   PendingRepeat,
@@ -107,6 +107,14 @@ export const BOND_KIND_LABEL: Record<BondKind, string> = {
 export const GOLD_FORM_LABEL: Record<GoldItemForm, string> = {
   coin: 'Coin',
   jewellery: 'Jewellery',
+}
+
+// The colour of the gold, for the item form and holding cards.
+export const GOLD_COLOR_LABEL: Record<GoldColor, string> = {
+  yellow: 'Yellow',
+  white: 'White',
+  rose: 'Rose',
+  other: 'Other',
 }
 
 // A gold item's purity, e.g. "22K".

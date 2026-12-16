@@ -38,6 +38,7 @@ export const EditFixedDepositModal = ({ store, inv, onClose }: Props) => {
   const save = () => {
     try {
       store.updateInvestment(inv.id, fixedDepositPayload(values))
+      store.notify('Changes saved')
       onClose()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not update deposit.')

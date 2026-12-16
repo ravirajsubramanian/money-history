@@ -3,7 +3,11 @@
 import { useState } from 'react'
 import { Modal } from '../../../ui/Modal'
 import { formatCurrency, formatDate, formatUnits } from '../../../shared/format'
-import { GOLD_FORM_LABEL, goldKaratLabel } from '../../../shared/labels'
+import {
+  GOLD_COLOR_LABEL,
+  GOLD_FORM_LABEL,
+  goldKaratLabel,
+} from '../../../shared/labels'
 import type { StoreApi } from '../../../core/useStore'
 import type { Investment } from '../types'
 import { goldHoldingValue, goldItemValue } from './logic'
@@ -22,6 +26,7 @@ export const GoldInvestmentItem = ({ store, inv }: Props) => {
   const [editing, setEditing] = useState(false)
   const [goldItemForm, setGoldItemForm] = useState<{
     item: GoldItem | null // null = adding a new item
+    open: boolean // false = saved; kept mounted so an undo can reopen it
   } | null>(null)
   const [sellingGold, setSellingGold] = useState<GoldItem | null>(null)
   const [deletingGoldItem, setDeletingGoldItem] = useState<GoldItem | null>(
@@ -40,7 +45,8 @@ export const GoldInvestmentItem = ({ store, inv }: Props) => {
         <ul className="txn-list muted small">
           {inv.items.map((it) => (
             <li key={it.id}>
-              {it.name} · {GOLD_FORM_LABEL[it.form]} ·{' '}
+              {it.name || 'Gold item'} · {GOLD_FORM_LABEL[it.form]} ·{' '}
+              {it.color ? `${GOLD_COLOR_LABEL[it.color]} · ` : ''}
               {goldKaratLabel(it.karat)} · {formatUnits(it.weightGrams)} g ·{' '}
               {it.sold
                 ? `sold ${formatDate(it.sold.date)} for ${formatCurrency(it.sold.amount, inv.currency)}`
@@ -48,11 +54,14 @@ export const GoldInvestmentItem = ({ store, inv }: Props) => {
               {it.purchasePrice !== null
                 ? ` · bought for ${formatCurrency(it.purchasePrice, inv.currency)}`
                 : ''}
+              {it.broker ? ` · broker ${it.broker}` : ''}
+              {it.storage ? ` · stored: ${it.storage}` : ''}
+              {it.photos ? ` · photos: ${it.photos}` : ''}
               {it.notes ? ` · ${it.notes}` : ''}{' '}
               <button
                 className="text-link"
-                onClick={() => setGoldItemForm({ item: it })}
-                aria-label={`Edit ${it.name}`}
+                onClick={() => setGoldItemForm({ item: it, open: true })}
+                aria-label={`Edit ${it.name || 'gold item'}`}
               >
                 Edit
               </button>
@@ -62,7 +71,7 @@ export const GoldInvestmentItem = ({ store, inv }: Props) => {
                   <button
                     className="text-link"
                     onClick={() => setSellingGold(it)}
-                    aria-label={`Sell ${it.name}`}
+                    aria-label={`Sell ${it.name || 'gold item'}`}
                   >
                     Sell
                   </button>
@@ -71,7 +80,7 @@ export const GoldInvestmentItem = ({ store, inv }: Props) => {
               <button
                 className="text-link danger"
                 onClick={() => setDeletingGoldItem(it)}
-                aria-label={`Delete ${it.name}`}
+                aria-label={`Delete ${it.name || 'gold item'}`}
               >
                 Delete
               </button>
@@ -80,7 +89,7 @@ export const GoldInvestmentItem = ({ store, inv }: Props) => {
         </ul>
         <button
           className="text-link"
-          onClick={() => setGoldItemForm({ item: null })}
+          onClick={() => setGoldItemForm({ item: null, open: true })}
           aria-label={`Add gold item to ${inv.name}`}
         >
           + Add item
@@ -116,10 +125,21 @@ export const GoldInvestmentItem = ({ store, inv }: Props) => {
       )}
       {goldItemForm && (
         <GoldItemForm
+          key={goldItemForm.item?.id ?? 'new'}
+          open={goldItemForm.open}
           store={store}
           investment={inv}
           item={goldItemForm.item}
           onClose={() => setGoldItemForm(null)}
+          onSaved={() => {
+            // Keep the draft mounted and offer a 10-second undo: undoing
+            // rolls the store back and reopens the form filled in.
+            setGoldItemForm((f) => (f ? { ...f, open: false } : f))
+            store.notify(
+              goldItemForm.item ? 'Gold item updated' : 'Gold item added',
+              () => setGoldItemForm((f) => (f ? { ...f, open: true } : f)),
+            )
+          }}
         />
       )}
       {sellingGold && (
@@ -133,12 +153,12 @@ export const GoldInvestmentItem = ({ store, inv }: Props) => {
       {deletingGoldItem && (
         <Modal
           open
-          title={`Delete ${deletingGoldItem.name}?`}
+          title={`Delete ${deletingGoldItem.name || 'gold item'}?`}
           onClose={() => setDeletingGoldItem(null)}
         >
           <p>
             The gold item and its details will be removed from {inv.name}. You
-            can undo this for a few seconds afterwards.
+            can undo this for a 10 seconds afterwards.
           </p>
           <div className="modal-actions">
             <button
@@ -167,7 +187,7 @@ export const GoldInvestmentItem = ({ store, inv }: Props) => {
         >
           <p>
             The gold holding and all its items will be removed. You can undo
-            this for a few seconds afterwards.
+            this for a 10 seconds afterwards.
           </p>
           <div className="modal-actions">
             <button

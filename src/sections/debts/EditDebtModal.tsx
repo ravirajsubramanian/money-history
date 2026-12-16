@@ -56,6 +56,7 @@ export const EditDebtModal = ({ store, debt, onClose }: Props) => {
         notes: notes.trim(),
       }
       store.updateDebt(debt.id, payload)
+      store.notify('Debt updated')
       onClose()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not update debt.')

@@ -20,6 +20,7 @@ export const EditNameModal = ({ store, inv, onClose }: Props) => {
   const save = () => {
     try {
       store.renameInvestment(inv.id, name)
+      store.notify('Name updated')
       onClose()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not rename investment.')

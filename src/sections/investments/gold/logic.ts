@@ -2,6 +2,7 @@
 import type {
   AddGoldItemPayload,
   AddGoldPayload,
+  GoldColor,
   GoldInvestment,
   GoldItem,
   GoldSale,
@@ -12,6 +13,15 @@ import type { Store } from '../../../core/types'
 import { newId } from '../../../shared/ids'
 import { ValidationError } from '../../../shared/errors'
 import { GOLD_RATES_PER_GRAM } from '../../../config'
+
+// The gold colours the item form offers; the rate table is keyed by karat,
+// so colour never changes the value — it is reference information.
+export const GOLD_COLORS: readonly GoldColor[] = [
+  'yellow',
+  'white',
+  'rose',
+  'other',
+]
 
 // Value of one item: weight × the current rate for its karat. A sold item
 // is worth nothing — its cash moved into a bank account instead.
@@ -56,14 +66,19 @@ export const validateAddGoldItem = (
   _store: Store,
   payload: AddGoldItemPayload,
 ): void => {
-  if (!payload.name.trim()) {
-    throw new ValidationError('Item name is required.')
-  }
+  // The item identity is optional: an unnamed item is stored with ''.
   if (!Number.isFinite(payload.weightGrams) || payload.weightGrams <= 0) {
     throw new ValidationError('Weight must be greater than zero.')
   }
   if (!(payload.karat in GOLD_RATES_PER_GRAM)) {
     throw new ValidationError('Karat must be 24, 22, 18 or 14.')
+  }
+  if (
+    payload.color !== undefined &&
+    payload.color !== null &&
+    !GOLD_COLORS.includes(payload.color)
+  ) {
+    throw new ValidationError('Gold colour must be yellow, white, rose or other.')
   }
   if (
     payload.purchasePrice !== null &&
@@ -88,6 +103,10 @@ export const addGoldItem = (
     form: payload.form,
     karat: payload.karat,
     weightGrams: payload.weightGrams,
+    color: payload.color ?? null,
+    broker: (payload.broker ?? '').trim(),
+    storage: (payload.storage ?? '').trim(),
+    photos: (payload.photos ?? '').trim(),
     purchaseDate: payload.purchaseDate,
     purchasePrice: payload.purchasePrice,
     notes: payload.notes,
@@ -126,6 +145,10 @@ export const updateGoldItem = (
     form: payload.form,
     karat: payload.karat,
     weightGrams: payload.weightGrams,
+    color: payload.color ?? item.color ?? null,
+    broker: (payload.broker ?? item.broker ?? '').trim(),
+    storage: (payload.storage ?? item.storage ?? '').trim(),
+    photos: (payload.photos ?? item.photos ?? '').trim(),
     purchaseDate: payload.purchaseDate,
     purchasePrice: payload.purchasePrice,
     notes: payload.notes,

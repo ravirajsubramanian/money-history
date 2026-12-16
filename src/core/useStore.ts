@@ -2,7 +2,7 @@
 // state and localStorage. Section logic lives in src/sections/<name>/logic;
 // this file only sequences validate → mutate → flush.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { DeletedRef, Store, StoreApi } from './types'
+import type { DeletedRef, Notice, Store, StoreApi } from './types'
 import { createEmptyStore, loadStore, saveStore } from './storage'
 import { netWorth } from './netWorth'
 
@@ -167,6 +167,7 @@ import {
 
 import { parseYearMonth } from '../shared/dates'
 import { todayISO } from '../shared/format'
+import { newId } from '../shared/ids'
 import { hasLinkedRecords } from './links'
 
 import type {
@@ -196,6 +197,12 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
   })
   // Session-only: the last destructive operation, for the undo toast.
   const deletedRef = useRef<DeletedRef | null>(null)
+  // Session-only: the latest completed-operation notice and its undo
+  // support. preStateRef holds the store snapshot taken before the most
+  // recent commit, which undoNotice restores.
+  const noticeRef = useRef<Notice | null>(null)
+  const afterUndoRef = useRef<(() => void) | null>(null)
+  const preStateRef = useRef<Store | null>(null)
 
   // Persist to localStorage whenever the store changes.
   useEffect(() => {
@@ -211,6 +218,9 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
   // forgotten.
   const commit = useCallback(
     (update: (store: Store) => Partial<Store>, deleted?: DeletedRef | null) => {
+      // Snapshot the pre-change store (the arrays are never mutated in
+      // place) so a notice's undo can restore it.
+      preStateRef.current = stateRef.current.store
       stateRef.current = {
         store: { ...stateRef.current.store, ...update(stateRef.current.store) },
         error: null,
@@ -624,6 +634,43 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
     flush()
   }, [flush])
 
+  // Show a toast for a just-completed operation. The snapshot for the undo
+  // is the one commit() took before the operation this follows. Delete
+  // undos and notices coexist: each toast has its own window.
+  const notifyAction = useCallback(
+    (message: string, afterUndo?: () => void) => {
+      noticeRef.current = { id: newId(), message }
+      afterUndoRef.current = afterUndo ?? null
+      flush()
+    },
+    [flush],
+  )
+
+  const undoNoticeAction = useCallback(() => {
+    if (!noticeRef.current) return
+    const pre = preStateRef.current
+    if (pre) {
+      stateRef.current = {
+        ...stateRef.current,
+        store: pre,
+        error: null,
+      }
+    }
+    noticeRef.current = null
+    const after = afterUndoRef.current
+    afterUndoRef.current = null
+    flush()
+    // Reopen the originating form (add forms refill their draft) after the
+    // store has rolled back.
+    after?.()
+  }, [flush])
+
+  const clearNoticeAction = useCallback(() => {
+    noticeRef.current = null
+    afterUndoRef.current = null
+    flush()
+  }, [flush])
+
   const createTemplateAction = useCallback(
     (payload: AddTemplatePayload) => {
       validateAddTemplate(stateRef.current.store, payload)
@@ -742,6 +789,9 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
 
   const resetStore = useCallback(() => {
     deletedRef.current = null
+    noticeRef.current = null
+    afterUndoRef.current = null
+    preStateRef.current = null
     stateRef.current = {
       store: createEmptyStore(),
       error: null,
@@ -1413,6 +1463,7 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       netWorth: nw,
       error: stateRef.current.error,
       lastDeleted: deletedRef.current,
+      notice: noticeRef.current,
       refresh: flush,
       addAccount: addAccountAction,
       removeAccount: removeAccountAction,
@@ -1422,6 +1473,9 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       moveAccount: moveAccountAction,
       undoDelete: undoDeleteAction,
       clearDeleted: clearDeletedAction,
+      notify: notifyAction,
+      undoNotice: undoNoticeAction,
+      clearNotice: clearNoticeAction,
       createTemplate: createTemplateAction,
       updateTemplate: updateTemplateAction,
       markAsPaid: markAsPaidAction,
@@ -1479,6 +1533,7 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
     o.netWorth = nw
     o.error = stateRef.current.error
     o.lastDeleted = deletedRef.current
+    o.notice = noticeRef.current
   }
   return objRef.current
 }

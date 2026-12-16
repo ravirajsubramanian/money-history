@@ -96,7 +96,11 @@ test.describe('recording cash-flow actions', () => {
       await expectAccountBalance(page, 'Savings', 280000)
 
       await test.step('click Undo in the toast', async () => {
-        const toast = page.getByRole('status')
+        // Two toasts can be on screen (the "Action recorded" notice and
+        // this delete undo), so pick the delete one by its text.
+        const toast = page
+          .getByRole('status')
+          .filter({ hasText: 'Action deleted.' })
         await expect(
           toast,
           'Expected an undo toast after deleting the action',

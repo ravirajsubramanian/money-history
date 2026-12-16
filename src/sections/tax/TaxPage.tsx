@@ -61,6 +61,7 @@ export const TaxPage = ({ store }: { store: StoreApi }) => {
     }
     store.updateTaxSettings(payload)
     setSettingsError(null)
+    store.notify('Tax settings saved')
   }
 
   const canSaveSettings =
@@ -85,6 +86,7 @@ export const TaxPage = ({ store }: { store: StoreApi }) => {
       setPaymentError(null)
       setAmount('')
       setNotes('')
+      store.notify('Advance tax recorded')
     } else {
       setPaymentError(store.error ?? 'Could not record the payment.')
     }
@@ -290,7 +292,7 @@ export const TaxPage = ({ store }: { store: StoreApi }) => {
           <p>
             The advance tax of {formatCurrency(deletingPayment.amount)} for{' '}
             {deletingPayment.financialYear} will be removed from the tax on
-            gains. You can undo this for a few seconds afterwards.
+            gains. You can undo this for a 10 seconds afterwards.
           </p>
           <div className="modal-actions">
             <button

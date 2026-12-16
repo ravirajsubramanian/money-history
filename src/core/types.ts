@@ -73,11 +73,27 @@ export type DeletedRef =
   | { kind: 'debt'; item: Debt; index: number }
   | { kind: 'advance_tax'; item: AdvanceTaxPayment; index: number }
 
+// A completed-operation notification shown as a toast. Every notify() gets a
+// fresh id so the toast UI can restart its countdown animation per toast.
+export interface Notice {
+  id: string
+  message: string
+}
+
 // Session-only undo support for the last destructive operation.
 export interface UndoApi {
   lastDeleted: DeletedRef | null
   undoDelete: () => void
   clearDeleted: () => void
+  // The latest completed-operation notice (add/record/save), if any.
+  notice: Notice | null
+  // Show a toast for a just-completed operation. The store snapshot taken
+  // before the operation that preceded this call is what undo restores.
+  // afterUndo (optional) runs after the undo — add forms use it to reopen
+  // their modal with the draft still filled in.
+  notify: (message: string, afterUndo?: () => void) => void
+  undoNotice: () => void
+  clearNotice: () => void
 }
 
 /** Public store API returned by useStore: every section's API plus the

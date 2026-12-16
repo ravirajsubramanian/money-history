@@ -61,7 +61,8 @@ const openAndFill = (
     fund = true,
   }: { name?: string; price?: string; fund?: boolean } = {},
 ) => {
-  fireEvent.click(screen.getByRole('button', { name: '+ Add Real Estate' }))
+  fireEvent.click(screen.getByRole('button', { name: '+ Add Investment' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Real estate' }))
   fireEvent.change(screen.getByLabelText('Name *'), {
     target: { value: name },
   })
@@ -225,7 +226,7 @@ describe('real-estate store flow', () => {
 describe('real-estate UI flow', () => {
   beforeEach(() => localStorage.clear())
 
-  it('adds a property from the RealEstateForm', async () => {
+  it('adds a property from the add-investment flow', async () => {
     const store = mount((s) => <InvestmentsPage store={s} />, { router: true })
     seedBank(store)
 

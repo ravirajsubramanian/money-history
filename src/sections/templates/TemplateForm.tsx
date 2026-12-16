@@ -29,6 +29,9 @@ export const TemplateForm = ({ store }: Props) => {
     try {
       store.createTemplate(toPayload(values))
       setOpen(false)
+      // Undo rolls the store back and reopens this form with the draft
+      // still filled in.
+      store.notify('Template created', () => setOpen(true))
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not create template.')
     }

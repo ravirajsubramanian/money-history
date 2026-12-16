@@ -46,6 +46,9 @@ export const AccountForm = ({ store }: Props) => {
       accountType,
     })
     setOpen(false)
+    // Undo rolls the store back and reopens this form with the draft still
+    // filled in.
+    store.notify('Account added', () => setOpen(true))
   }
 
   return (

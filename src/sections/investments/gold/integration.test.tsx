@@ -80,6 +80,10 @@ const seedGold = (store: StoreApi) => {
       form: 'jewellery',
       karat: 22,
       weightGrams: 20,
+      color: 'yellow',
+      broker: 'SVR Jewellers',
+      storage: 'bank locker',
+      photos: '',
       purchaseDate: '2023-05-01',
       purchasePrice: 120_000,
       notes: 'SVR Jewellers',
@@ -180,11 +184,12 @@ describe('gold store flow', () => {
 describe('gold UI flow', () => {
   beforeEach(() => localStorage.clear())
 
-  it('adds a holding from the GoldForm, then an item from the item form', async () => {
+  it('adds a holding from the add-investment flow, then an item from the item form', async () => {
     const store = mount((s) => <InvestmentsPage store={s} />, { router: true })
     seedBank(store)
 
-    fireEvent.click(screen.getByRole('button', { name: '+ Add Gold' }))
+    fireEvent.click(screen.getByRole('button', { name: '+ Add Investment' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Gold' }))
     fireEvent.change(screen.getByLabelText('Name *'), {
       target: { value: 'Family Gold' },
     })
@@ -196,11 +201,14 @@ describe('gold UI flow', () => {
     fireEvent.click(
       screen.getByRole('button', { name: 'Add gold item to Family Gold' }),
     )
-    fireEvent.change(screen.getByLabelText('Name *'), {
+    fireEvent.change(screen.getByLabelText('Item identity'), {
       target: { value: 'Bridal necklace' },
     })
     fireEvent.change(screen.getByLabelText('Karat *'), {
       target: { value: '22' },
+    })
+    fireEvent.change(screen.getByLabelText('Gold colour *'), {
+      target: { value: 'yellow' },
     })
     fireEvent.change(screen.getByLabelText('Weight (grams) *'), {
       target: { value: '20' },
@@ -229,7 +237,7 @@ describe('gold UI flow', () => {
     const itemId = goldOf(store).items[0].id
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit Bridal necklace' }))
-    fireEvent.change(screen.getByLabelText('Name *'), {
+    fireEvent.change(screen.getByLabelText('Item identity'), {
       target: { value: 'Bridal set' },
     })
     fireEvent.change(screen.getByLabelText('Weight (grams) *'), {

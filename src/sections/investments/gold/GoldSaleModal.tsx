@@ -40,6 +40,7 @@ export const GoldSaleModal = ({ store, investment, item, onClose }: Props) => {
         accountId,
         amount: received,
       })
+      store.notify('Sale recorded')
       onClose()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not record the sale.')

@@ -157,11 +157,12 @@ describe('addGoldItem and validateAddGoldItem', () => {
     expect(item.purchasePrice).toBeNull()
   })
 
-  it('rejects a missing name, non-positive weight or negative price', () => {
+  it('accepts a blank item identity, rejects non-positive weight or negative price', () => {
     const store = storeWith([])
-    expect(() => validateAddGoldItem(store, itemPayload({ name: ' ' }))).toThrow(
-      ValidationError,
-    )
+    // The item identity is optional: a blank name is stored as ''.
+    expect(() =>
+      validateAddGoldItem(store, itemPayload({ name: ' ' })),
+    ).not.toThrow()
     expect(() =>
       validateAddGoldItem(store, itemPayload({ weightGrams: 0 })),
     ).toThrow(/greater than zero/)
@@ -186,6 +187,56 @@ describe('addGoldItem and validateAddGoldItem', () => {
         itemPayload({ karat: 21 as GoldItem['karat'] }),
       ),
     ).toThrow(/Karat/)
+  })
+
+  it('stores the colour and the optional reference details', () => {
+    const store = storeWith([])
+    const gold = addGold(store, { name: 'G', currency: 'INR' })
+    const item = addGoldItem(
+      { ...store, investments: [gold] },
+      gold.id,
+      itemPayload({
+        color: 'rose',
+        broker: 'MVJ Jewellers',
+        storage: 'home locker',
+        photos: 'https://example.com/a.jpg',
+      }),
+    )
+    expect(item.color).toBe('rose')
+    expect(item.broker).toBe('MVJ Jewellers')
+    expect(item.storage).toBe('home locker')
+    expect(item.photos).toBe('https://example.com/a.jpg')
+  })
+
+  it('defaults the reference details when the payload omits them', () => {
+    // Saves that predate the fields stay valid: colour and details are
+    // optional at the logic level (the form requires the colour).
+    const store = storeWith([])
+    const gold = addGold(store, { name: 'G', currency: 'INR' })
+    const item = addGoldItem({ ...store, investments: [gold] }, gold.id, {
+      name: '',
+      form: 'coin',
+      karat: 24,
+      weightGrams: 8,
+      purchaseDate: '',
+      purchasePrice: null,
+      notes: '',
+    })
+    expect(item.name).toBe('')
+    expect(item.color).toBeNull()
+    expect(item.broker).toBe('')
+    expect(item.storage).toBe('')
+    expect(item.photos).toBe('')
+  })
+
+  it('rejects an unknown gold colour', () => {
+    const store = storeWith([])
+    expect(() =>
+      validateAddGoldItem(
+        store,
+        itemPayload({ color: 'green' as GoldItem['color'] }),
+      ),
+    ).toThrow(/colour/)
   })
 
   it('throws for a missing or non-gold investment', () => {
