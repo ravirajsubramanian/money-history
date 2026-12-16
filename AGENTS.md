@@ -147,16 +147,21 @@ Money moves through a set of accounts. The flow is:
 ## Notifications & Undo
 
 - Every completed operation (add, record or save) shows a small toast with a
-  **10-second undo window** drawn as a shrinking bar. Undo rolls the store
-  back to the snapshot taken before the operation; for adds it also reopens
-  the originating form with the draft still filled in, so a corrected
-  submission is one click away. Delete operations keep their dedicated undo
-  record (with its cross-checks); a delete toast and a notice toast can be
-  on screen at the same time — and when a notice undo rolls back past a
-  delete, the now-stale delete-undo record is dropped so the record can
-  never be restored twice. The undo is a plain snapshot restore, so it also
-  reverts anything else committed inside the window — acceptable for a
-  single-user tool.
+  **10-second undo window** drawn as a shrinking bar. Several notices can be
+  on screen at once, each keeping its own pinned undo snapshot for its full
+  window — a newer notice never replaces an earlier operation's undo.
+  Undo rolls the store back to the snapshot pinned when the notice was
+  shown; for adds it also reactivates the originating route and reopens the
+  form with the submitted draft restored (the store holds the draft, so it
+  survives route changes), so a corrected submission is one click away.
+  Delete operations keep their dedicated undo record (with its
+  cross-checks); a delete toast and notice toasts can be on screen at the
+  same time — and when a notice undo rolls back a delete made inside its
+  window, the now-stale delete-undo record is dropped so the record can
+  never be restored twice (a delete made before the notice is independent
+  and kept). The undo is a plain snapshot restore, so it also reverts
+  anything else committed inside the window — acceptable for a single-user
+  tool.
 
 ## History
 

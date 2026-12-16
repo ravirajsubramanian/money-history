@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
 import { Modal } from '../../ui/Modal'
 import { StoreApi } from '../../core/useStore'
+import { useReopen } from '../../core/reopen'
+import { useRoutePath } from '../../core/routePath'
 import { Action } from './types'
 import { todayISO, formatCurrency } from '../../shared/format'
 import { accountBalance } from '../accounts/logic'
@@ -10,6 +12,21 @@ import { CURRENCY } from '../../config'
 
 interface Props {
   store: StoreApi
+}
+
+// The submitted draft, held by the store so an undo can refill the form
+// with it even after a route change unmounted this component.
+interface CashFlowDraft {
+  type: Action['type']
+  date: string
+  amount: string
+  currency: string
+  sourceLabel: string
+  accountIdTo: string
+  accountIdFrom: string
+  payee: string
+  investmentId: string
+  notes: string
 }
 
 export const CashFlowForm = ({ store }: Props) => {
@@ -137,6 +154,8 @@ export const CashFlowForm = ({ store }: Props) => {
     return lines.length > 0 ? lines.join(' · ') : null
   }, [amt, accounts, accountIdTo, accountIdFrom, store.actions, store.investments, type])
 
+  const routePath = useRoutePath()
+
   const save = () => {
     try {
       const isPayment = type === 'payment' || type === 'donation'
@@ -150,21 +169,51 @@ export const CashFlowForm = ({ store }: Props) => {
           type === 'transfer' || isPayment || isSip
             ? accountIdFrom || null
             : null,
-        accountIdTo:
-          isPayment || isSip ? EXTERNAL_TARGET : accountIdTo,
+        accountIdTo: isPayment || isSip ? EXTERNAL_TARGET : accountIdTo,
         sourceLabel: sourceLabel.trim(),
         payee: isPayment ? payee.trim() : '',
         investmentId: isSip ? investmentId || null : null,
         notes,
       })
       setOpen(false)
-      // The draft is kept (reset only on the next open) so an undo can
-      // reopen this form with everything still filled in.
-      store.notify('Action recorded', () => setOpen(true))
+      // Undo rolls the store back, reactivates this route and reopens the
+      // form with the submitted draft restored; explicit opens stay fresh.
+      store.notify('Action recorded', {
+        path: routePath,
+        form: 'cash-flow',
+        draft: {
+          type,
+          date,
+          amount,
+          currency,
+          sourceLabel,
+          accountIdTo,
+          accountIdFrom,
+          payee,
+          investmentId,
+          notes,
+        },
+      })
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not record action.')
     }
   }
+
+  useReopen(store, 'cash-flow', (draft) => {
+    const d = draft as CashFlowDraft
+    setType(d.type)
+    setDate(d.date)
+    setAmount(d.amount)
+    setCurrency(d.currency)
+    setSourceLabel(d.sourceLabel)
+    setAccountIdTo(d.accountIdTo)
+    setAccountIdFrom(d.accountIdFrom)
+    setPayee(d.payee)
+    setInvestmentId(d.investmentId)
+    setNotes(d.notes)
+    setError(null)
+    setOpen(true)
+  })
 
   // A payment or donation needs both the paying account and a payee name; a
   // SIP needs both the funding account and the mutual fund. The amount sign

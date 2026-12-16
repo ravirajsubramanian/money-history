@@ -81,6 +81,23 @@ export interface SellGoldItemPayload {
   amount: number // cash received, > 0
 }
 
+// The item form's submitted draft in its raw field values: held by the
+// store on an added item so an undo can reopen the form with the draft
+// restored, separately from whichever form is active meanwhile.
+export interface GoldItemDraft {
+  name: string
+  form: GoldItemForm
+  karat: GoldKarat
+  weight: string
+  color: GoldColor | ''
+  broker: string
+  storage: string
+  photos: string
+  purchaseDate: string
+  purchasePrice: string
+  notes: string
+}
+
 // Store methods the gold kind exposes to the UI.
 export interface GoldApi {
   addGold: (payload: AddGoldPayload) => GoldInvestment

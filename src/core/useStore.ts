@@ -2,7 +2,13 @@
 // state and localStorage. Section logic lives in src/sections/<name>/logic;
 // this file only sequences validate → mutate → flush.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { DeletedRef, Notice, Store, StoreApi } from './types'
+import type {
+  DeletedRef,
+  Notice,
+  ReopenRequest,
+  Store,
+  StoreApi,
+} from './types'
 import { createEmptyStore, loadStore, saveStore } from './storage'
 import { netWorth } from './netWorth'
 
@@ -188,54 +194,15 @@ type StorageState = {
   viewedYearMonth: string // ISO YYYY-MM or '' (empty = "now")
 }
 
-// Whether a delete-undo record's item is present in the store (by id).
-// Used after a snapshot restore: the restore may have re-inserted a record
-// that a pending delete-undo still points at, and undoing that delete on
-// top would splice a second copy with the same id in.
-const deletedRecordExists = (store: Store, deleted: DeletedRef): boolean => {
-  const has = (items: { id: string }[] | undefined, id: string): boolean =>
-    !!items && items.some((x) => x.id === id)
-  switch (deleted.kind) {
-    case 'action':
-      return has(store.actions, deleted.item.id)
-    case 'account':
-      return has(store.accounts, deleted.item.id)
-    case 'template':
-      return has(store.templates, deleted.item.id)
-    case 'repeat':
-      // Pending repeats are derived, never stored.
-      return false
-    case 'investment':
-      return has(store.investments, deleted.item.id)
-    case 'debt':
-      return has(store.debts, deleted.item.id)
-    case 'advance_tax':
-      return has(store.tax.advanceTaxes, deleted.item.id)
-    case 'bond_transaction': {
-      const inv = store.investments.find((i) => i.id === deleted.investmentId)
-      return inv && inv.type === 'bond'
-        ? has(inv.transactions, deleted.item.id)
-        : false
-    }
-    case 'rd_deposit': {
-      const inv = store.investments.find((i) => i.id === deleted.investmentId)
-      return inv && inv.type === 'recurring_deposit'
-        ? has(inv.deposits, deleted.item.id)
-        : false
-    }
-    case 'gold_item': {
-      const inv = store.investments.find((i) => i.id === deleted.investmentId)
-      return inv && inv.type === 'gold'
-        ? has(inv.items, deleted.item.id)
-        : false
-    }
-    case 'transaction': {
-      const inv = store.investments.find((i) => i.id === deleted.investmentId)
-      return inv && (inv.type === 'stock' || inv.type === 'mutual_fund')
-        ? has(inv.transactions, deleted.item.id)
-        : false
-    }
-  }
+// A completed-operation notice plus its undo support: the store snapshot
+// pinned at notify time and the reopen request handed to the form layer.
+type NoticeEntry = Notice & {
+  snapshot: Store | null
+  reopen: ReopenRequest | null
+  // The commit sequence at notify time. A delete stamped with a later
+  // sequence happened inside this notice's window, so undoing the notice
+  // rolls that delete back and its delete-undo record must be dropped.
+  seq: number
 }
 
 export const useStore = (_mountKey: number = 0): StoreApi => {
@@ -247,14 +214,21 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
   })
   // Session-only: the last destructive operation, for the undo toast.
   const deletedRef = useRef<DeletedRef | null>(null)
-  // Session-only: the latest completed-operation notice and its undo
-  // support. preStateRef holds the store snapshot taken before the most
-  // recent commit; notify pins a copy of it into noticeSnapshotRef so a
-  // later commit cannot redirect the undo at the wrong snapshot.
-  const noticeRef = useRef<Notice | null>(null)
-  const afterUndoRef = useRef<(() => void) | null>(null)
+  // Session-only: the completed-operation notices and their undo support.
+  // Each entry pins its own snapshot at notify time, so every notice keeps
+  // its own undo for its full 10-second window even when another operation
+  // completes in the meantime. preStateRef holds the snapshot taken before
+  // the most recent commit; notify pins a copy of it into the new entry.
+  const noticesRef = useRef<NoticeEntry[]>([])
   const preStateRef = useRef<Store | null>(null)
-  const noticeSnapshotRef = useRef<Store | null>(null)
+  // Monotonic commit counter: a delete stamped after a notice's sequence
+  // happened inside that notice's window and is rolled back by its undo.
+  const seqRef = useRef(0)
+  const deletedSeqRef = useRef(0)
+  // The reopen request an undo handed to the form layer, awaiting the
+  // originating form's consumption (it survives route changes).
+  const pendingReopenRef = useRef<ReopenRequest | null>(null)
+  const reopenTickRef = useRef(0)
 
   // Persist to localStorage whenever the store changes.
   useEffect(() => {
@@ -273,12 +247,18 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       // Snapshot the pre-change store (the arrays are never mutated in
       // place) so a notice's undo can restore it.
       preStateRef.current = stateRef.current.store
+      seqRef.current += 1
       stateRef.current = {
         store: { ...stateRef.current.store, ...update(stateRef.current.store) },
         error: null,
         viewedYearMonth: stateRef.current.viewedYearMonth,
       }
-      if (deleted !== undefined) deletedRef.current = deleted
+      if (deleted !== undefined) {
+        deletedRef.current = deleted
+        // Stamp the delete so a notice undo can tell whether it happened
+        // inside the notice's window.
+        if (deleted) deletedSeqRef.current = seqRef.current
+      }
       flush()
     },
     [flush],
@@ -687,60 +667,75 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
   }, [flush])
 
   // Show a toast for a just-completed operation. The snapshot for the undo
-  // is the one commit() took before the operation this follows. Delete
-  // undos and notices coexist: each toast has its own window.
+  // is the one commit() took before the operation this follows, pinned into
+  // the entry so later commits cannot redirect it. Delete undos and notices
+  // coexist, and several notices can stack: each toast has its own window.
   const notifyAction = useCallback(
-    (message: string, afterUndo?: () => void) => {
-      noticeRef.current = { id: newId(), message }
-      afterUndoRef.current = afterUndo ?? null
-      // Pin the snapshot commit() just took: this is the state the undo
-      // must restore, whatever commits happen before the undo is clicked.
-      noticeSnapshotRef.current = preStateRef.current
+    (message: string, reopen?: ReopenRequest) => {
+      noticesRef.current = [
+        {
+          id: newId(),
+          message,
+          snapshot: preStateRef.current,
+          reopen: reopen ?? null,
+          seq: seqRef.current,
+        },
+        ...noticesRef.current,
+      ]
       flush()
     },
     [flush],
   )
 
-  const undoNoticeAction = useCallback(() => {
-    if (!noticeRef.current) return
-    const pre = noticeSnapshotRef.current
-    if (pre) {
-      stateRef.current = {
-        ...stateRef.current,
-        store: pre,
-        error: null,
+  const undoNoticeAction = useCallback(
+    (id: string): ReopenRequest | null => {
+      const entry = noticesRef.current.find((n) => n.id === id)
+      if (!entry) return null
+      noticesRef.current = noticesRef.current.filter((n) => n.id !== id)
+      const pre = entry.snapshot
+      if (pre) {
+        stateRef.current = {
+          ...stateRef.current,
+          store: pre,
+          error: null,
+        }
+        // A delete stamped after this notice's sequence happened inside its
+        // window; the restore rolls it back, so drop the delete-undo record
+        // (a delete from before the snapshot is independent and kept).
+        if (deletedRef.current && deletedSeqRef.current > entry.seq) {
+          deletedRef.current = null
+        }
+        if (entry.reopen) {
+          // Hand the draft to the form layer; the originating form consumes
+          // it on (re)mount, so it survives route changes.
+          pendingReopenRef.current = entry.reopen
+          reopenTickRef.current += 1
+        }
       }
-      // The snapshot restore may have re-inserted a record a pending
-      // delete-undo still points at (the delete happened inside the same
-      // window). Drop that stale record so a later delete-undo cannot splice
-      // a second copy with the same id in.
-      if (
-        deletedRef.current &&
-        deletedRecordExists(stateRef.current.store, deletedRef.current)
-      ) {
-        deletedRef.current = null
-      }
-    }
-    noticeRef.current = null
-    const after = afterUndoRef.current
-    afterUndoRef.current = null
-    // The snapshot is spent; never leave it around for a later undo to
-    // restore by accident.
-    preStateRef.current = null
-    noticeSnapshotRef.current = null
-    flush()
-    // Reopen the originating form (add forms refill their draft) after the
-    // store has rolled back.
-    after?.()
-  }, [flush])
+      flush()
+      return entry.reopen
+    },
+    [flush],
+  )
 
-  const clearNoticeAction = useCallback(() => {
-    noticeRef.current = null
-    afterUndoRef.current = null
-    preStateRef.current = null
-    noticeSnapshotRef.current = null
-    flush()
-  }, [flush])
+  const clearNoticeAction = useCallback(
+    (id: string) => {
+      noticesRef.current = noticesRef.current.filter((n) => n.id !== id)
+      flush()
+    },
+    [flush],
+  )
+
+  // The originating form takes the pending reopen request it matches; a
+  // request is consumed exactly once.
+  const takeReopenAction = useCallback((form: string) => {
+    const req = pendingReopenRef.current
+    if (req && req.form === form) {
+      pendingReopenRef.current = null
+      return req
+    }
+    return null
+  }, [])
 
   const createTemplateAction = useCallback(
     (payload: AddTemplatePayload) => {
@@ -860,10 +855,9 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
 
   const resetStore = useCallback(() => {
     deletedRef.current = null
-    noticeRef.current = null
-    afterUndoRef.current = null
+    noticesRef.current = []
     preStateRef.current = null
-    noticeSnapshotRef.current = null
+    pendingReopenRef.current = null
     stateRef.current = {
       store: createEmptyStore(),
       error: null,
@@ -1535,7 +1529,8 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       netWorth: nw,
       error: stateRef.current.error,
       lastDeleted: deletedRef.current,
-      notice: noticeRef.current,
+      notices: noticesRef.current,
+      reopenTick: reopenTickRef.current,
       refresh: flush,
       addAccount: addAccountAction,
       removeAccount: removeAccountAction,
@@ -1548,6 +1543,7 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       notify: notifyAction,
       undoNotice: undoNoticeAction,
       clearNotice: clearNoticeAction,
+      takeReopen: takeReopenAction,
       createTemplate: createTemplateAction,
       updateTemplate: updateTemplateAction,
       markAsPaid: markAsPaidAction,
@@ -1605,7 +1601,8 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
     o.netWorth = nw
     o.error = stateRef.current.error
     o.lastDeleted = deletedRef.current
-    o.notice = noticeRef.current
+    o.notices = noticesRef.current
+    o.reopenTick = reopenTickRef.current
   }
   return objRef.current
 }

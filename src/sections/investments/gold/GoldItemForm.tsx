@@ -16,6 +16,7 @@ import type { StoreApi } from '../../../core/useStore'
 import type {
   GoldInvestment,
   GoldItem,
+  GoldItemDraft,
   GoldItemForm as GoldForm,
   GoldKarat,
   GoldColor,
@@ -27,11 +28,12 @@ interface Props {
   investment: GoldInvestment
   // The item being edited, or null when adding a new one.
   item: GoldItem | null
-  // When provided the parent keeps this component mounted across saves:
-  // save() calls it instead of onClose(), and the parent's undo reopens the
-  // form with this draft still filled in.
-  onSaved?: () => void
-  open?: boolean
+  // A submitted draft to refill an add-form with when an undo reopens it.
+  // Ignored when editing an existing item.
+  draft?: GoldItemDraft
+  // Called with the submitted draft after a save; the parent decides what
+  // the toast offers (an undo reopen carries the draft back).
+  onSaved?: (draft: GoldItemDraft) => void
   onClose: () => void
 }
 
@@ -43,25 +45,37 @@ export const GoldItemForm = ({
   store,
   investment,
   item,
+  draft,
   onSaved,
-  open = true,
   onClose,
 }: Props) => {
-  const [name, setName] = useState(item?.name ?? '')
-  const [form, setForm] = useState<GoldForm>(item?.form ?? 'coin')
-  const [karat, setKarat] = useState<GoldKarat>(item?.karat ?? 22)
-  const [weight, setWeight] = useState(item ? String(item.weightGrams) : '')
-  const [color, setColor] = useState<GoldColor | ''>(item?.color ?? '')
-  const [broker, setBroker] = useState(item?.broker ?? '')
-  const [storage, setStorage] = useState(item?.storage ?? '')
-  const [photos, setPhotos] = useState(item?.photos ?? '')
-  const [purchaseDate, setPurchaseDate] = useState(item?.purchaseDate ?? '')
+  // An add-form initialised from an undo-reopen draft keeps its submitted
+  // values; every other open starts fresh.
+  const [name, setName] = useState(item?.name ?? draft?.name ?? '')
+  const [form, setForm] = useState<GoldForm>(item?.form ?? draft?.form ?? 'coin')
+  const [karat, setKarat] = useState<GoldKarat>(
+    item?.karat ?? draft?.karat ?? 22,
+  )
+  const [weight, setWeight] = useState(
+    item ? String(item.weightGrams) : (draft?.weight ?? ''),
+  )
+  const [color, setColor] = useState<GoldColor | ''>(
+    item?.color ?? draft?.color ?? '',
+  )
+  const [broker, setBroker] = useState(item?.broker ?? draft?.broker ?? '')
+  const [storage, setStorage] = useState(
+    item?.storage ?? draft?.storage ?? '',
+  )
+  const [photos, setPhotos] = useState(item?.photos ?? draft?.photos ?? '')
+  const [purchaseDate, setPurchaseDate] = useState(
+    item?.purchaseDate ?? draft?.purchaseDate ?? '',
+  )
   const [purchasePrice, setPurchasePrice] = useState(
     item?.purchasePrice !== null && item?.purchasePrice !== undefined
       ? String(item.purchasePrice)
-      : '',
+      : (draft?.purchasePrice ?? ''),
   )
-  const [notes, setNotes] = useState(item?.notes ?? '')
+  const [notes, setNotes] = useState(item?.notes ?? draft?.notes ?? '')
   const [error, setError] = useState<string | null>(null)
 
   const grams = parseFloat(weight)
@@ -98,8 +112,23 @@ export const GoldItemForm = ({
       } else {
         store.addGoldItem(investment.id, payload)
       }
-      if (onSaved) onSaved()
-      else onClose()
+      if (onSaved) {
+        onSaved({
+          name,
+          form,
+          karat,
+          weight,
+          color,
+          broker,
+          storage,
+          photos,
+          purchaseDate,
+          purchasePrice,
+          notes,
+        })
+      } else {
+        onClose()
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not save the item.')
     }
@@ -107,7 +136,7 @@ export const GoldItemForm = ({
 
   return (
     <Modal
-      open={open}
+      open
       title={item ? `Edit Gold Item – ${item.name || 'Gold item'}` : 'Add Gold Item'}
       onClose={onClose}
     >

@@ -4,6 +4,8 @@
 import { useState } from 'react'
 import { Modal } from '../../ui/Modal'
 import type { StoreApi } from '../../core/useStore'
+import { useReopen } from '../../core/reopen'
+import { useRoutePath } from '../../core/routePath'
 import { CURRENCY } from '../../config'
 import { todayISO } from '../../shared/format'
 import { debtCategoryLabel } from '../../shared/labels'
@@ -11,6 +13,21 @@ import type { DebtCategory } from './types'
 
 interface Props {
   store: StoreApi
+}
+
+// The submitted draft, held by the store so an undo can refill the form
+// with it even after a route change unmounted this component.
+interface DebtDraft {
+  name: string
+  category: DebtCategory
+  amount: string
+  startDate: string
+  emiAmount: string
+  provider: string
+  accountNumber: string
+  tenure: string
+  completionDate: string
+  notes: string
 }
 
 // The debt categories, in form order; the display name comes from the
@@ -54,6 +71,8 @@ export const DebtForm = ({ store }: Props) => {
   const canSave =
     name.trim().length > 0 && Number.isFinite(amt) && amt > 0 && startDate !== ''
 
+  const routePath = useRoutePath()
+
   const save = () => {
     try {
       store.addDebt({
@@ -70,13 +89,44 @@ export const DebtForm = ({ store }: Props) => {
         notes: notes.trim(),
       })
       setOpen(false)
-      // Undo rolls the store back and reopens this form with the draft
-      // still filled in.
-      store.notify('Debt added', () => setOpen(true))
+      // Undo rolls the store back, reactivates this route and reopens the
+      // form with the submitted draft restored; explicit opens stay fresh.
+      store.notify('Debt added', {
+        path: routePath,
+        form: 'debt',
+        draft: {
+          name,
+          category,
+          amount,
+          startDate,
+          emiAmount,
+          provider,
+          accountNumber,
+          tenure,
+          completionDate,
+          notes,
+        },
+      })
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not add debt.')
     }
   }
+
+  useReopen(store, 'debt', (draft) => {
+    const d = draft as DebtDraft
+    setName(d.name)
+    setCategory(d.category)
+    setAmount(d.amount)
+    setStartDate(d.startDate)
+    setEmiAmount(d.emiAmount)
+    setProvider(d.provider)
+    setAccountNumber(d.accountNumber)
+    setTenure(d.tenure)
+    setCompletionDate(d.completionDate)
+    setNotes(d.notes)
+    setError(null)
+    setOpen(true)
+  })
 
   return (
     <>

@@ -1,12 +1,14 @@
 // App-wide toasts for completed operations, stacked bottom-centre. Two
 // independent kinds, each with its own 10-second window:
 // - a delete undo (store.lastDeleted): restores the deleted record;
-// - a completed-operation notice (store.notice): undo rolls the store back
-//   to the snapshot taken before the operation and reopens the originating
-//   form with its draft still filled in.
+// - completed-operation notices (store.notices): undo rolls the store back
+//   to the snapshot pinned when the notice was shown, reactivates the
+//   originating route, and reopens its form with the draft still filled in.
+//   Several notices can stack, each keeping its own undo for its window.
 // A thin bar under each message counts the window down (CSS animation,
 // restarted per toast via its key).
 import { useEffect } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import type { StoreApi } from '../core/useStore'
 import type { DeletedRef, Notice } from '../core/types'
 
@@ -65,21 +67,23 @@ const DeleteToast = ({
 const NoticeToast = ({
   store,
   notice,
+  onUndo,
 }: {
   store: StoreApi
   notice: Notice
+  onUndo: () => void
 }) => {
-  useUndoWindow(!!notice, store.clearNotice)
+  useUndoWindow(!!notice, () => store.clearNotice(notice.id))
   return (
     <div className="undo-toast" role="status">
       <div className="undo-toast-row">
         <span>{notice.message}</span>
-        <button className="text-link primary" onClick={() => store.undoNotice()}>
+        <button className="text-link primary" onClick={onUndo}>
           Undo
         </button>
         <button
           className="icon-btn"
-          onClick={store.clearNotice}
+          onClick={() => store.clearNotice(notice.id)}
           aria-label="Dismiss"
         >
           ✕
@@ -91,8 +95,10 @@ const NoticeToast = ({
 }
 
 export const UndoToast = ({ store }: { store: StoreApi }) => {
-  const { lastDeleted, notice } = store
-  if (!lastDeleted && !notice) return null
+  const navigate = useNavigate()
+  const location = useLocation()
+  const { lastDeleted, notices } = store
+  if (!lastDeleted && notices.length === 0) return null
   return (
     <div className="undo-toasts">
       {/* Keys restart the countdown animation per toast. */}
@@ -103,7 +109,21 @@ export const UndoToast = ({ store }: { store: StoreApi }) => {
           deleted={lastDeleted}
         />
       )}
-      {notice && <NoticeToast key={`notice-${notice.id}`} store={store} notice={notice} />}
+      {notices.map((notice) => (
+        <NoticeToast
+          key={`notice-${notice.id}`}
+          store={store}
+          notice={notice}
+          onUndo={() => {
+            const req = store.undoNotice(notice.id)
+            // Activate the originating route before its form reopens, so a
+            // draft survives a route change made inside the window.
+            if (req && req.path && location.pathname !== req.path) {
+              navigate(req.path)
+            }
+          }}
+        />
+      ))}
     </div>
   )
 }

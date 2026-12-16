@@ -1,5 +1,7 @@
+import type { ReactNode } from 'react'
 import { Route, Routes } from 'react-router-dom'
 import { useStore } from './core/useStore'
+import { RoutePathContext } from './core/routePath'
 import { Layout } from './ui/Layout'
 import { UndoToast } from './ui/UndoToast'
 import { HomePage } from './sections/dashboard/HomePage'
@@ -9,22 +11,40 @@ import { InvestmentsPage } from './sections/investments/InvestmentsPage'
 import { ReportsPage } from './sections/reports/ReportsPage'
 import { TaxPage } from './sections/tax/TaxPage'
 
+// Tag a page with the route path that owns it, so an add form on that page
+// can tell the store which route an undo must activate to reopen it.
+const withRoute = (path: string, node: ReactNode): ReactNode => (
+  <RoutePathContext.Provider value={path}>
+    {node}
+  </RoutePathContext.Provider>
+)
+
 export const App = () => {
   const store = useStore()
   return (
     <>
       <Routes>
         <Route element={<Layout />}>
-          <Route path="/" element={<HomePage store={store} />} />
-          <Route path="/cash-flow" element={<CashFlowPage store={store} />} />
-          <Route path="/accounts" element={<AccountsPage store={store} />} />
+          <Route path="/" element={withRoute('/', <HomePage store={store} />)} />
+          <Route
+            path="/cash-flow"
+            element={withRoute('/cash-flow', <CashFlowPage store={store} />)}
+          />
+          <Route
+            path="/accounts"
+            element={withRoute('/accounts', <AccountsPage store={store} />)}
+          />
           <Route
             path="/investments"
-            element={<InvestmentsPage store={store} />}
+            element={withRoute('/investments', <InvestmentsPage store={store} />)}
           />
-          <Route path="/reports" element={<ReportsPage store={store} />} />
-          <Route path="/tax" element={<TaxPage store={store} />} />
-          <Route path="*" element={<HomePage store={store} />} />
+          <Route
+            path="/reports"
+            element={withRoute('/reports', <ReportsPage store={store} />)}
+          />
+          <Route path="/tax" element={withRoute('/tax', <TaxPage store={store} />)} />
+          {/* The fallback renders the dashboard; its forms reopen on "/". */}
+          <Route path="*" element={withRoute('/', <HomePage store={store} />)} />
         </Route>
       </Routes>
       <UndoToast store={store} />

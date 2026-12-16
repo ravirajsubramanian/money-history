@@ -9,12 +9,14 @@ import {
   goldKaratLabel,
 } from '../../../shared/labels'
 import type { StoreApi } from '../../../core/useStore'
+import { useReopen } from '../../../core/reopen'
+import { useRoutePath } from '../../../core/routePath'
 import type { Investment } from '../types'
 import { goldHoldingValue, goldItemValue } from './logic'
 import { GoldItemForm } from './GoldItemForm'
 import { GoldSaleModal } from './GoldSaleModal'
 import { EditNameModal } from '../EditNameModal'
-import type { GoldItem } from './types'
+import type { GoldItem, GoldItemDraft } from './types'
 
 interface Props {
   store: StoreApi
@@ -24,18 +26,33 @@ interface Props {
 export const GoldInvestmentItem = ({ store, inv }: Props) => {
   const [deleting, setDeleting] = useState(false)
   const [editing, setEditing] = useState(false)
+  // The active item form; an added item's submitted draft is kept by the
+  // store (see the reopen below), so cancelling or replacing this form
+  // never discards the undo reopen's draft.
   const [goldItemForm, setGoldItemForm] = useState<{
     item: GoldItem | null // null = adding a new item
-    open: boolean // false = saved; kept mounted so an undo can reopen it
-    // Bumped on every explicit open so the form remounts with a fresh
-    // draft; the undo reopen keeps the same nonce, preserving its draft.
+    draft?: GoldItemDraft // set when an undo reopens an add
+    // Bumped on every open so the form remounts with a fresh draft.
     nonce: number
   } | null>(null)
   const openNonce = useRef(0)
+  const routePath = useRoutePath()
+  const reopenId = `gold-item:${inv.id}`
   const openGoldItemForm = (item: GoldItem | null) => {
     openNonce.current += 1
-    setGoldItemForm({ item, open: true, nonce: openNonce.current })
+    setGoldItemForm({ item, nonce: openNonce.current })
   }
+  // An undo of "Gold item added" reopens this form with the submitted draft
+  // restored — even if another form was opened and canceled meanwhile, or
+  // the route changed in the window.
+  useReopen(store, reopenId, (draft) => {
+    openNonce.current += 1
+    setGoldItemForm({
+      item: null,
+      draft: draft as GoldItemDraft,
+      nonce: openNonce.current,
+    })
+  })
   const [sellingGold, setSellingGold] = useState<GoldItem | null>(null)
   const [deletingGoldItem, setDeletingGoldItem] = useState<GoldItem | null>(
     null,
@@ -134,19 +151,24 @@ export const GoldInvestmentItem = ({ store, inv }: Props) => {
       {goldItemForm && (
         <GoldItemForm
           key={`${goldItemForm.item?.id ?? 'new'}-${goldItemForm.nonce}`}
-          open={goldItemForm.open}
           store={store}
           investment={inv}
           item={goldItemForm.item}
+          draft={goldItemForm.draft}
           onClose={() => setGoldItemForm(null)}
-          onSaved={() => {
-            // Keep the draft mounted and offer a 10-second undo: undoing
-            // rolls the store back and reopens the form filled in.
-            setGoldItemForm((f) => (f ? { ...f, open: false } : f))
-            store.notify(
-              goldItemForm.item ? 'Gold item updated' : 'Gold item added',
-              () => setGoldItemForm((f) => (f ? { ...f, open: true } : f)),
-            )
+          onSaved={(draft) => {
+            setGoldItemForm(null)
+            if (goldItemForm.item) {
+              store.notify('Gold item updated')
+            } else {
+              // The store holds the submitted draft: undoing rolls the
+              // store back and reopens this form filled in.
+              store.notify('Gold item added', {
+                path: routePath,
+                form: reopenId,
+                draft,
+              })
+            }
           }}
         />
       )}

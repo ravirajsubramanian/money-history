@@ -175,7 +175,8 @@ export const EditDebtModal = ({ store, debt, onClose }: Props) => {
       </div>
 
       <p className="muted small">
-        The payment history is never changed here, and edits cannot be undone.
+        The payment history is never changed here. The edit can be undone for
+        10 seconds via the notification toast.
       </p>
 
       {error && <div className="error-banner">{error}</div>}

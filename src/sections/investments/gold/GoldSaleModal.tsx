@@ -50,11 +50,11 @@ export const GoldSaleModal = ({ store, investment, item, onClose }: Props) => {
   return (
     <Modal
       open
-      title={`Sell ${item.name}`}
+      title={`Sell ${item.name || 'Gold item'}`}
       onClose={onClose}
     >
       <p className="muted small">
-        {item.name} is currently worth{' '}
+        {item.name || 'Gold item'} is currently worth{' '}
         {formatCurrency(goldItemValue(item), investment.currency)} at the
         current rates. Selling removes it from your holdings and pays the
         proceeds into a bank account.

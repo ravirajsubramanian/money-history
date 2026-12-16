@@ -4,9 +4,11 @@
 // payload builder in its own folder; securities and gold need no fields
 // beyond the shared name (securities start empty; gold holdings take their
 // items one at a time on the holding card).
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Modal } from '../../ui/Modal'
 import type { StoreApi } from '../../core/useStore'
+import { useReopen } from '../../core/reopen'
+import { useRoutePath } from '../../core/routePath'
 import { CURRENCY } from '../../config'
 import { todayISO } from '../../shared/format'
 import {
@@ -58,6 +60,17 @@ import {
 
 interface Props {
   store: StoreApi
+}
+
+// The submitted draft, held by the store so an undo can refill the form
+// with it (including the step it was on) even after a route change
+// unmounted this component.
+interface InvestmentDraft {
+  assetClass: AssetClass
+  kind: InvestmentKind
+  values: InvestmentFormValues
+  bondValues: BondFormValues
+  realEstateValues: RealEstateFormValues
 }
 
 type InvestmentKind =
@@ -123,6 +136,12 @@ const ASSET_CLASS_KINDS: Record<AssetClass, InvestmentKind[]> = {
 
 const ASSET_CLASSES = Object.keys(ASSET_CLASS_LABEL) as AssetClass[]
 
+// The first control of the asset-class step: the back link when there is
+// one, otherwise the first field. Used to move keyboard focus off the
+// removed class buttons after the step renders.
+const FOCUSABLE =
+  'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+
 const initialValues = (): InvestmentFormValues => ({
   name: '',
   principal: '',
@@ -149,6 +168,15 @@ export const InvestmentForm = ({ store }: Props) => {
   const [realEstateValues, setRealEstateValues] =
     useState<RealEstateFormValues>(emptyRealEstateValues)
   const [error, setError] = useState<string | null>(null)
+  const routePath = useRoutePath()
+  // The asset-class step's container: after choosing a class the class
+  // buttons unmount and focus would fall to the page, so focus moves to
+  // the first control of the new step once it has rendered.
+  const stepRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open || !assetClass) return
+    stepRef.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus()
+  }, [assetClass, open])
 
   const update = (patch: Partial<InvestmentFormValues>) =>
     setValues((v) => ({ ...v, ...patch }))
@@ -246,13 +274,31 @@ export const InvestmentForm = ({ store }: Props) => {
         })
       }
       setOpen(false)
-      store.notify(savedMessage, () => setOpen(true))
+      // Undo rolls the store back, reactivates this route and reopens the
+      // form on the same step with the submitted draft restored; explicit
+      // opens stay fresh.
+      store.notify(savedMessage, {
+        path: routePath,
+        form: 'investment',
+        draft: { assetClass, kind, values, bondValues, realEstateValues },
+      })
     } catch (e) {
       setError(
         e instanceof Error ? e.message : 'Could not create investment.',
       )
     }
   }
+
+  useReopen(store, 'investment', (draft) => {
+    const d = draft as InvestmentDraft
+    setAssetClass(d.assetClass)
+    setKind(d.kind)
+    setValues(d.values)
+    setBondValues(d.bondValues)
+    setRealEstateValues(d.realEstateValues)
+    setError(null)
+    setOpen(true)
+  })
 
   const kinds = assetClass ? ASSET_CLASS_KINDS[assetClass] : []
   const title = assetClass
@@ -289,7 +335,7 @@ export const InvestmentForm = ({ store }: Props) => {
             </div>
           </>
         ) : (
-          <>
+          <div ref={stepRef}>
             {kinds.length > 1 && (
               <button
                 type="button"
@@ -433,7 +479,7 @@ export const InvestmentForm = ({ store }: Props) => {
                       : 'Add investment'}
               </button>
             </div>
-          </>
+          </div>
         )}
       </Modal>
     </>

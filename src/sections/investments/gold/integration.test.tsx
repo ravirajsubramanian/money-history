@@ -415,12 +415,64 @@ describe('gold UI flow', () => {
     })
 
     // The next explicit open is a fresh form, not the previous draft (the
-    // draft only survives the undo reopen, which keeps the same key).
+    // draft only survives the undo reopen, which the store holds).
     fireEvent.click(
       screen.getByRole('button', { name: 'Add gold item to Family Gold' }),
     )
     expect(
       (screen.getByLabelText('Weight (grams) *') as HTMLInputElement).value,
     ).toBe('')
+  })
+
+  it('undo of an added item reopens the form with its draft even after another form was opened and canceled', async () => {
+    const store = mount((s) => <InvestmentsPage store={s} />, { router: true })
+    seedBank(store)
+    seedGold(store)
+
+    // Add an item with a distinctive draft.
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Add gold item to Family Gold' }),
+    )
+    fireEvent.change(screen.getByLabelText('Gold colour *'), {
+      target: { value: 'yellow' },
+    })
+    fireEvent.change(screen.getByLabelText('Weight (grams) *'), {
+      target: { value: '7' },
+    })
+    fireEvent.change(screen.getByLabelText('Item identity'), {
+      target: { value: 'Bridal set' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Add item' }))
+    await waitFor(() => {
+      expect(goldOf(store).items).toHaveLength(2)
+    })
+
+    // Open another add form, type a different draft, and cancel it: the
+    // saved draft is held by the store, not by the active form.
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Add gold item to Family Gold' }),
+    )
+    fireEvent.change(screen.getByLabelText('Weight (grams) *'), {
+      target: { value: '9' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    // Undo the add: the store rolls back and the form reopens with the
+    // submitted draft, not the canceled one and not a fresh form.
+    act(() => {
+      store.undoNotice(store.notices[0].id)
+    })
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: 'Add item' }),
+      ).toBeInTheDocument(),
+    )
+    expect(
+      (screen.getByLabelText('Weight (grams) *') as HTMLInputElement).value,
+    ).toBe('7')
+    expect(
+      (screen.getByLabelText('Item identity') as HTMLInputElement).value,
+    ).toBe('Bridal set')
+    expect(goldOf(store).items).toHaveLength(1)
   })
 })
