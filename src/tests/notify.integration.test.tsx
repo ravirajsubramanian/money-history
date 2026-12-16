@@ -4,7 +4,7 @@
 // in; the toast auto-dismisses after the window.
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { useStore } from '../core/useStore'
 import { AccountsPage } from '../sections/accounts/AccountsPage'
@@ -140,5 +140,76 @@ describe('completed-operation notification', () => {
     // Both toasts are on screen: the delete undo and the add notice.
     expect(screen.getByText('Account deleted.')).toBeInTheDocument()
     expect(screen.getByText('Account added')).toBeInTheDocument()
+  })
+  it('notice undo drops a delete-undo record the restore already reversed', async () => {
+    const { store } = mountPage()
+
+    // Seed an account, then add a second one through the UI (notice).
+    act(() => {
+      store.addAccount({
+        name: 'Seed Account',
+        bank: 'HDFC Bank',
+        currency: 'INR',
+        openingBalance: 0,
+      })
+    })
+    fireEvent.click(screen.getByRole('button', { name: '+ Add Account' }))
+    fireEvent.change(screen.getByLabelText('Account name *'), {
+      target: { value: 'Draft Account' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Add account' }))
+    await waitFor(() => expect(store.accounts).toHaveLength(2))
+
+    // Delete the seeded account through the UI (delete undo record set).
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Seed Account' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete account' }))
+    await waitFor(() => expect(store.accounts).toHaveLength(1))
+    expect(screen.getByText('Account deleted.')).toBeInTheDocument()
+
+    // Undo the add notice: the store rolls back to before the add, which
+    // re-inserts the deleted account. The stale delete-undo record must be
+    // dropped so the account can never be restored a second time.
+    const addedToast = screen
+      .getByText('Account added')
+      .closest('.undo-toast') as HTMLElement
+    fireEvent.click(
+      within(addedToast).getByRole('button', { name: 'Undo' }),
+    )
+    await waitFor(() =>
+      expect(screen.queryByText('Account deleted.')).not.toBeInTheDocument(),
+    )
+
+    // The seeded account is back exactly once; the draft add is gone.
+    const seeds = store.accounts.filter((a) => a.name === 'Seed Account')
+    expect(seeds).toHaveLength(1)
+    expect(store.accounts.map((a) => a.name)).toEqual(['Seed Account'])
+  })
+
+  it('notice undo reverts everything committed inside its window', async () => {
+    const { store } = mountPage()
+
+    // Add an account through the UI (notice), then commit another change
+    // directly through the store before clicking undo.
+    fireEvent.click(screen.getByRole('button', { name: '+ Add Account' }))
+    fireEvent.change(screen.getByLabelText('Account name *'), {
+      target: { value: 'Draft Account' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Add account' }))
+    await waitFor(() => expect(store.accounts).toHaveLength(1))
+    act(() => {
+      store.addAccount({
+        name: 'Later Account',
+        bank: 'Axis Bank',
+        currency: 'INR',
+        openingBalance: 0,
+      })
+    })
+    await waitFor(() => expect(store.accounts).toHaveLength(2))
+
+    // The snapshot restore rolls the store back to before the noticed add —
+    // the accepted window semantics: anything committed inside the window
+    // is reverted too.
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(store.accounts).toHaveLength(0))
   })
 })

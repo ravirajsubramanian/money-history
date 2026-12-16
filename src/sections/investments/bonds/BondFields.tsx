@@ -4,8 +4,9 @@
 // field JSX live here; the save dispatch lives in InvestmentForm.
 import { COUPON_FREQUENCY_LABEL } from '../../../shared/labels'
 import { todayISO } from '../../../shared/format'
+import { CURRENCY } from '../../../config'
 import type { Account } from '../../accounts/types'
-import type { CouponFrequency } from './types'
+import type { AddBondPayload, CouponFrequency } from './types'
 
 // The string-state bag the bond fields drive; parsed at save time.
 export interface BondFormValues {
@@ -53,6 +54,22 @@ export const canSaveBond = (values: BondFormValues): boolean => {
     price >= 0
   )
 }
+
+// The store payload for a new bond: the string bag parsed at save time.
+// Callers gate on canSaveBond first.
+export const bondPayload = (values: BondFormValues): AddBondPayload => ({
+  name: values.name.trim(),
+  currency: CURRENCY,
+  issuer: values.issuer.trim(),
+  faceValuePerUnit: parseFloat(values.faceValuePerUnit),
+  couponRatePct: parseFloat(values.couponRatePct),
+  couponFrequency: values.couponFrequency,
+  issueDate: values.issueDate,
+  maturityDate: values.maturityDate,
+  fundingAccountId: values.fundingAccountId,
+  initialUnits: parseFloat(values.initialUnits),
+  initialUnitPrice: parseFloat(values.initialUnitPrice),
+})
 
 interface Props {
   values: BondFormValues

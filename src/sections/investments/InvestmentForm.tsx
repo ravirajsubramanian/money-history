@@ -43,6 +43,7 @@ import {
 } from './foreign/ForeignHoldingFields'
 import {
   BondFields,
+  bondPayload,
   canSaveBond,
   emptyBondValues,
   type BondFormValues,
@@ -51,6 +52,7 @@ import {
   RealEstateFields,
   canSaveRealEstate,
   emptyRealEstateValues,
+  realEstatePayload,
   type RealEstateFormValues,
 } from './real-estate/RealEstateFields'
 
@@ -225,32 +227,11 @@ export const InvestmentForm = ({ store }: Props) => {
       } else if (kind === 'recurring_deposit') {
         store.addRecurringDeposit(recurringDepositPayload(values))
       } else if (kind === 'bond') {
-        store.addBond({
-          name: bondValues.name.trim(),
-          currency: CURRENCY,
-          issuer: bondValues.issuer.trim(),
-          faceValuePerUnit: parseFloat(bondValues.faceValuePerUnit),
-          couponRatePct: parseFloat(bondValues.couponRatePct),
-          couponFrequency: bondValues.couponFrequency,
-          issueDate: bondValues.issueDate,
-          maturityDate: bondValues.maturityDate,
-          fundingAccountId: bondValues.fundingAccountId,
-          initialUnits: parseFloat(bondValues.initialUnits),
-          initialUnitPrice: parseFloat(bondValues.initialUnitPrice),
-        })
+        store.addBond(bondPayload(bondValues))
       } else if (kind === 'gold') {
         store.addGold({ name: values.name.trim(), currency: CURRENCY })
       } else if (kind === 'real_estate') {
-        store.addRealEstate({
-          name: realEstateValues.name.trim(),
-          currency: CURRENCY,
-          yieldsIncome: realEstateValues.yieldsIncome,
-          location: realEstateValues.location.trim(),
-          purchasePrice: parseFloat(realEstateValues.purchasePrice),
-          purchaseDate: realEstateValues.purchaseDate,
-          fundingAccountId: realEstateValues.fundingAccountId || null,
-          notes: realEstateValues.notes.trim(),
-        })
+        store.addRealEstate(realEstatePayload(realEstateValues))
       } else if (isLockIn) {
         store.addLockInInvestment(lockInPayload(kind, values))
       } else if (isRetirement) {
@@ -286,24 +267,38 @@ export const InvestmentForm = ({ store }: Props) => {
       <Modal open={open} title={title} onClose={() => setOpen(false)}>
         {!assetClass ? (
           // Step 1: choose the asset class.
-          <div className="asset-class-list">
-            {ASSET_CLASSES.map((c) => (
-              <button
-                key={c}
-                type="button"
-                className="asset-class-btn"
-                aria-label={ASSET_CLASS_LABEL[c]}
-                onClick={() => chooseClass(c)}
-              >
-                <span className="asset-class-name">{ASSET_CLASS_LABEL[c]}</span>
-                <span className="asset-class-hint muted small">
-                  {ASSET_CLASS_HINT[c]}
-                </span>
-              </button>
-            ))}
-          </div>
+          <>
+            <p className="muted small">Choose an asset class</p>
+            <div className="asset-class-list">
+              {ASSET_CLASSES.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  className="asset-class-btn"
+                  aria-label={ASSET_CLASS_LABEL[c]}
+                  onClick={() => chooseClass(c)}
+                >
+                  <span className="asset-class-name">
+                    {ASSET_CLASS_LABEL[c]}
+                  </span>
+                  <span className="asset-class-hint muted small">
+                    {ASSET_CLASS_HINT[c]}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </>
         ) : (
           <>
+            {kinds.length > 1 && (
+              <button
+                type="button"
+                className="text-link"
+                onClick={() => setAssetClass(null)}
+              >
+                ← Back to asset classes
+              </button>
+            )}
             {kinds.length > 1 && (
               <div className="field">
                 <label>Investment kind</label>

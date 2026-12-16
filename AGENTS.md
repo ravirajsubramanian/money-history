@@ -31,8 +31,9 @@ Money moves through a set of accounts. The flow is:
 - A debt is editable from its card in the Debts section (name, category,
   amount, dates, EMI and the reference details); the id, currency and
   payment history never change, edits that would strand a recorded payment
-  or drop the amount below what was repaid are refused, and — like
-  investment edits — they have no undo.
+  or drop the amount below what was repaid are refused. Like other edits,
+  a debt edit can be undone for 10 seconds through the notification toast
+  (no dedicated undo record).
 - Credit cards are **accounts**, not debts: they are listed in the Debts
   section but keep their account properties (bills, payoffs via transfers).
   The same card is never modelled as both. The Accounts page and the add
@@ -114,7 +115,9 @@ Money moves through a set of accounts. The flow is:
   rates move). The item form requires weight, karat and gold colour;
   item identity (name), stock broker / dealer, storage, photo links,
   purchase date/price and notes are optional reference details that never
-  affect the value (records saved before these fields existed stay valid).
+  affect the value (records saved before these fields existed stay valid;
+  an older item saved without a colour is asked for one when it is next
+  edited, like the FD interest rate).
   Selling an item pays its proceeds into a tracked bank account and stops it
   counting towards net worth.
 - RSUs and foreign investments in stocks/ETFs are holdings whose value is
@@ -149,8 +152,10 @@ Money moves through a set of accounts. The flow is:
   the originating form with the draft still filled in, so a corrected
   submission is one click away. Delete operations keep their dedicated undo
   record (with its cross-checks); a delete toast and a notice toast can be
-  on screen at the same time. The undo is a plain snapshot restore, so it
-  also reverts anything else committed inside the window — acceptable for a
+  on screen at the same time — and when a notice undo rolls back past a
+  delete, the now-stale delete-undo record is dropped so the record can
+  never be restored twice. The undo is a plain snapshot restore, so it also
+  reverts anything else committed inside the window — acceptable for a
   single-user tool.
 
 ## History

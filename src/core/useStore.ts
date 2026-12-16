@@ -188,6 +188,56 @@ type StorageState = {
   viewedYearMonth: string // ISO YYYY-MM or '' (empty = "now")
 }
 
+// Whether a delete-undo record's item is present in the store (by id).
+// Used after a snapshot restore: the restore may have re-inserted a record
+// that a pending delete-undo still points at, and undoing that delete on
+// top would splice a second copy with the same id in.
+const deletedRecordExists = (store: Store, deleted: DeletedRef): boolean => {
+  const has = (items: { id: string }[] | undefined, id: string): boolean =>
+    !!items && items.some((x) => x.id === id)
+  switch (deleted.kind) {
+    case 'action':
+      return has(store.actions, deleted.item.id)
+    case 'account':
+      return has(store.accounts, deleted.item.id)
+    case 'template':
+      return has(store.templates, deleted.item.id)
+    case 'repeat':
+      // Pending repeats are derived, never stored.
+      return false
+    case 'investment':
+      return has(store.investments, deleted.item.id)
+    case 'debt':
+      return has(store.debts, deleted.item.id)
+    case 'advance_tax':
+      return has(store.tax.advanceTaxes, deleted.item.id)
+    case 'bond_transaction': {
+      const inv = store.investments.find((i) => i.id === deleted.investmentId)
+      return inv && inv.type === 'bond'
+        ? has(inv.transactions, deleted.item.id)
+        : false
+    }
+    case 'rd_deposit': {
+      const inv = store.investments.find((i) => i.id === deleted.investmentId)
+      return inv && inv.type === 'recurring_deposit'
+        ? has(inv.deposits, deleted.item.id)
+        : false
+    }
+    case 'gold_item': {
+      const inv = store.investments.find((i) => i.id === deleted.investmentId)
+      return inv && inv.type === 'gold'
+        ? has(inv.items, deleted.item.id)
+        : false
+    }
+    case 'transaction': {
+      const inv = store.investments.find((i) => i.id === deleted.investmentId)
+      return inv && (inv.type === 'stock' || inv.type === 'mutual_fund')
+        ? has(inv.transactions, deleted.item.id)
+        : false
+    }
+  }
+}
+
 export const useStore = (_mountKey: number = 0): StoreApi => {
   const [, setTick] = useState(0)
   const stateRef = useRef<StorageState>({
@@ -199,10 +249,12 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
   const deletedRef = useRef<DeletedRef | null>(null)
   // Session-only: the latest completed-operation notice and its undo
   // support. preStateRef holds the store snapshot taken before the most
-  // recent commit, which undoNotice restores.
+  // recent commit; notify pins a copy of it into noticeSnapshotRef so a
+  // later commit cannot redirect the undo at the wrong snapshot.
   const noticeRef = useRef<Notice | null>(null)
   const afterUndoRef = useRef<(() => void) | null>(null)
   const preStateRef = useRef<Store | null>(null)
+  const noticeSnapshotRef = useRef<Store | null>(null)
 
   // Persist to localStorage whenever the store changes.
   useEffect(() => {
@@ -641,6 +693,9 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
     (message: string, afterUndo?: () => void) => {
       noticeRef.current = { id: newId(), message }
       afterUndoRef.current = afterUndo ?? null
+      // Pin the snapshot commit() just took: this is the state the undo
+      // must restore, whatever commits happen before the undo is clicked.
+      noticeSnapshotRef.current = preStateRef.current
       flush()
     },
     [flush],
@@ -648,17 +703,31 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
 
   const undoNoticeAction = useCallback(() => {
     if (!noticeRef.current) return
-    const pre = preStateRef.current
+    const pre = noticeSnapshotRef.current
     if (pre) {
       stateRef.current = {
         ...stateRef.current,
         store: pre,
         error: null,
       }
+      // The snapshot restore may have re-inserted a record a pending
+      // delete-undo still points at (the delete happened inside the same
+      // window). Drop that stale record so a later delete-undo cannot splice
+      // a second copy with the same id in.
+      if (
+        deletedRef.current &&
+        deletedRecordExists(stateRef.current.store, deletedRef.current)
+      ) {
+        deletedRef.current = null
+      }
     }
     noticeRef.current = null
     const after = afterUndoRef.current
     afterUndoRef.current = null
+    // The snapshot is spent; never leave it around for a later undo to
+    // restore by accident.
+    preStateRef.current = null
+    noticeSnapshotRef.current = null
     flush()
     // Reopen the originating form (add forms refill their draft) after the
     // store has rolled back.
@@ -668,6 +737,8 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
   const clearNoticeAction = useCallback(() => {
     noticeRef.current = null
     afterUndoRef.current = null
+    preStateRef.current = null
+    noticeSnapshotRef.current = null
     flush()
   }, [flush])
 
@@ -792,6 +863,7 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
     noticeRef.current = null
     afterUndoRef.current = null
     preStateRef.current = null
+    noticeSnapshotRef.current = null
     stateRef.current = {
       store: createEmptyStore(),
       error: null,

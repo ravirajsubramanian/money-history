@@ -4,7 +4,9 @@
 // account; "no transaction" records a property with no tracked funding.
 // Readiness lives here; the save dispatch lives in InvestmentForm.
 import { todayISO } from '../../../shared/format'
+import { CURRENCY } from '../../../config'
 import type { Account } from '../../accounts/types'
+import type { AddRealEstatePayload } from './types'
 
 // The string-state bag the real-estate fields drive; parsed at save time.
 export interface RealEstateFormValues {
@@ -36,6 +38,21 @@ export const canSaveRealEstate = (values: RealEstateFormValues): boolean => {
     values.purchaseDate !== ''
   )
 }
+
+// The store payload for a new property: the string bag parsed at save
+// time. Callers gate on canSaveRealEstate first.
+export const realEstatePayload = (
+  values: RealEstateFormValues,
+): AddRealEstatePayload => ({
+  name: values.name.trim(),
+  currency: CURRENCY,
+  yieldsIncome: values.yieldsIncome,
+  location: values.location.trim(),
+  purchasePrice: parseFloat(values.purchasePrice),
+  purchaseDate: values.purchaseDate,
+  fundingAccountId: values.fundingAccountId || null,
+  notes: values.notes.trim(),
+})
 
 interface Props {
   values: RealEstateFormValues

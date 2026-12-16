@@ -1,6 +1,6 @@
 // One gold holding in the investments list: its item list, the add/edit
 // item and sale modals, and its delete confirmations.
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Modal } from '../../../ui/Modal'
 import { formatCurrency, formatDate, formatUnits } from '../../../shared/format'
 import {
@@ -27,7 +27,15 @@ export const GoldInvestmentItem = ({ store, inv }: Props) => {
   const [goldItemForm, setGoldItemForm] = useState<{
     item: GoldItem | null // null = adding a new item
     open: boolean // false = saved; kept mounted so an undo can reopen it
+    // Bumped on every explicit open so the form remounts with a fresh
+    // draft; the undo reopen keeps the same nonce, preserving its draft.
+    nonce: number
   } | null>(null)
+  const openNonce = useRef(0)
+  const openGoldItemForm = (item: GoldItem | null) => {
+    openNonce.current += 1
+    setGoldItemForm({ item, open: true, nonce: openNonce.current })
+  }
   const [sellingGold, setSellingGold] = useState<GoldItem | null>(null)
   const [deletingGoldItem, setDeletingGoldItem] = useState<GoldItem | null>(
     null,
@@ -60,7 +68,7 @@ export const GoldInvestmentItem = ({ store, inv }: Props) => {
               {it.notes ? ` · ${it.notes}` : ''}{' '}
               <button
                 className="text-link"
-                onClick={() => setGoldItemForm({ item: it, open: true })}
+                onClick={() => openGoldItemForm(it)}
                 aria-label={`Edit ${it.name || 'gold item'}`}
               >
                 Edit
@@ -89,7 +97,7 @@ export const GoldInvestmentItem = ({ store, inv }: Props) => {
         </ul>
         <button
           className="text-link"
-          onClick={() => setGoldItemForm({ item: null, open: true })}
+          onClick={() => openGoldItemForm(null)}
           aria-label={`Add gold item to ${inv.name}`}
         >
           + Add item
@@ -125,7 +133,7 @@ export const GoldInvestmentItem = ({ store, inv }: Props) => {
       )}
       {goldItemForm && (
         <GoldItemForm
-          key={goldItemForm.item?.id ?? 'new'}
+          key={`${goldItemForm.item?.id ?? 'new'}-${goldItemForm.nonce}`}
           open={goldItemForm.open}
           store={store}
           investment={inv}
