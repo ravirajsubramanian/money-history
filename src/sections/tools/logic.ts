@@ -15,6 +15,7 @@ import type {
 } from './types'
 import { newId } from '../../shared/ids'
 import { todayISO } from '../../shared/format'
+import { isValidISODate } from '../../shared/dates'
 import { ValidationError } from '../../shared/errors'
 
 // The slab-rate choices: 0 to 30 in 5% gaps. The user picks one; the
@@ -324,7 +325,7 @@ export const validateGoal = (payload: AddGoalPayload): void => {
       'The target amount must be more than ₹0.',
     )
   }
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(payload.targetDate)) {
+  if (!isValidISODate(payload.targetDate)) {
     throw new ValidationError('Choose the date the goal must be reached by.')
   }
   if (payload.targetDate <= todayISO()) {
@@ -512,7 +513,7 @@ const isWellFormedGoal = (value: unknown): value is Goal => {
     Number.isFinite(g.targetAmount) &&
     g.targetAmount > 0 &&
     typeof g.targetDate === 'string' &&
-    /^\d{4}-\d{2}-\d{2}$/.test(g.targetDate) &&
+    isValidISODate(g.targetDate) &&
     typeof g.currentSavings === 'number' &&
     Number.isFinite(g.currentSavings) &&
     g.currentSavings >= 0 &&

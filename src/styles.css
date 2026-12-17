@@ -1399,6 +1399,10 @@ body {
   color: var(--positive-text);
 }
 
+.goal-risk-medium {
+  color: #b45309;
+}
+
 .goal-risk-high {
   color: var(--danger);
 }

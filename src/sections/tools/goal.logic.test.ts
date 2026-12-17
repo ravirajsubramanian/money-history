@@ -289,6 +289,13 @@ describe('validateGoal', () => {
     expect(() =>
       validateGoal(payload({ targetDate: '2025-12-31' })),
     ).toThrow(/future/)
+    // An impossible calendar day is refused, not just the shape.
+    expect(() => validateGoal(payload({ targetDate: '2036-02-30' }))).toThrow(
+      /date/,
+    )
+    expect(() => validateGoal(payload({ targetDate: '2036-13-45' }))).toThrow(
+      /date/,
+    )
   })
 
   it('requires non-negative savings', () => {
@@ -322,6 +329,7 @@ describe('normalizeGoals', () => {
       { ...good, id: 'g-3', targetAmount: -5 },
       { ...good, id: 'g-4', riskLevel: 'extreme' },
       { ...good, id: 'g-5', targetDate: 'tomorrow' },
+      { ...good, id: 'g-6', targetDate: '2036-02-30' },
       'garbage',
       null,
     ])

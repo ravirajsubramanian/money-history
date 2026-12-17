@@ -238,6 +238,21 @@ need that section's folder plus `shared/` and `core/types.ts`.
   form row needs no confirmation because form rows are drafts, not
   records. A financial-year dimension for the saved set is a possible
   follow-up.
+- The **Goal calculator** (`/tools/goals`, issue #57) is a standalone
+  goal-based investing planner: any number of goals, each with a name,
+  a theme colour from a fixed palette, a current-phase risk level
+  (low / medium / high) and the inputs the plan is computed from —
+  target amount and date, current savings, expected annual return and
+  inflation. Popular goals (Retirement, Child education, Wedding, House
+  purchase, Vacation) are quick-start templates that seed the form; an
+  empty goal starts it blank. The plan — inflation-adjusted target,
+  the savings' future value, the shortfall and the monthly investment
+  that closes it — is **derived on render** and never persisted; the
+  table and graph (SVG projection) views both show it. Goals save in the
+  store (`tools.goals`), edit in place, and delete behind a confirmation
+  dialog with the dedicated undo record; an add's undo reopens the form
+  with the submitted draft. Like the other tools it is disconnected from
+  the app's investments and accounts entirely.
 
 ## Taxes
 

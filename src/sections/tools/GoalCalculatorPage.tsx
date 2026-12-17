@@ -5,6 +5,8 @@
 // store; the tool is disconnected from the app's other records entirely.
 import { useMemo, useState } from 'react'
 import type { StoreApi } from '../../core/useStore'
+import { useReopen } from '../../core/reopen'
+import { useRoutePath } from '../../core/routePath'
 import { Modal } from '../../ui/Modal'
 import type { Goal } from './types'
 import {
@@ -68,13 +70,13 @@ const formFromGoal = (goal: Goal): GoalForm => ({
   inflationPct: String(goal.inflationPct),
 })
 
-// A field is in a bad-input state when it is not blank but does not parse
-// to a finite number within its bounds; the save is blocked until it is
-// corrected (the same convention as the advance-tax calculator).
+// A field is in a bad-input state when it is not genuinely blank but does
+// not parse to a finite number of ₹0 or more; the save is blocked until it
+// is corrected (the same convention as the advance-tax calculator).
 const isBadNumber = (value: string): boolean => {
   if (value.trim() === '') return false
   const parsed = Number(value)
-  return !Number.isFinite(parsed)
+  return !Number.isFinite(parsed) || parsed < 0
 }
 
 // The save path builds the payload from the raw form strings — a blank or
@@ -98,6 +100,7 @@ const payloadFromForm = (form: GoalForm) => ({
 const PROJECTION_STEPS = 12
 
 export const GoalCalculatorPage = ({ store }: { store: StoreApi }) => {
+  const routePath = useRoutePath()
   const goals = store.tools.goals
   const [view, setView] = useState<'table' | 'graph'>('table')
   // The form is null when closed; editingId is null for a new goal.
@@ -105,6 +108,18 @@ export const GoalCalculatorPage = ({ store }: { store: StoreApi }) => {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [deletingGoal, setDeletingGoal] = useState<Goal | null>(null)
+
+  // Undo reopens: an add rides the submitted form draft in the reopen
+  // request, so undoing the "Goal added" toast rolls the store back and
+  // refills the form with exactly what was typed — a corrected submission
+  // is one click away.
+  useReopen(store, 'goal-form', (draft) => {
+    if (typeof draft === 'object' && draft !== null && 'name' in draft) {
+      setEditingId(null)
+      setSaveError(null)
+      setForm(draft as GoalForm)
+    }
+  })
 
   const openNew = (template?: GoalTemplate) => {
     setEditingId(null)
@@ -128,11 +143,23 @@ export const GoalCalculatorPage = ({ store }: { store: StoreApi }) => {
       return
     }
     if (editingId) {
-      store.updateGoal(editingId, payload)
+      try {
+        store.updateGoal(editingId, payload)
+      } catch (e) {
+        setSaveError(
+          e instanceof Error ? e.message : 'Could not update the goal.',
+        )
+        return
+      }
       store.notify('Goal updated')
     } else {
       store.addGoal(payload)
-      store.notify('Goal added')
+      // The submitted draft rides along so undo refills the form.
+      store.notify('Goal added', {
+        path: routePath,
+        form: 'goal-form',
+        draft: form,
+      })
     }
     setForm(null)
     setSaveError(null)
@@ -230,7 +257,7 @@ export const GoalCalculatorPage = ({ store }: { store: StoreApi }) => {
                 <th>Inflation</th>
                 <th>Adjusted target</th>
                 <th>Monthly investment</th>
-                <th />
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -259,7 +286,16 @@ export const GoalCalculatorPage = ({ store }: { store: StoreApi }) => {
                     <td>{goal.expectedReturnPct}%</td>
                     <td>{goal.inflationPct}%</td>
                     <td>{formatCurrency(plan.inflationAdjustedTarget)}</td>
-                    <td>{formatCurrency(plan.monthlyInvestment)}</td>
+                    <td>
+                      {plan.months === 0 ? (
+                        <span className="muted">
+                          Target date reached —{' '}
+                          {formatCurrency(plan.monthlyInvestment)}
+                        </span>
+                      ) : (
+                        formatCurrency(plan.monthlyInvestment)
+                      )}
+                    </td>
                     <td>
                       <button
                         className="text-link"

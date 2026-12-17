@@ -19,7 +19,7 @@ import { loadStore, STORAGE_KEY } from '../../core/storage'
 import { ToolsPage } from './ToolsPage'
 import { GoalCalculatorPage } from './GoalCalculatorPage'
 import { UndoToast } from '../../ui/UndoToast'
-import { computeGoalPlan, dateYearsFromNow } from './logic'
+import { computeGoalPlan, createEmptyAdvanceTaxCalculator, dateYearsFromNow } from './logic'
 import { formatCurrency } from '../../shared/format'
 import type { StoreApi } from '../../core/useStore'
 import type { ReactNode } from 'react'
@@ -125,8 +125,7 @@ describe('goal calculator page', () => {
     expect(localStorage.getItem(STORAGE_KEY)).toContain('Retirement')
   })
 
-  it('refuses a goal with an invalid form behind an error', () => {
-    mount((s) => <GoalCalculatorPage store={s} />, '/tools/goals')
+  it('refuses a goal with an invalid form behind an error', () => {    mount((s) => <GoalCalculatorPage store={s} />, '/tools/goals')
     fireEvent.click(screen.getByRole('button', { name: 'Empty goal' }))
     // The name is left empty and no target date set — the save is refused.
     fireEvent.change(screen.getByLabelText('Target amount (₹)'), {
@@ -135,6 +134,64 @@ describe('goal calculator page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add goal' }))
     expect(screen.getByRole('alert')).toHaveTextContent(/name/i)
     expect(screen.getByText(/No goals yet/)).toBeInTheDocument()
+  })
+
+  it('undoes a "Goal added" notice by reopening the form with the draft', () => {
+    mount((s) => <GoalCalculatorPage store={s} />, '/tools/goals')
+    fireEvent.click(screen.getByRole('button', { name: 'Wedding' }))
+    fireEvent.change(screen.getByLabelText('Goal name'), {
+      target: { value: 'Summer wedding' },
+    })
+    fireEvent.change(screen.getByLabelText('Target amount (₹)'), {
+      target: { value: '2500000' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Add goal' }))
+    expect(screen.getByText('Goal added')).toBeInTheDocument()
+    expect(loadStore().tools.goals).toHaveLength(1)
+
+    // Undo the add through the notice toast: the store rolls back and the
+    // form reopens with the submitted draft restored.
+    const undo = document.querySelector<HTMLElement>(
+      '.undo-toast .text-link.primary',
+    )
+    expect(undo).toBeInTheDocument()
+    fireEvent.click(undo!)
+
+    expect(loadStore().tools.goals).toHaveLength(0)
+    expect(screen.getByRole('dialog', { name: 'Add goal' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Goal name')).toHaveValue('Summer wedding')
+    expect(screen.getByLabelText('Target amount (₹)')).toHaveValue(2500000)
+  })
+
+  it('keeps the goals when the advance-tax inputs are saved', () => {
+    // The two tools share one persisted `tools` state; saving the
+    // advance-tax inputs must never clobber the goal list.
+    const store = mount(
+      (s) => <GoalCalculatorPage store={s} />,
+      '/tools/goals',
+    )
+    act(() => {
+      store.addGoal({
+        name: 'Vacation',
+        themeColor: '#d97706',
+        riskLevel: 'low',
+        targetAmount: 300_000,
+        targetDate: RETIREMENT_DATE,
+        currentSavings: 0,
+        expectedReturnPct: 7,
+        inflationPct: 5,
+      })
+      store.saveAdvanceTaxCalculator({
+        ...createEmptyAdvanceTaxCalculator(),
+        slabRatePct: 20,
+      })
+    })
+    const persisted = loadStore()
+    expect(persisted.tools.advanceTaxCalc.slabRatePct).toBe(20)
+    expect(
+      persisted.tools.goals.map((g) => g.name),
+      'Expected saving the advance-tax inputs to keep the goals',
+    ).toEqual(['Vacation'])
   })
 
   it('edits a goal and keeps its id', () => {

@@ -1618,6 +1618,9 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
 
   const updateGoalAction = useCallback(
     (id: string, payload: AddGoalPayload) => {
+      if (!stateRef.current.store.tools.goals.some((g) => g.id === id)) {
+        throw new ValidationError('That goal no longer exists.')
+      }
       validateGoal(payload)
       const goals = updateGoalInList(stateRef.current.store.tools.goals, id, payload)
       commit(() => ({ tools: { ...stateRef.current.store.tools, goals } }))
