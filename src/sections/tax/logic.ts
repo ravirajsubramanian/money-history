@@ -114,8 +114,12 @@ export const securityRealizedGains = (
       let remaining = tx.units
       let stUnits = 0
       let ltUnits = 0
-      for (const lot of lots) {
-        if (remaining <= 0) break
+      // A cursor at the first not-yet-exhausted lot: consumed lots are
+      // never rescanned across redemptions, and a partially consumed lot
+      // is matched again by the next redemption.
+      let cursor = 0
+      while (remaining > 0 && cursor < lots.length) {
+        const lot = lots[cursor]
         const take = Math.min(remaining, lot.units)
         const shortTerm =
           tx.date <= addMonths(lot.date, thresholdMonths)
@@ -123,6 +127,7 @@ export const securityRealizedGains = (
         else ltUnits += take
         lot.units -= take
         remaining -= take
+        if (lot.units === 0) cursor += 1
       }
       const share = tx.units > 0 ? 1 / tx.units : 0
       if (stUnits > 0) {

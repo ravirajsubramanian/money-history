@@ -339,10 +339,10 @@ describe('tax page', () => {
     fireEvent.change(screen.getByLabelText('Financial year of the gain *'), {
       target: { value: '2025-26' },
     })
-    fireEvent.change(screen.getByLabelText('Short-term gain (₹, under 2 years) *'), {
+    fireEvent.change(screen.getByLabelText('Short-term gain (₹, under 2 years)'), {
       target: { value: '1000' },
     })
-    fireEvent.change(screen.getByLabelText('Long-term gain (₹, 2 years or more) *'), {
+    fireEvent.change(screen.getByLabelText('Long-term gain (₹, 2 years or more)'), {
       target: { value: '2000' },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Record gain' }))
@@ -430,7 +430,7 @@ describe('tax page', () => {
     fireEvent.change(screen.getByLabelText('Financial year of the gain *'), {
       target: { value: '2025-26' },
     })
-    fireEvent.change(screen.getByLabelText('Short-term gain (₹, under 2 years) *'), {
+    fireEvent.change(screen.getByLabelText('Short-term gain (₹, under 2 years)'), {
       target: { value: '500' },
     })
     expect(record).toBeEnabled()

@@ -361,7 +361,9 @@ export const TaxPage = ({ store }: { store: StoreApi }) => {
                     <tr>
                       <td colSpan={4}>
                         <span className="muted">
-                          No gains — only advance tax recorded.
+                          {row.advanceTax > 0
+                            ? 'No net gains — only advance tax recorded.'
+                            : 'No net gains to show.'}
                         </span>
                       </td>
                     </tr>
@@ -388,8 +390,10 @@ export const TaxPage = ({ store }: { store: StoreApi }) => {
           Short term means held up to 12 months (stocks and equity funds) or
           36 months (debt and gold funds, physical gold); foreign stocks use
           2 years. Losses are shown as negative amounts, are never taxed,
-          and are set off against the year&apos;s profits. Bond gains are
-          not included — their cost basis is not tracked yet.
+          and are set off against the year&apos;s profits within the
+          slab-taxed group — a loss never reduces a gain in a separately
+          taxed group (foreign long-term, intraday, other entries). Bond
+          gains are not included — their cost basis is not tracked yet.
         </p>
         {hasForeign && (
           <p className="muted small">
@@ -447,9 +451,11 @@ export const TaxPage = ({ store }: { store: StoreApi }) => {
         <p className="muted small">
           Within a year, short-term losses are set off against both
           short- and long-term gains and long-term losses against long-term
-          gains; losses are not carried across years. &quot;Other taxable&quot;
-          is the foreign long-term gains (20%), intraday gains and the other
-          interest/gain entries, each at its own rate and never below zero.
+          gains; losses are not carried across years. Set-off stays inside
+          the slab-taxed group: a loss there never reduces the separately
+          taxed &quot;Other taxable&quot; amounts — foreign long-term gains,
+          intraday gains and the other interest/gain entries are each
+          clamped at zero and taxed at their own rate.
         </p>
       </section>
 
@@ -489,13 +495,14 @@ export const TaxPage = ({ store }: { store: StoreApi }) => {
               value={gainFy}
               onChange={(e) => setGainFy(e.target.value)}
               placeholder="2025-26"
+              aria-required
             />
           </div>
           {gainKind === 'foreign_stock' ? (
             <>
               <div>
                 <label htmlFor="gain-st">
-                  Short-term gain (₹, under 2 years) *
+                  Short-term gain (₹, under 2 years)
                 </label>
                 <input
                   id="gain-st"
@@ -508,7 +515,7 @@ export const TaxPage = ({ store }: { store: StoreApi }) => {
               </div>
               <div>
                 <label htmlFor="gain-lt">
-                  Long-term gain (₹, 2 years or more) *
+                  Long-term gain (₹, 2 years or more)
                 </label>
                 <input
                   id="gain-lt"
@@ -534,10 +541,17 @@ export const TaxPage = ({ store }: { store: StoreApi }) => {
                 value={gainAmount}
                 onChange={(e) => setGainAmount(e.target.value)}
                 placeholder={gainKind === 'intraday' ? 'e.g. 12000' : 'e.g. 8000'}
+                aria-required
               />
             </div>
           )}
         </div>
+        {gainKind === 'foreign_stock' && (
+          <p className="muted small">
+            Enter at least one of the two amounts as a non-zero number — one
+            of them may be blank.
+          </p>
+        )}
         {gainKind === 'other' && (
           <div className="field two-col">
             <div>
@@ -548,6 +562,7 @@ export const TaxPage = ({ store }: { store: StoreApi }) => {
                 value={gainLabel}
                 onChange={(e) => setGainLabel(e.target.value)}
                 placeholder="e.g. FD interest"
+                aria-required
               />
             </div>
             <div>
@@ -561,6 +576,7 @@ export const TaxPage = ({ store }: { store: StoreApi }) => {
                 value={gainTaxRate}
                 onChange={(e) => setGainTaxRate(e.target.value)}
                 placeholder="e.g. 30"
+                aria-required
               />
             </div>
           </div>

@@ -279,8 +279,10 @@ need that section's folder plus `shared/` and `core/types.ts`.
   are added and deleted like advance-tax payments (delete confirms first;
   deletes keep their undo record).
 - Mutual funds carry a **fund category** (equity / debt / gold), chosen in
-  the add-investment form and shown on the holding card; it only decides
-  where the fund's gains are reported on the Tax page.
+  the add-investment form and shown on the holding card; it decides where
+  the fund's gains are reported on the Tax page and how they are
+  classified — equity funds use the 12-month short-term cut-off, debt and
+  gold funds the 36-month one.
 
 ## Working Notes
 
