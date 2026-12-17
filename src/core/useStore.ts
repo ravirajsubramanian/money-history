@@ -194,9 +194,17 @@ import {
 } from '../sections/tax/logic'
 
 import type {
+  AddGoalPayload,
   AdvanceTaxCalculatorInputs,
 } from '../sections/tools/types'
-import { validateAdvanceTaxCalculatorInputs } from '../sections/tools/logic'
+import {
+  addGoal as addGoalToGoals,
+  removeGoal as removeGoalFromList,
+  restoreGoal,
+  updateGoal as updateGoalInList,
+  validateAdvanceTaxCalculatorInputs,
+  validateGoal,
+} from '../sections/tools/logic'
 
 type StorageState = {
   store: Store
@@ -670,6 +678,14 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
             deleted.item,
             deleted.index,
           ),
+        },
+      }
+    } else if (deleted.kind === 'goal') {
+      store = {
+        ...s,
+        tools: {
+          ...s.tools,
+          goals: restoreGoal(s.tools.goals, deleted.item, deleted.index),
         },
       }
     } else {
@@ -1581,10 +1597,46 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
         return
       }
       commit(() => ({
-        tools: { advanceTaxCalc: inputs },
+        tools: { ...stateRef.current.store.tools, advanceTaxCalc: inputs },
       }))
     },
     [commit, flush],
+  )
+
+  // The tools section: goal-based investing goals. Add / edit validate
+  // through the tools section's pure validator; delete keeps its undo
+  // record so a removed goal can be restored.
+  const addGoalAction = useCallback(
+    (payload: AddGoalPayload) => {
+      validateGoal(payload)
+      const goals = addGoalToGoals(stateRef.current.store.tools.goals, payload)
+      commit(() => ({ tools: { ...stateRef.current.store.tools, goals } }))
+      return goals[goals.length - 1]
+    },
+    [commit],
+  )
+
+  const updateGoalAction = useCallback(
+    (id: string, payload: AddGoalPayload) => {
+      validateGoal(payload)
+      const goals = updateGoalInList(stateRef.current.store.tools.goals, id, payload)
+      commit(() => ({ tools: { ...stateRef.current.store.tools, goals } }))
+    },
+    [commit],
+  )
+
+  const removeGoalAction = useCallback(
+    (id: string) => {
+      const s = stateRef.current.store
+      const item = s.tools.goals.find((g) => g.id === id)
+      const index = item ? s.tools.goals.indexOf(item) : -1
+      const goals = removeGoalFromList(s.tools.goals, id)
+      commit(
+        () => ({ tools: { ...stateRef.current.store.tools, goals } }),
+        item ? { kind: 'goal', item, index } : null,
+      )
+    },
+    [commit],
   )
 
   const store = stateRef.current.store
@@ -1678,6 +1730,9 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       addManualGain: addManualGainAction,
       removeManualGain: removeManualGainAction,
       saveAdvanceTaxCalculator: saveAdvanceTaxCalculatorAction,
+      addGoal: addGoalAction,
+      updateGoal: updateGoalAction,
+      removeGoal: removeGoalAction,
     }
   } else {
     const o = objRef.current

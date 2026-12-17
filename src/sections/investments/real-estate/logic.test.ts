@@ -65,7 +65,7 @@ const storeWith = (accounts: Account[], investments: Investment[] = []): Store =
   investments,
   debts: [],
   tax: { regime: 'new', slabRatePct: 0, advanceTaxes: [], manualGains: [] },
-  tools: { advanceTaxCalc: createEmptyAdvanceTaxCalculator() },
+  tools: { advanceTaxCalc: createEmptyAdvanceTaxCalculator(), goals: [] },
 })
 
 const propertyPayload = (

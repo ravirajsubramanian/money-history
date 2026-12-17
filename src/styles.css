@@ -1357,3 +1357,80 @@ body {
 .calc-balance.overpaid {
   color: var(--positive-text);
 }
+
+/* Tools: goal calculator (issue #57). */
+.goal-template-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.goal-view-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.goal-view-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.goal-table {
+  font-size: 13px;
+}
+
+.goal-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  vertical-align: baseline;
+}
+
+.goal-risk {
+  font-weight: 600;
+  text-transform: capitalize;
+}
+
+.goal-risk-low {
+  color: var(--positive-text);
+}
+
+.goal-risk-high {
+  color: var(--danger);
+}
+
+.goal-graph-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.goal-graph {
+  margin: 0;
+  max-width: 340px;
+}
+
+.goal-graph svg {
+  max-width: 100%;
+}
+
+.goal-color-row {
+  display: flex;
+  gap: 8px;
+}
+
+.goal-color-swatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+}
+
+.goal-color-swatch[aria-pressed='true'] {
+  border-color: var(--text);
+}

@@ -46,7 +46,7 @@ const withTemplate = (
   investments: [],
   debts: [],
   tax: { regime: 'new', slabRatePct: 0, advanceTaxes: [], manualGains: [] },
-  tools: { advanceTaxCalc: createEmptyAdvanceTaxCalculator() },
+  tools: { advanceTaxCalc: createEmptyAdvanceTaxCalculator(), goals: [] },
 })
 
 const tpl = (overrides: Partial<CashFlowTemplate> = {}): CashFlowTemplate => ({
@@ -85,7 +85,7 @@ const templateWithStore = (
     dismissedMonths: [],
     ...overrides,
   }
-  return { template, store: { accounts: [acc], actions: [], templates: [template], investments: [], debts: [], tax: { regime: 'new', slabRatePct: 0, advanceTaxes: [], manualGains: [] }, tools: { advanceTaxCalc: createEmptyAdvanceTaxCalculator() } }, acc }
+  return { template, store: { accounts: [acc], actions: [], templates: [template], investments: [], debts: [], tax: { regime: 'new', slabRatePct: 0, advanceTaxes: [], manualGains: [] }, tools: { advanceTaxCalc: createEmptyAdvanceTaxCalculator(), goals: [] } }, acc }
 }
 
 describe('clampDayOfMonth', () => {
