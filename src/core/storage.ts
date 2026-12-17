@@ -1,10 +1,15 @@
 // Core localStorage persistence for the store.
 import type { Store } from './types'
 import type { AdvanceTaxPayment, TaxSettings } from '../sections/tax/types'
+import type { ToolsState } from '../sections/tools/types'
 import {
   createDefaultTaxSettings,
   isValidFinancialYear,
 } from '../sections/tax/logic'
+import {
+  createEmptyAdvanceTaxCalculator,
+  normalizeAdvanceTaxCalculatorInputs,
+} from '../sections/tools/logic'
 import { STORAGE_KEY } from './types'
 
 // Default tax settings live in the tax section; see createDefaultTaxSettings.
@@ -44,6 +49,19 @@ const normalizeTaxSettings = (value: unknown): TaxSettings => {
   return { regime, slabRatePct, advanceTaxes }
 }
 
+// The tools state is normalised per sub-section: the calculator inputs go
+// through the tools section's own normaliser so a hand-edited or truncated
+// value falls back to the empty defaults.
+const normalizeTools = (value: unknown): ToolsState => {
+  if (typeof value !== 'object' || value === null) {
+    return { advanceTaxCalc: createEmptyAdvanceTaxCalculator() }
+  }
+  const t = value as Record<string, unknown>
+  return {
+    advanceTaxCalc: normalizeAdvanceTaxCalculatorInputs(t.advanceTaxCalc),
+  }
+}
+
 export const createEmptyStore = (): Store => ({
   accounts: [],
   actions: [],
@@ -51,6 +69,7 @@ export const createEmptyStore = (): Store => ({
   investments: [],
   debts: [],
   tax: createDefaultTaxSettings(),
+  tools: { advanceTaxCalc: createEmptyAdvanceTaxCalculator() },
 })
 
 export { STORAGE_KEY }
@@ -67,6 +86,7 @@ export const loadStore = (): Store => {
       investments: Array.isArray(parsed.investments) ? parsed.investments : [],
       debts: Array.isArray(parsed.debts) ? parsed.debts : [],
       tax: normalizeTaxSettings(parsed.tax),
+      tools: normalizeTools(parsed.tools),
     }
   } catch {
     return createEmptyStore()

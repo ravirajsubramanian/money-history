@@ -4,6 +4,7 @@ import {
   loadStore,
   saveStore,
 } from '../core/storage'
+import { createEmptyAdvanceTaxCalculator } from '../sections/tools/logic'
 import {
   accountBalance,
   balances,
@@ -25,7 +26,7 @@ import {
 describe('createEmptyStore', () => {
   it('returns empty accounts and actions', () => {
     const store = createEmptyStore()
-    expect(store).toEqual({ accounts: [], actions: [], templates: [], investments: [], debts: [], tax: { regime: 'new', slabRatePct: 0, advanceTaxes: [] } })
+    expect(store).toEqual({ accounts: [], actions: [], templates: [], investments: [], debts: [], tax: { regime: 'new', slabRatePct: 0, advanceTaxes: [] }, tools: { advanceTaxCalc: createEmptyAdvanceTaxCalculator() } })
   })
 })
 
@@ -45,7 +46,7 @@ describe('loadStore / saveStore', () => {
 
     const loaded = loadStore()
     expect(Object.keys(loaded).sort()).toEqual(
-      ['accounts', 'actions', 'debts', 'investments', 'tax', 'templates'].sort(),
+      ['accounts', 'actions', 'debts', 'investments', 'tax', 'templates', 'tools'].sort(),
     )
 
     saveStore(loaded)
@@ -176,6 +177,7 @@ describe('validateAddAction', () => {
   debts: [],
   snapshots: [],
   tax: { regime: 'new' as const, slabRatePct: 0, advanceTaxes: [] },
+  tools: { advanceTaxCalc: createEmptyAdvanceTaxCalculator() },
   }
 
   const base = (over: Partial<AddActionPayload> = {}): AddActionPayload => ({

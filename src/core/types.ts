@@ -18,6 +18,10 @@ import type { RDDeposit } from '../sections/investments/recurring-deposit/types'
 import type { GoldItem } from '../sections/investments/gold/types'
 import type { SecurityTransaction } from '../sections/investments/securities/types'
 import type { AdvanceTaxPayment, TaxApi, TaxSettings } from '../sections/tax/types'
+import type {
+  ToolsApi,
+  ToolsState,
+} from '../sections/tools/types'
 
 export const STORAGE_KEY = 'money-history.v1'
 
@@ -28,6 +32,7 @@ export interface Store {
   investments: Investment[]
   debts: Debt[]
   tax: TaxSettings
+  tools: ToolsState
 }
 
 /** The lists net worth is computed from. A named snapshot object (rather than
@@ -133,6 +138,7 @@ export interface StoreApi
     DebtsApi,
     InvestmentsApi,
     TaxApi,
+    ToolsApi,
     UndoApi {
   netWorth: number
   error: string | null

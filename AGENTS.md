@@ -214,6 +214,21 @@ need that section's folder plus `shared/` and `core/types.ts`.
   `npm run hooks:install` (`git config core.hooksPath githooks`); bypass with
   `git commit --no-verify`.
 
+## Tools
+
+- The **Tools** section (`/tools`) is a landing page for standalone tools
+  that are deliberately **not connected** to the app's other records: it
+  shows the advance-tax instalment due dates and links to the tax portal.
+- The **Advance Tax Calculator** (`/tools/advance-tax`, issue #55) takes
+  hand-entered inputs — a slab rate (0–30% in 5% steps), bank interest,
+  dividends, equity short-term (20%) and long-term (12.5% over the
+  ₹1,25,000 exemption) gains, gold-ETF short-term (slab) and long-term
+  (12.5% over the exemption) gains, debt-fund gains (slab), and the
+  advance tax already paid — each addable as multiple named entries.
+  The results breakdown updates live and the whole input set is saved in
+  the store (`tools.advanceTaxCalc`) and reopened on the next visit. It is
+  a simplified estimate: no cess, surcharge or full slabs computation.
+
 ## Taxes
 
 - The **Tax** page reports capital gains and tax per financial year

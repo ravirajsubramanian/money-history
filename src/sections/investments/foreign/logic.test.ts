@@ -43,6 +43,7 @@ import type {
 import type {
   Store,
 } from '../../../core/types'
+import { createEmptyAdvanceTaxCalculator } from '../../tools/logic'
 
 const storeWith = (investments: Investment[] = []): Store => ({
   accounts: [],
@@ -51,6 +52,7 @@ const storeWith = (investments: Investment[] = []): Store => ({
   investments,
   debts: [],
   tax: { regime: 'new', slabRatePct: 0, advanceTaxes: [] },
+  tools: { advanceTaxCalc: createEmptyAdvanceTaxCalculator() },
 })
 
 const rsuPayload = (

@@ -26,6 +26,7 @@ import type {
 import type {
   ActionType,
 } from '../../sections/cash-flow/types'
+import { createEmptyAdvanceTaxCalculator } from '../tools/logic'
 
 const makeAccount = () =>
   addAccount(createEmptyStore(), {
@@ -45,6 +46,7 @@ const withTemplate = (
   investments: [],
   debts: [],
   tax: { regime: 'new', slabRatePct: 0, advanceTaxes: [] },
+  tools: { advanceTaxCalc: createEmptyAdvanceTaxCalculator() },
 })
 
 const tpl = (overrides: Partial<CashFlowTemplate> = {}): CashFlowTemplate => ({
@@ -83,7 +85,7 @@ const templateWithStore = (
     dismissedMonths: [],
     ...overrides,
   }
-  return { template, store: { accounts: [acc], actions: [], templates: [template], investments: [], debts: [], tax: { regime: 'new', slabRatePct: 0, advanceTaxes: [] } }, acc }
+  return { template, store: { accounts: [acc], actions: [], templates: [template], investments: [], debts: [], tax: { regime: 'new', slabRatePct: 0, advanceTaxes: [] }, tools: { advanceTaxCalc: createEmptyAdvanceTaxCalculator() } }, acc }
 }
 
 describe('clampDayOfMonth', () => {

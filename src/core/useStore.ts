@@ -188,6 +188,11 @@ import {
   validateUpdateTaxSettings,
 } from '../sections/tax/logic'
 
+import type {
+  AdvanceTaxCalculatorInputs,
+} from '../sections/tools/types'
+import { validateAdvanceTaxCalculatorInputs } from '../sections/tools/logic'
+
 type StorageState = {
   store: Store
   error: string | null
@@ -1500,6 +1505,28 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
     [commit],
   )
 
+  // The tools section: replacing the whole saved calculator input set is a
+  // single save — there is nothing to delete, so no undo record applies.
+  const saveAdvanceTaxCalculatorAction = useCallback(
+    (inputs: AdvanceTaxCalculatorInputs) => {
+      try {
+        validateAdvanceTaxCalculatorInputs(inputs)
+      } catch (e) {
+        stateRef.current = {
+          ...stateRef.current,
+          error:
+            e instanceof Error ? e.message : 'Could not save the inputs.',
+        }
+        flush()
+        return
+      }
+      commit(() => ({
+        tools: { advanceTaxCalc: inputs },
+      }))
+    },
+    [commit, flush],
+  )
+
   const store = stateRef.current.store
   const { year: parsedYear, month: parsedMonth } = parseYearMonth(
     stateRef.current.viewedYearMonth || '0000-00',
@@ -1524,6 +1551,7 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       investments: store.investments,
       debts: store.debts,
       tax: store.tax,
+      tools: store.tools,
       pendingRepeats,
       viewedYearMonth,
       netWorth: nw,
@@ -1587,6 +1615,7 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       updateTaxSettings: updateTaxSettingsAction,
       recordAdvanceTax: recordAdvanceTaxAction,
       removeAdvanceTax: removeAdvanceTaxAction,
+      saveAdvanceTaxCalculator: saveAdvanceTaxCalculatorAction,
     }
   } else {
     const o = objRef.current
@@ -1596,6 +1625,7 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
     o.investments = store.investments
     o.debts = store.debts
     o.tax = store.tax
+    o.tools = store.tools
     o.pendingRepeats = pendingRepeats
     o.viewedYearMonth = viewedYearMonth
     o.netWorth = nw

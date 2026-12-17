@@ -1312,3 +1312,34 @@ body {
   fill: #4f46e5;
   background: #4f46e5;
 }
+
+/* Tools: advance-tax calculator (issue #55). */
+.calc-category-title {
+  margin: 14px 0 2px;
+  font-size: 14px;
+}
+
+.calc-entry-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+}
+
+.calc-entry-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.calc-entry-row input[type='number'] {
+  flex: 0 0 160px;
+}
+
+/* Emphasis on the calculator balance row (overpaid vs to pay). */
+.history-delta {
+  font-weight: 600;
+}
+
+.history-delta.up {
+  color: var(--positive-text);
+}

@@ -81,7 +81,7 @@ export const HomePage = ({ store }: Props) => {
     // Pending repeats for the current calendar month, derived independently of
     // the shared viewedYearMonth that Cash Flow tracks.
     const pending = generatePendingRepeats(
-      { accounts: allAccounts, actions, templates: store.templates, investments: store.investments, debts: store.debts, tax: store.tax },
+      { accounts: allAccounts, actions, templates: store.templates, investments: store.investments, debts: store.debts, tax: store.tax, tools: store.tools },
       ym,
     ).length
     return {

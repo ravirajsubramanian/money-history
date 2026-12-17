@@ -28,6 +28,7 @@ export const storeToBackupData = (store: StoreApi): Store => ({
   investments: store.investments,
   debts: store.debts,
   tax: store.tax,
+  tools: store.tools,
 })
 
 // A dated filename, e.g. money-history-2026-01-15.json — the date prefix
