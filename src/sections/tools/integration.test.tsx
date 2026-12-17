@@ -203,6 +203,11 @@ describe('advance-tax calculator page', () => {
     ).toBeInTheDocument()
     // The invalid set was not saved.
     expect(store.tools.advanceTaxCalc.bankInterest).toHaveLength(0)
+    // The bad-input state is exposed on the field: the input is marked
+    // invalid and references its error message by id.
+    const fieldError = screen.getByText('Enter an amount of ₹0 or more.')
+    expect(amountInput).toHaveAttribute('aria-invalid', 'true')
+    expect(amountInput.getAttribute('aria-describedby')).toBe(fieldError.id)
   })
 
   it('labels the balance as overpaid when more tax was paid than owed', () => {

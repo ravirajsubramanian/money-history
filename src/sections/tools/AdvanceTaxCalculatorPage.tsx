@@ -178,9 +178,10 @@ export const AdvanceTaxCalculatorPage = ({ store }: { store: StoreApi }) => {
     setSaveError(null)
   })
 
-  // The inputs as they stand in the form: an amount left empty counts as 0,
-  // and any text that is not a number falls back to 0 so the live estimate
-  // never breaks while typing — the save is what validates.
+  // The inputs as they stand in the form: an amount left empty counts as
+  // 0, and any amount in the bad-input state (unparseable or negative)
+  // also falls back to 0 so the live estimate never breaks while typing —
+  // the save is what validates.
   const formInputs = useMemo<AdvanceTaxCalculatorInputs>(() => {
     // The lists are built first as a plain record, then spread with the
     // slab rate — indexing the inputs object by a category key directly is
@@ -196,14 +197,14 @@ export const AdvanceTaxCalculatorPage = ({ store }: { store: StoreApi }) => {
       advanceTaxPaid: [],
     }
     for (const { key } of CATEGORIES) {
-      lists[key] = form[key].map((e) => {
-        const parsed = e.amount.trim() === '' ? 0 : parseFloat(e.amount)
-        return {
-          id: e.id,
-          name: e.name.trim(),
-          amount: Number.isFinite(parsed) ? parsed : 0,
-        }
-      })
+      lists[key] = form[key].map((e) => ({
+        id: e.id,
+        name: e.name.trim(),
+        amount:
+          isBadAmount(e.amount) || e.amount.trim() === ''
+            ? 0
+            : Number(e.amount),
+      }))
     }
     return { slabRatePct, ...lists }
   }, [slabRatePct, form])
@@ -353,13 +354,22 @@ export const AdvanceTaxCalculatorPage = ({ store }: { store: StoreApi }) => {
                   value={entry.amount}
                   aria-label={`${label} ${index + 1}: ${amountLabel}`}
                   aria-invalid={isBadAmount(entry.amount) || undefined}
+                  aria-describedby={
+                    isBadAmount(entry.amount)
+                      ? `calc-amount-error-${entry.id}`
+                      : undefined
+                  }
                   placeholder={amountLabel}
                   onChange={(e) =>
                     updateEntry(key, entry.id, { amount: e.target.value })
                   }
                 />
                 {isBadAmount(entry.amount) && (
-                  <p className="calc-field-error" role="alert">
+                  <p
+                    className="calc-field-error"
+                    id={`calc-amount-error-${entry.id}`}
+                    role="alert"
+                  >
                     Enter an amount of ₹0 or more.
                   </p>
                 )}
