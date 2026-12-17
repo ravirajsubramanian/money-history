@@ -13,6 +13,7 @@ import {
   addSecurity,
   appendSecurityTransaction,
   currentUnitPrice,
+  fundCategoryOf,
   recordSecurityTransaction,
   removeSecurityTransaction,
   removeSecurityTransactionError,
@@ -47,6 +48,7 @@ import type {
 import type {
   Store,
 } from '../../../core/types'
+import { createEmptyAdvanceTaxCalculator } from '../../tools/logic'
 
 const account = (
   id: string,
@@ -88,7 +90,7 @@ const redeemPayload = (
 const storeWith = (
   accounts: Account[],
   investments: Store['investments'] = [],
-): Store => ({ accounts, actions: [], templates: [], investments, debts: [], tax: { regime: 'new', slabRatePct: 0, advanceTaxes: [] } })
+): Store => ({ accounts, actions: [], templates: [], investments, debts: [], tax: { regime: 'new', slabRatePct: 0, advanceTaxes: [], manualGains: [] }, tools: { advanceTaxCalc: createEmptyAdvanceTaxCalculator() } })
 
 // A stock holding with one buy already applied.
 const stockWith = (buy: Partial<AddSecurityTransactionPayload> = {}) => {
@@ -115,6 +117,43 @@ describe('addSecurity', () => {
     expect(inv.type).toBe('stock')
     expect(inv.name).toBe('Reliance')
     expect((inv as SecurityInvestment).transactions).toEqual([])
+    // Stocks never carry a fund category.
+    expect('fundCategory' in inv).toBe(false)
+  })
+
+  it('records the fund category on a mutual fund, defaulting to equity', () => {
+    const debt = addSecurity(createEmptyStore(), {
+      type: 'mutual_fund',
+      name: 'Debt Fund',
+      currency: 'INR',
+      fundCategory: 'debt',
+    })
+    expect(debt.fundCategory).toBe('debt')
+    const defaulted = addSecurity(createEmptyStore(), {
+      type: 'mutual_fund',
+      name: 'Index Fund',
+      currency: 'INR',
+    })
+    expect(defaulted.fundCategory).toBe('equity')
+  })
+
+  it('reports the fund category of mutual funds only', () => {
+    const mf = addSecurity(createEmptyStore(), {
+      type: 'mutual_fund',
+      name: 'Gold Fund',
+      currency: 'INR',
+      fundCategory: 'gold',
+    })
+    expect(fundCategoryOf(mf)).toBe('gold')
+    expect(
+      fundCategoryOf(
+        addSecurity(createEmptyStore(), {
+          type: 'stock',
+          name: 'Reliance',
+          currency: 'INR',
+        }),
+      ),
+    ).toBe(null)
   })
 
   it('rejects an empty name', () => {

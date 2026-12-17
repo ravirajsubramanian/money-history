@@ -329,4 +329,134 @@ describe('tax page', () => {
 
     expect(screen.getByText(/Nothing to report yet/)).toBeInTheDocument()
   })
+
+  it('records a foreign-stock gain and taxes its long-term part at 20%', () => {
+    const store = mount((s) => <TaxPage store={s} />)
+    act(() => {
+      store.updateTaxSettings({ regime: 'new', slabRatePct: 30 })
+    })
+
+    fireEvent.change(screen.getByLabelText('Financial year of the gain *'), {
+      target: { value: '2025-26' },
+    })
+    fireEvent.change(screen.getByLabelText('Short-term gain (₹, under 2 years)'), {
+      target: { value: '1000' },
+    })
+    fireEvent.change(screen.getByLabelText('Long-term gain (₹, 2 years or more)'), {
+      target: { value: '2000' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Record gain' }))
+
+    expect(store.tax.manualGains).toHaveLength(1)
+    // The breakdown shows both parts with their rates.
+    const breakdown = screen.getByLabelText('Gains breakdown')
+    expect(breakdown).toHaveTextContent('Foreign stocks — short term (under 2 years)')
+    expect(breakdown).toHaveTextContent('Foreign stocks — long term (2 years or more)')
+    expect(breakdown).toHaveTextContent('20%')
+    // Tax: 1000 × 30% + 2000 × 20% = 700.
+    expect(screen.getByLabelText('Tax report')).toHaveTextContent('₹700.00')
+  })
+
+  it('records an intraday gain and an other-interest entry at its own rate', () => {
+    const store = mount((s) => <TaxPage store={s} />)
+    act(() => {
+      store.updateTaxSettings({ regime: 'new', slabRatePct: 30 })
+    })
+
+    fireEvent.change(screen.getByLabelText('What is the gain?'), {
+      target: { value: 'intraday' },
+    })
+    fireEvent.change(screen.getByLabelText('Financial year of the gain *'), {
+      target: { value: '2025-26' },
+    })
+    fireEvent.change(screen.getByLabelText('Intraday gain / loss (₹) *'), {
+      target: { value: '1000' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Record gain' }))
+
+    fireEvent.change(screen.getByLabelText('What is the gain?'), {
+      target: { value: 'other' },
+    })
+    fireEvent.change(screen.getByLabelText('What is it? *'), {
+      target: { value: 'FD interest' },
+    })
+    fireEvent.change(screen.getByLabelText('Amount (₹) *'), {
+      target: { value: '10000' },
+    })
+    fireEvent.change(screen.getByLabelText('Tax rate (%) *'), {
+      target: { value: '10' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Record gain' }))
+
+    expect(store.tax.manualGains).toHaveLength(2)
+    // 1000 × 30% + 10000 × 10% = 300 + 1000.
+    expect(screen.getByLabelText('Tax report')).toHaveTextContent('₹1,300.00')
+  })
+
+  it('deletes a gain entry with a confirmation and undoes the deletion', () => {
+    const store = mount((s) => <TaxPage store={s} />)
+    act(() => {
+      store.addManualGain({
+        kind: 'intraday',
+        financialYear: '2025-26',
+        amount: 1000,
+      })
+    })
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Delete Intraday gain of 2025-26',
+      }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Delete gain' }))
+    expect(store.tax.manualGains).toHaveLength(0)
+    expect(store.lastDeleted?.kind).toBe('manual_gain')
+
+    act(() => {
+      store.undoDelete()
+    })
+    expect(store.tax.manualGains).toHaveLength(1)
+  })
+
+  it('keeps the gain button disabled until the entry is valid', () => {
+    mount((s) => <TaxPage store={s} />)
+    const record = screen.getByRole('button', { name: 'Record gain' })
+    expect(record).toBeDisabled()
+    // Foreign stocks default: both parts empty → nothing to record.
+    fireEvent.change(screen.getByLabelText('Financial year of the gain *'), {
+      target: { value: '2025' },
+    })
+    expect(record).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('Financial year of the gain *'), {
+      target: { value: '2025-26' },
+    })
+    fireEvent.change(screen.getByLabelText('Short-term gain (₹, under 2 years)'), {
+      target: { value: '500' },
+    })
+    expect(record).toBeEnabled()
+  })
+
+  it('persists manual gains across reloads and drops malformed ones', () => {
+    const store = mount((s) => <TaxPage store={s} />)
+    act(() => {
+      store.addManualGain({
+        kind: 'foreign_stock',
+        financialYear: '2025-26',
+        shortTerm: 1000,
+        longTerm: 0,
+      })
+    })
+
+    const raw = JSON.parse(localStorage.getItem('money-history.v1') ?? '{}')
+    expect(raw.tax.manualGains).toHaveLength(1)
+    // A hand-edited entry of an unknown kind is dropped on load.
+    raw.tax.manualGains.push({ id: 'broken', financialYear: '2025-26', kind: 'nope' })
+    localStorage.setItem('money-history.v1', JSON.stringify(raw))
+
+    const reloaded = loadStore()
+    expect(reloaded.tax.manualGains).toHaveLength(1)
+    expect(reloaded.tax.manualGains[0].id).toBe(
+      store.tax.manualGains[0].id,
+    )
+  })
 })

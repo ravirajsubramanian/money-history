@@ -1,12 +1,21 @@
-// Tax page: the per-financial-year capital-gains report (issue #39). Shows
-// gains, the tax on them at the user's slab rate, the advance tax recorded
-// per year, and the balance. Salary income tax is assumed already paid, so
-// only the gains from transactions recorded here are taxed.
+// Tax page: the per-financial-year gains and tax report (issue #39). Shows
+// the realised gains broken down by section — stocks (including foreign
+// stocks and intraday), mutual funds by category and physical gold, each
+// split into short- and long-term — the manually entered other
+// interest/gains, the tax on them after the set-off of losses, the advance
+// tax recorded per year and the balance. Salary income tax is assumed
+// already paid.
 import { useMemo, useState } from 'react'
 import type { StoreApi } from '../../core/useStore'
 import { useReopen } from '../../core/reopen'
 import { useRoutePath } from '../../core/routePath'
-import type { TaxRegime, AdvanceTaxPayment } from './types'
+import type {
+  AddManualGainPayload,
+  ManualGain,
+  ManualGainKind,
+  TaxRegime,
+  AdvanceTaxPayment,
+} from './types'
 import { Modal } from '../../ui/Modal'
 import {
   financialYearOf,
@@ -24,6 +33,24 @@ const REGIME_LABEL: Record<TaxRegime, string> = {
   new: 'New regime',
 }
 
+const MANUAL_GAIN_KIND_LABEL: Record<ManualGainKind, string> = {
+  foreign_stock: 'Foreign stocks',
+  intraday: 'Intraday',
+  other: 'Other interest / gains',
+}
+
+// A one-line description of an entry, for the delete confirmation and the
+// delete button's label.
+const manualGainSummary = (g: ManualGain): string => {
+  if (g.kind === 'foreign_stock') {
+    return `foreign-stock gains of ${formatCurrency(g.shortTerm + g.longTerm)}`
+  }
+  if (g.kind === 'intraday') {
+    return `intraday gain of ${formatCurrency(g.amount)}`
+  }
+  return `${g.label} at ${g.taxRatePct}%`
+}
+
 // The settings values displayed before a save, so an undo of the save
 // restores them along with store.tax.
 interface TaxSettingsDraft {
@@ -36,6 +63,17 @@ interface TaxSettingsDraft {
 interface AdvanceTaxDraft {
   amount: string
   notes: string
+}
+
+// The submitted manual-gain draft, restored by an undo the same way.
+interface ManualGainDraft {
+  kind: ManualGainKind
+  financialYear: string
+  shortTerm: string
+  longTerm: string
+  amount: string
+  label: string
+  taxRatePct: string
 }
 
 export const TaxPage = ({ store }: { store: StoreApi }) => {
@@ -55,6 +93,17 @@ export const TaxPage = ({ store }: { store: StoreApi }) => {
   const [notes, setNotes] = useState('')
   const [paymentError, setPaymentError] = useState<string | null>(null)
   const [deletingPayment, setDeletingPayment] = useState<AdvanceTaxPayment | null>(null)
+
+  // Manual-gain form state.
+  const [gainKind, setGainKind] = useState<ManualGainKind>('foreign_stock')
+  const [gainFy, setGainFy] = useState(financialYearOf(todayISO()))
+  const [gainShortTerm, setGainShortTerm] = useState('')
+  const [gainLongTerm, setGainLongTerm] = useState('')
+  const [gainAmount, setGainAmount] = useState('')
+  const [gainLabel, setGainLabel] = useState('')
+  const [gainTaxRate, setGainTaxRate] = useState('')
+  const [gainError, setGainError] = useState<string | null>(null)
+  const [deletingGain, setDeletingGain] = useState<ManualGain | null>(null)
 
   const report = useMemo(
     () => taxReport(store.investments, tax),
@@ -123,8 +172,86 @@ export const TaxPage = ({ store }: { store: StoreApi }) => {
     }
   }
 
-  // Undo reopens: the settings controls follow store.tax, and the
-  // advance-tax fields get their submitted draft back.
+  // Whether the manual-gain form can be submitted: the year is well-formed
+  // and the fields of the chosen kind hold finite numbers.
+  const canSaveGain = (() => {
+    if (!isValidFinancialYear(gainFy.trim())) return false
+    if (gainKind === 'foreign_stock') {
+      const st = parseFloat(gainShortTerm || '0')
+      const lt = parseFloat(gainLongTerm || '0')
+      return (
+        Number.isFinite(st) && Number.isFinite(lt) && (st !== 0 || lt !== 0)
+      )
+    }
+    if (gainKind === 'intraday') {
+      const amt = parseFloat(gainAmount)
+      return Number.isFinite(amt) && amt !== 0
+    }
+    const amt = parseFloat(gainAmount)
+    const rate = parseFloat(gainTaxRate)
+    return (
+      gainLabel.trim().length > 0 &&
+      Number.isFinite(amt) &&
+      amt !== 0 &&
+      Number.isFinite(rate) &&
+      rate >= 0 &&
+      rate <= 100
+    )
+  })()
+
+  const saveGain = () => {
+    const payload: AddManualGainPayload =
+      gainKind === 'foreign_stock'
+        ? {
+            kind: 'foreign_stock',
+            financialYear: gainFy.trim(),
+            shortTerm: parseFloat(gainShortTerm || '0'),
+            longTerm: parseFloat(gainLongTerm || '0'),
+          }
+        : gainKind === 'intraday'
+          ? {
+              kind: 'intraday',
+              financialYear: gainFy.trim(),
+              amount: parseFloat(gainAmount),
+            }
+          : {
+              kind: 'other',
+              financialYear: gainFy.trim(),
+              label: gainLabel,
+              amount: parseFloat(gainAmount),
+              taxRatePct: parseFloat(gainTaxRate),
+            }
+    const entry = store.addManualGain(payload)
+    if (entry) {
+      setGainError(null)
+      // Capture the submitted draft before clearing: an undo restores the
+      // fields so the entry is ready to correct and resubmit.
+      const draft: ManualGainDraft = {
+        kind: gainKind,
+        financialYear: gainFy,
+        shortTerm: gainShortTerm,
+        longTerm: gainLongTerm,
+        amount: gainAmount,
+        label: gainLabel,
+        taxRatePct: gainTaxRate,
+      }
+      setGainShortTerm('')
+      setGainLongTerm('')
+      setGainAmount('')
+      setGainLabel('')
+      setGainTaxRate('')
+      store.notify('Gain recorded', {
+        path: routePath,
+        form: 'manual-gain',
+        draft,
+      })
+    } else {
+      setGainError(store.error ?? 'Could not record the gain.')
+    }
+  }
+
+  // Undo reopens: the settings controls follow store.tax, the advance-tax
+  // and manual-gain fields get their submitted drafts back.
   useReopen(store, 'tax-settings', (draft) => {
     const d = draft as TaxSettingsDraft
     setRegime(d.regime)
@@ -134,6 +261,16 @@ export const TaxPage = ({ store }: { store: StoreApi }) => {
     const d = draft as AdvanceTaxDraft
     setAmount(d.amount)
     setNotes(d.notes)
+  })
+  useReopen(store, 'manual-gain', (draft) => {
+    const d = draft as ManualGainDraft
+    setGainKind(d.kind)
+    setGainFy(d.financialYear)
+    setGainShortTerm(d.shortTerm)
+    setGainLongTerm(d.longTerm)
+    setGainAmount(d.amount)
+    setGainLabel(d.label)
+    setGainTaxRate(d.taxRatePct)
   })
 
   const canSavePayment =
@@ -148,8 +285,10 @@ export const TaxPage = ({ store }: { store: StoreApi }) => {
       </div>
       <p className="muted">
         Capital gains realised from the transactions recorded in this app,
-        taxed at your slab rate per financial year (April–March). Income tax
-        on salary is assumed already paid.
+        plus the foreign-stock, intraday and other interest/gain entries
+        entered below, taxed per financial year (April–March). Income tax on
+        salary is assumed already paid. Losses are set off against profits
+        within the year and are never taxed.
       </p>
 
       <section className="widget" aria-label="Tax settings">
@@ -195,21 +334,88 @@ export const TaxPage = ({ store }: { store: StoreApi }) => {
         </button>
       </section>
 
-      <section className="widget" aria-label="Tax report">
-        <h2 className="widget-title">Capital gains &amp; tax per year</h2>
+      <section className="widget" aria-label="Gains breakdown">
+        <h2 className="widget-title">Gains per year, by section</h2>
         {nothingToReport ? (
           <p className="empty">
             Nothing to report yet. Record redemptions of stocks or mutual
-            funds, sales of gold, or advance tax payments, and the per-year
-            report will show up here.
+            funds, sales of gold, foreign-stock / intraday / other gain
+            entries, or advance tax payments, and the per-year report will
+            show up here.
           </p>
+        ) : (
+          report.map((row) => (
+            <div key={row.financialYear}>
+              <h3>{row.financialYear}</h3>
+              <table className="history-table">
+                <thead>
+                  <tr>
+                    <th>Section</th>
+                    <th>Item</th>
+                    <th>Amount</th>
+                    <th>Taxed at</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {row.buckets.length === 0 ? (
+                    <tr>
+                      <td colSpan={4}>
+                        <span className="muted">
+                          {row.advanceTax > 0
+                            ? 'No net gains — only advance tax recorded.'
+                            : 'No net gains to show.'}
+                        </span>
+                      </td>
+                    </tr>
+                  ) : (
+                    row.buckets.map((b) => (
+                      <tr key={b.key}>
+                        <td>{b.section}</td>
+                        <td>{b.detail}</td>
+                        <td>
+                          <span className={b.amount < 0 ? 'history-delta up' : undefined}>
+                            {formatCurrency(b.amount)}
+                          </span>
+                        </td>
+                        <td>{b.rateLabel}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          ))
+        )}
+        <p className="muted small">
+          Short term means held up to 12 months (stocks and equity funds) or
+          36 months (debt and gold funds, physical gold); foreign stocks use
+          2 years. Losses are shown as negative amounts, are never taxed,
+          and are set off against the year&apos;s profits within the
+          slab-taxed group — a loss never reduces a gain in a separately
+          taxed group (foreign long-term, intraday, other entries). Bond
+          gains are not included — their cost basis is not tracked yet.
+        </p>
+        {hasForeign && (
+          <p className="muted small">
+            Includes gains from foreign-currency holdings counted as entered
+            — no conversion.
+          </p>
+        )}
+      </section>
+
+      <section className="widget" aria-label="Tax report">
+        <h2 className="widget-title">Taxable gains &amp; tax per year</h2>
+        {nothingToReport ? (
+          <p className="empty">Nothing to tax yet.</p>
         ) : (
           <table className="history-table">
             <thead>
               <tr>
                 <th>Financial year</th>
-                <th>Capital gains</th>
-                <th>Tax on gains</th>
+                <th>Taxable short term</th>
+                <th>Taxable long term</th>
+                <th>Other taxable</th>
+                <th>Tax</th>
                 <th>Advance tax</th>
                 <th>Balance</th>
               </tr>
@@ -218,7 +424,9 @@ export const TaxPage = ({ store }: { store: StoreApi }) => {
               {report.map((row) => (
                 <tr key={row.financialYear}>
                   <td>{row.financialYear}</td>
-                  <td>{formatCurrency(row.capitalGains)}</td>
+                  <td>{formatCurrency(row.taxableShortTerm)}</td>
+                  <td>{formatCurrency(row.taxableLongTerm)}</td>
+                  <td>{formatCurrency(row.otherTaxable)}</td>
                   <td>{formatCurrency(row.taxOnGains)}</td>
                   <td>{formatCurrency(row.advanceTax)}</td>
                   <td>
@@ -230,7 +438,9 @@ export const TaxPage = ({ store }: { store: StoreApi }) => {
               ))}
               <tr>
                 <td>Total</td>
-                <td>{formatCurrency(totals.capitalGains)}</td>
+                <td>{formatCurrency(totals.taxableShortTerm)}</td>
+                <td>{formatCurrency(totals.taxableLongTerm)}</td>
+                <td>{formatCurrency(totals.otherTaxable)}</td>
                 <td>{formatCurrency(totals.taxOnGains)}</td>
                 <td>{formatCurrency(totals.advanceTax)}</td>
                 <td>{formatCurrency(totals.balance)}</td>
@@ -239,16 +449,176 @@ export const TaxPage = ({ store }: { store: StoreApi }) => {
           </table>
         )}
         <p className="muted small">
-          A negative balance can mean the advance tax overpaid, or a loss
-          year — the simplified model taxes each year&apos;s net gains on its
-          own and does not carry losses across years. Bond gains are not
-          included — their cost basis is not tracked yet.
+          Within a year, short-term losses are set off against both
+          short- and long-term gains and long-term losses against long-term
+          gains; losses are not carried across years. Set-off stays inside
+          the slab-taxed group: a loss there never reduces the separately
+          taxed &quot;Other taxable&quot; amounts — foreign long-term gains,
+          intraday gains and the other interest/gain entries are each
+          clamped at zero and taxed at their own rate.
         </p>
-        {hasForeign && (
+      </section>
+
+      <section className="widget" aria-label="Other gains">
+        <h2 className="widget-title">
+          Foreign stocks, intraday &amp; other interest / gains
+        </h2>
+        <p className="muted small">
+          Gains the app cannot derive from its records. Foreign stocks are
+          entered in ₹ only — under 2 years is short term (slab rate), 2
+          years or more is long term (20%). Intraday gains are taxed at the
+          slab rate. Other interest/gains are taxed at the rate entered for
+          each entry.
+        </p>
+        <div className="field">
+          <label htmlFor="gain-kind">What is the gain?</label>
+          <select
+            id="gain-kind"
+            value={gainKind}
+            onChange={(e) => setGainKind(e.target.value as ManualGainKind)}
+          >
+            {(Object.keys(MANUAL_GAIN_KIND_LABEL) as ManualGainKind[]).map(
+              (k) => (
+                <option key={k} value={k}>
+                  {MANUAL_GAIN_KIND_LABEL[k]}
+                </option>
+              ),
+            )}
+          </select>
+        </div>
+        <div className="field two-col">
+          <div>
+            <label htmlFor="gain-fy">Financial year of the gain *</label>
+            <input
+              id="gain-fy"
+              type="text"
+              value={gainFy}
+              onChange={(e) => setGainFy(e.target.value)}
+              placeholder="2025-26"
+              aria-required
+            />
+          </div>
+          {gainKind === 'foreign_stock' ? (
+            <>
+              <div>
+                <label htmlFor="gain-st">
+                  Short-term gain (₹, under 2 years)
+                </label>
+                <input
+                  id="gain-st"
+                  type="number"
+                  step="any"
+                  value={gainShortTerm}
+                  onChange={(e) => setGainShortTerm(e.target.value)}
+                  placeholder="0"
+                />
+              </div>
+              <div>
+                <label htmlFor="gain-lt">
+                  Long-term gain (₹, 2 years or more)
+                </label>
+                <input
+                  id="gain-lt"
+                  type="number"
+                  step="any"
+                  value={gainLongTerm}
+                  onChange={(e) => setGainLongTerm(e.target.value)}
+                  placeholder="0"
+                />
+              </div>
+            </>
+          ) : (
+            <div>
+              <label htmlFor="gain-amount">
+                {gainKind === 'intraday'
+                  ? 'Intraday gain / loss (₹) *'
+                  : 'Amount (₹) *'}
+              </label>
+              <input
+                id="gain-amount"
+                type="number"
+                step="any"
+                value={gainAmount}
+                onChange={(e) => setGainAmount(e.target.value)}
+                placeholder={gainKind === 'intraday' ? 'e.g. 12000' : 'e.g. 8000'}
+                aria-required
+              />
+            </div>
+          )}
+        </div>
+        {gainKind === 'foreign_stock' && (
           <p className="muted small">
-            Includes gains from foreign-currency holdings counted as entered
-            — no conversion.
+            Enter at least one of the two amounts as a non-zero number — one
+            of them may be blank.
           </p>
+        )}
+        {gainKind === 'other' && (
+          <div className="field two-col">
+            <div>
+              <label htmlFor="gain-label">What is it? *</label>
+              <input
+                id="gain-label"
+                type="text"
+                value={gainLabel}
+                onChange={(e) => setGainLabel(e.target.value)}
+                placeholder="e.g. FD interest"
+                aria-required
+              />
+            </div>
+            <div>
+              <label htmlFor="gain-rate">Tax rate (%) *</label>
+              <input
+                id="gain-rate"
+                type="number"
+                min="0"
+                max="100"
+                step="any"
+                value={gainTaxRate}
+                onChange={(e) => setGainTaxRate(e.target.value)}
+                placeholder="e.g. 30"
+                aria-required
+              />
+            </div>
+          </div>
+        )}
+        {gainError && <div className="error-banner">{gainError}</div>}
+        <button
+          className="btn primary"
+          onClick={saveGain}
+          disabled={!canSaveGain}
+        >
+          Record gain
+        </button>
+
+        {tax.manualGains.length > 0 && (
+          <table className="history-table">
+            <thead>
+              <tr>
+                <th>Financial year</th>
+                <th>Kind</th>
+                <th>Detail</th>
+                <th aria-label="Actions" />
+              </tr>
+            </thead>
+            <tbody>
+              {tax.manualGains.map((g) => (
+                <tr key={g.id}>
+                  <td>{g.financialYear}</td>
+                  <td>{MANUAL_GAIN_KIND_LABEL[g.kind]}</td>
+                  <td>{manualGainSummary(g)}</td>
+                  <td>
+                    <button
+                      className="text-link danger"
+                      onClick={() => setDeletingGain(g)}
+                      aria-label={`Delete ${MANUAL_GAIN_KIND_LABEL[g.kind]} gain of ${g.financialYear}`}
+                    >
+                      Delete
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         )}
       </section>
 
@@ -353,6 +723,37 @@ export const TaxPage = ({ store }: { store: StoreApi }) => {
               }}
             >
               Delete payment
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {deletingGain && (
+        <Modal
+          open
+          title="Delete this gain entry?"
+          onClose={() => setDeletingGain(null)}
+        >
+          <p>
+            The {manualGainSummary(deletingGain)} for{' '}
+            {deletingGain.financialYear} will be removed from the tax report.
+            You can undo this for a 10 seconds afterwards.
+          </p>
+          <div className="modal-actions">
+            <button
+              className="btn ghost"
+              onClick={() => setDeletingGain(null)}
+            >
+              Cancel
+            </button>
+            <button
+              className="btn primary"
+              onClick={() => {
+                store.removeManualGain(deletingGain.id)
+                setDeletingGain(null)
+              }}
+            >
+              Delete gain
             </button>
           </div>
         </Modal>

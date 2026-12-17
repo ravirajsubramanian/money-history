@@ -258,7 +258,7 @@ describe('bond store flow', () => {
         actions: [],
         templates: [],
         debts: [],
-        tax: { regime: 'new', slabRatePct: 0, advanceTaxes: [] },
+        tax: { regime: 'new', slabRatePct: 0, advanceTaxes: [], manualGains: [] },
         investments: [
           {
             id: 'fd-1',

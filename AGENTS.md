@@ -214,17 +214,75 @@ need that section's folder plus `shared/` and `core/types.ts`.
   `npm run hooks:install` (`git config core.hooksPath githooks`); bypass with
   `git commit --no-verify`.
 
+## Tools
+
+- The **Tools** section (`/tools`) is a landing page for standalone tools
+  that are deliberately **not connected** to the app's other records: it
+  shows the advance-tax instalment due dates and links to the tax portal.
+- The **Advance Tax Calculator** (`/tools/advance-tax`, issue #55) takes
+  hand-entered inputs — a slab rate (0–30% in 5% steps), bank interest,
+  dividends, equity short-term (20%) and long-term (12.5% over the
+  ₹1,25,000 exemption) gains, gold-ETF short-term (slab) and long-term
+  (12.5% with no exemption — the exemption is equity-only) gains,
+  debt-fund gains (slab), and the
+  advance tax already paid — each addable as multiple named entries.
+  The results breakdown updates live and the whole input set is saved in
+  the store (`tools.advanceTaxCalc`) and reopened on the next visit. It is
+  a simplified estimate: no cess, surcharge or full slabs computation.
+  The calculator is deliberately disconnected from the Tax section too —
+  it does not seed its slab rate from the saved tax settings. **Clear
+  inputs** resets the whole saved set behind a confirmation dialog (the
+  save toast's undo window also restores it — the reopen request carries
+  the pre-clear form and slab rate, so undo refills the controls —
+  including any unsaved edits — and the estimate too); removing an individual
+  form row needs no confirmation because form rows are drafts, not
+  records. A financial-year dimension for the saved set is a possible
+  follow-up.
+
 ## Taxes
 
 - The **Tax** page reports capital gains and tax per financial year
-  (April–March). Gains come only from recorded transactions: security
-  redeems at average cost and gold sales with a known purchase price.
-  Bonds are excluded — their cost basis is not modelled yet.
+  (April–March), broken down by section: **Stocks** (domestic, foreign
+  stocks and intraday), **Mutual funds** by category (equity / debt / gold)
+  and **Gold (physical)** — each split into short-term (STCG) and
+  long-term (LTCG). Gains come from recorded transactions (security
+  redeems at average cost, with the short/long-term holding period matched
+  FIFO against the buy lots; gold sales with a known purchase price) plus
+  the manual gain entries below. Bonds are excluded — their cost basis is
+  not modelled yet.
+- Holding-period cut-offs: 12 months for stocks and equity funds, 36
+  months for debt and gold funds and physical gold; a gain realised on or
+  before the cut-off date is short term. Records saved before the fund
+  category existed are treated as equity funds.
+- **Losses are never taxed** and are set off within the year: a
+  short-term loss reduces both short- and long-term gains, a long-term
+  loss only long-term gains. Losses are not carried across years.
+- Manual gain entries (the "Foreign stocks, intraday & other interest /
+  gains" widget) cover gains the app cannot derive: **foreign stocks**
+  (₹ amounts only — no conversion yet; under 2 years is short term at the
+  slab rate, 2 years or more is long term at a flat 20%), **intraday**
+  gains (slab rate) and **other interest/gains** (any number of entries,
+  each with its own label and user-entered tax %). Entries may be negative
+  (a loss). Set-off and clamping happen per group: the foreign-long-term
+  group and the intraday group are each summed and clamped at zero before
+  their rate is applied, and every "other" entry is clamped individually
+  (each carries its own rate, so a loss on one never reduces another's
+  base). Intraday gains are taxed at the slab rate but form their own
+  group — a net intraday loss does not set off against the slab-taxed
+  capital gains (speculative business income, not capital gains).
 - Income tax on salary is **assumed already paid**; only the gains are
   taxed, at the user's chosen regime and current slab rate as a simple
-  marginal estimate.
+  marginal estimate (foreign long-term gains at 20%, other entries at
+  their own rates).
 - Advance tax paid per financial year can be recorded and is deducted from
-  the tax on gains; a negative balance means overpaid.
+  the tax on gains; a negative balance means overpaid. Manual gain entries
+  are added and deleted like advance-tax payments (delete confirms first;
+  deletes keep their undo record).
+- Mutual funds carry a **fund category** (equity / debt / gold), chosen in
+  the add-investment form and shown on the holding card; it decides where
+  the fund's gains are reported on the Tax page and how they are
+  classified — equity funds use the 12-month short-term cut-off, debt and
+  gold funds the 36-month one.
 
 ## Working Notes
 

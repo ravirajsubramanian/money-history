@@ -10,6 +10,8 @@ import { AccountsPage } from './sections/accounts/AccountsPage'
 import { InvestmentsPage } from './sections/investments/InvestmentsPage'
 import { ReportsPage } from './sections/reports/ReportsPage'
 import { TaxPage } from './sections/tax/TaxPage'
+import { ToolsPage } from './sections/tools/ToolsPage'
+import { AdvanceTaxCalculatorPage } from './sections/tools/AdvanceTaxCalculatorPage'
 
 // Tag a page with the route path that owns it, so an add form on that page
 // can tell the store which route an undo must activate to reopen it.
@@ -43,6 +45,16 @@ export const App = () => {
             element={withRoute('/reports', <ReportsPage store={store} />)}
           />
           <Route path="/tax" element={withRoute('/tax', <TaxPage store={store} />)} />
+          <Route path="/tools" element={withRoute('/tools', <ToolsPage />)} />
+          <Route
+            path="/tools/advance-tax"
+            element={
+              withRoute(
+                '/tools/advance-tax',
+                <AdvanceTaxCalculatorPage store={store} />,
+              )
+            }
+          />
           {/* The fallback renders the dashboard; its forms reopen on "/". */}
           <Route path="*" element={withRoute('/', <HomePage store={store} />)} />
         </Route>

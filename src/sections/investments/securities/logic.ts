@@ -3,6 +3,7 @@
 import type {
   AddSecurityPayload,
   AddSecurityTransactionPayload,
+  FundCategory,
   SecurityInvestment,
   SecurityTransaction,
 } from './types'
@@ -24,7 +25,20 @@ export const addSecurity = (
   name: payload.name.trim(),
   currency: payload.currency,
   transactions: [],
+  // Only mutual funds carry a category; stocks never do.
+  ...(payload.type === 'mutual_fund'
+    ? { fundCategory: payload.fundCategory ?? 'equity' }
+    : {}),
 })
+
+// The tax category of a mutual-fund holding, defaulting records saved
+// before the field existed to 'equity'. Null for stocks and other kinds.
+export const fundCategoryOf = (
+  inv: Investment,
+): FundCategory | null =>
+  isSecurity(inv) && inv.type === 'mutual_fund'
+    ? (inv.fundCategory ?? 'equity')
+    : null
 
 export const validateAddSecurity = (
   _store: Store,

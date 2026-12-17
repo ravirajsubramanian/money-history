@@ -1312,3 +1312,48 @@ body {
   fill: #4f46e5;
   background: #4f46e5;
 }
+
+/* Tools: advance-tax calculator (issue #55). */
+.calc-category-title {
+  margin: 14px 0 2px;
+  font-size: 14px;
+}
+
+.calc-entry-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 6px 0;
+}
+
+.calc-entry-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.calc-entry-row input[type='number'] {
+  flex: 0 0 160px;
+}
+
+/* Field-level error under a bad amount input; wraps onto its own line. */
+.calc-field-error {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 12px;
+  color: var(--danger);
+}
+
+.calc-actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* Emphasis on the calculator balance row: overpaid stands out. */
+.calc-balance {
+  font-weight: 600;
+}
+
+.calc-balance.overpaid {
+  color: var(--positive-text);
+}

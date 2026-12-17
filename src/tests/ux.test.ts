@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { createEmptyAdvanceTaxCalculator } from '../sections/tools/logic'
 import {
   accountBalanceAsOf,
   moveAccount,
@@ -82,7 +83,7 @@ describe('accountBalanceAsOf / netWorthAsOf', () => {
 describe('updateAction', () => {
   it('replaces the editable fields, keeping id/type-status bookkeeping', () => {
     const action = salary('s1', '2024-01-15', 50, 'a')
-    const store: Store = { accounts: [account('a')], actions: [action], templates: [], investments: [], debts: [], tax: { regime: 'new', slabRatePct: 0, advanceTaxes: [] } }
+    const store: Store = { accounts: [account('a')], actions: [action], templates: [], investments: [], debts: [], tax: { regime: 'new', slabRatePct: 0, advanceTaxes: [], manualGains: [] }, tools: { advanceTaxCalc: createEmptyAdvanceTaxCalculator() } }
     const updated = updateAction(store, 's1', {
       type: 'salary',
       date: '2024-01-16',
@@ -109,7 +110,8 @@ describe('moveAccount', () => {
     templates: [],
     investments: [],
   debts: [],
-  tax: { regime: 'new', slabRatePct: 0, advanceTaxes: [] },
+  tax: { regime: 'new', slabRatePct: 0, advanceTaxes: [], manualGains: [] },
+  tools: { advanceTaxCalc: createEmptyAdvanceTaxCalculator() },
   }
 
   it('swaps with the neighbour up and down', () => {
@@ -126,13 +128,13 @@ describe('moveAccount', () => {
 describe('undo restore helpers', () => {
   it('restoreAction re-adds the deleted action', () => {
     const action = salary('s1', '2024-01-15', 50, 'a')
-    const store: Store = { accounts: [account('a')], actions: [], templates: [], investments: [], debts: [], tax: { regime: 'new', slabRatePct: 0, advanceTaxes: [] } }
+    const store: Store = { accounts: [account('a')], actions: [], templates: [], investments: [], debts: [], tax: { regime: 'new', slabRatePct: 0, advanceTaxes: [], manualGains: [] }, tools: { advanceTaxCalc: createEmptyAdvanceTaxCalculator() } }
     expect(restoreAction(store, action)).toEqual([action])
   })
 
   it('restoreAccount re-adds the deleted account', () => {
     const acct = account('a', 10)
-    const store: Store = { accounts: [], actions: [], templates: [], investments: [], debts: [], tax: { regime: 'new', slabRatePct: 0, advanceTaxes: [] } }
+    const store: Store = { accounts: [], actions: [], templates: [], investments: [], debts: [], tax: { regime: 'new', slabRatePct: 0, advanceTaxes: [], manualGains: [] }, tools: { advanceTaxCalc: createEmptyAdvanceTaxCalculator() } }
     expect(restoreAccount(store, acct)).toEqual([acct])
   })
 
@@ -151,7 +153,7 @@ describe('undo restore helpers', () => {
       lastRepeatDate: null,
       dismissedMonths: [],
     }
-    const store: Store = { accounts: [], actions: [], templates: [], investments: [], debts: [], tax: { regime: 'new', slabRatePct: 0, advanceTaxes: [] } }
+    const store: Store = { accounts: [], actions: [], templates: [], investments: [], debts: [], tax: { regime: 'new', slabRatePct: 0, advanceTaxes: [], manualGains: [] }, tools: { advanceTaxCalc: createEmptyAdvanceTaxCalculator() } }
     expect(restoreTemplate(store, template)).toEqual([template])
   })
 
@@ -190,7 +192,8 @@ describe('undo restore helpers', () => {
       ],
       investments: [],
   debts: [],
-  tax: { regime: 'new', slabRatePct: 0, advanceTaxes: [] },
+  tax: { regime: 'new', slabRatePct: 0, advanceTaxes: [], manualGains: [] },
+  tools: { advanceTaxCalc: createEmptyAdvanceTaxCalculator() },
     }
     const templates = restorePendingRepeat(store, repeat)
     expect(templates[0].dismissedMonths).toEqual(['2024-02'])

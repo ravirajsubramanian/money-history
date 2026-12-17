@@ -17,7 +17,11 @@ import type { BondTransaction } from '../sections/investments/bonds/types'
 import type { RDDeposit } from '../sections/investments/recurring-deposit/types'
 import type { GoldItem } from '../sections/investments/gold/types'
 import type { SecurityTransaction } from '../sections/investments/securities/types'
-import type { AdvanceTaxPayment, TaxApi, TaxSettings } from '../sections/tax/types'
+import type { AdvanceTaxPayment, ManualGain, TaxApi, TaxSettings } from '../sections/tax/types'
+import type {
+  ToolsApi,
+  ToolsState,
+} from '../sections/tools/types'
 
 export const STORAGE_KEY = 'money-history.v1'
 
@@ -28,6 +32,7 @@ export interface Store {
   investments: Investment[]
   debts: Debt[]
   tax: TaxSettings
+  tools: ToolsState
 }
 
 /** The lists net worth is computed from. A named snapshot object (rather than
@@ -72,6 +77,7 @@ export type DeletedRef =
   | { kind: 'transaction'; investmentId: string; index: number; item: SecurityTransaction }
   | { kind: 'debt'; item: Debt; index: number }
   | { kind: 'advance_tax'; item: AdvanceTaxPayment; index: number }
+  | { kind: 'manual_gain'; item: ManualGain; index: number }
 
 // A completed-operation notification shown as a toast. Every notify() gets a
 // fresh id so the toast UI can restart its countdown animation per toast.
@@ -133,6 +139,7 @@ export interface StoreApi
     DebtsApi,
     InvestmentsApi,
     TaxApi,
+    ToolsApi,
     UndoApi {
   netWorth: number
   error: string | null
