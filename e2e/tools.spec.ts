@@ -32,7 +32,10 @@ test.describe('tools', () => {
       const efiling = portal.getByRole('link', {
         name: 'Income Tax e-Filing portal',
       })
-      await expect(efiling).toHaveAttribute('href', 'https://incometax.gov.in')
+      await expect(efiling).toHaveAttribute(
+        'href',
+        'https://www.incometax.gov.in/iec/foportal/',
+      )
       await expect(efiling).toHaveAttribute('target', '_blank')
     })
 

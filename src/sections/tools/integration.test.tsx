@@ -57,7 +57,7 @@ describe('tools homepage', () => {
     expect(screen.getByText('Tax portal')).toBeInTheDocument()
     expect(
       screen.getByRole('link', { name: 'Income Tax e-Filing portal' }),
-    ).toHaveAttribute('href', 'https://incometax.gov.in')
+    ).toHaveAttribute('href', 'https://www.incometax.gov.in/iec/foportal/')
     expect(
       screen.getByRole('link', { name: 'Open the calculator' }),
     ).toHaveAttribute('href', '/tools/advance-tax')
@@ -283,6 +283,45 @@ describe('advance-tax calculator page', () => {
     expect(loadStore().tools.advanceTaxCalc).toEqual(
       createEmptyAdvanceTaxCalculator(),
     )
+  })
+
+  it('undoes a clear by refilling the form and the slab rate from the reopen request', () => {
+    const store = mount(
+      (s) => <AdvanceTaxCalculatorPage store={s} />,
+      '/tools/advance-tax',
+    )
+    fireEvent.change(screen.getByLabelText('Income tax slab rate'), {
+      target: { value: '20' },
+    })
+    fireEvent.click(
+      screen.getByRole('button', { name: '+ Add Bank & deposit interest' }),
+    )
+    fireEvent.change(
+      screen.getByLabelText('Bank & deposit interest 1: Interest (₹)'),
+      { target: { value: '50000' } },
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Save inputs' }))
+
+    // Clear, then undo the clear through its notice.
+    fireEvent.click(screen.getByRole('button', { name: 'Clear inputs' }))
+    const dialog = screen.getByRole('dialog', {
+      name: 'Clear calculator inputs?',
+    })
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Clear inputs' }),
+    )
+    expect(store.tools.advanceTaxCalc.bankInterest).toHaveLength(0)
+    act(() => {
+      store.undoNotice(store.notices[0].id)
+    })
+
+    // The store is restored and so are the controls: the reopen request
+    // carried the pre-operation inputs.
+    expect(store.tools.advanceTaxCalc.bankInterest).toHaveLength(1)
+    expect(screen.getByLabelText('Income tax slab rate')).toHaveValue('20')
+    expect(
+      screen.getByLabelText('Bank & deposit interest 1: Interest (₹)'),
+    ).toHaveValue(50000)
   })
 
   it('the store refuses invalid inputs outright', () => {

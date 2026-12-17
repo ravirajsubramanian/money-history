@@ -223,7 +223,8 @@ need that section's folder plus `shared/` and `core/types.ts`.
   hand-entered inputs — a slab rate (0–30% in 5% steps), bank interest,
   dividends, equity short-term (20%) and long-term (12.5% over the
   ₹1,25,000 exemption) gains, gold-ETF short-term (slab) and long-term
-  (12.5% over the exemption) gains, debt-fund gains (slab), and the
+  (12.5% with no exemption — the exemption is equity-only) gains,
+  debt-fund gains (slab), and the
   advance tax already paid — each addable as multiple named entries.
   The results breakdown updates live and the whole input set is saved in
   the store (`tools.advanceTaxCalc`) and reopened on the next visit. It is
@@ -231,7 +232,9 @@ need that section's folder plus `shared/` and `core/types.ts`.
   The calculator is deliberately disconnected from the Tax section too —
   it does not seed its slab rate from the saved tax settings. **Clear
   inputs** resets the whole saved set behind a confirmation dialog (the
-  save toast's undo window also restores it); removing an individual
+  save toast's undo window also restores it — the reopen request carries
+  the pre-operation inputs, so undo refills the controls and the estimate
+  too); removing an individual
   form row needs no confirmation because form rows are drafts, not
   records. A financial-year dimension for the saved set is a possible
   follow-up.

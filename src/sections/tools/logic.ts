@@ -17,10 +17,11 @@ import { ValidationError } from '../../shared/errors'
 export const SLAB_RATE_OPTIONS: number[] = [0, 5, 10, 15, 20, 25, 30]
 
 // Tax rates used by the estimate. Equity short-term gains are taxed at a
-// flat 20%; long-term gains (equity and gold ETF) at 12.5% once the
-// ₹1,25,000 annual exemption is used up. Interest, dividends, gold ETF
-// short-term and debt funds are taxed at the user's slab rate. No cess is
-// modelled — keep it a simple estimate.
+// flat 20%; long-term gains (equity and gold ETF) at 12.5%, with the
+// ₹1,25,000 annual exemption applying only to the qualifying equity
+// gains — gold ETF long-term gains get no exemption. Interest, dividends,
+// gold ETF short-term and debt funds are taxed at the user's slab rate.
+// No cess is modelled — keep it a simple estimate.
 export const EQUITY_SHORT_TERM_RATE_PCT = 20
 export const LONG_TERM_RATE_PCT = 12.5
 export const LONG_TERM_EXEMPTION = 125_000
@@ -37,15 +38,13 @@ export const ADVANCE_TAX_DUE_DATES: {
   { dueDate: '15 March', cumulativePct: 100 },
 ]
 
-// Important links to the tax portal, shown on the Tools homepage.
+// Important links to the tax portal, shown on the Tools homepage. Both
+// use the published destination; the old bare-domain and e-Pay Tax hosts
+// no longer resolve.
 export const TAX_PORTAL_LINKS: { label: string; url: string }[] = [
   {
     label: 'Income Tax e-Filing portal',
-    url: 'https://incometax.gov.in',
-  },
-  {
-    label: 'Income Tax e-Pay Tax',
-    url: 'https://onlineservices.incometax.gov.in/iec/foportal/',
+    url: 'https://www.incometax.gov.in/iec/foportal/',
   },
 ]
 
@@ -74,9 +73,10 @@ const sumEntries = (entries: CalculatorEntry[]): number =>
   entries.reduce((total, e) => total + e.amount, 0)
 
 // The advance-tax estimate for one input set. The ₹1,25,000 long-term
-// exemption is applied once across the combined long-term base (equity and
-// gold ETF long-term gains both qualify), so the order the user adds them
-// in never changes the result.
+// exemption applies only to the qualifying equity long-term gains; the
+// gold ETF long-term gains are added after it and get no exemption. Each
+// percentage rate is divided by 100 before multiplying so no intermediate
+// product can overflow.
 export const computeAdvanceTaxEstimate = (
   inputs: AdvanceTaxCalculatorInputs,
 ): AdvanceTaxEstimate => {
@@ -85,17 +85,18 @@ export const computeAdvanceTaxEstimate = (
     sumEntries(inputs.dividends) +
     sumEntries(inputs.goldEtfShortTerm) +
     sumEntries(inputs.debtFunds)
-  const taxOnSlabIncome = (slabIncome * inputs.slabRatePct) / 100
+  const taxOnSlabIncome = slabIncome * (inputs.slabRatePct / 100)
 
   const equityShortTermGains = sumEntries(inputs.equityShortTerm)
   const taxOnEquityShortTerm =
-    (equityShortTermGains * EQUITY_SHORT_TERM_RATE_PCT) / 100
+    equityShortTermGains * (EQUITY_SHORT_TERM_RATE_PCT / 100)
 
-  const longTermGains =
-    sumEntries(inputs.equityLongTerm) + sumEntries(inputs.goldEtfLongTerm)
-  const ltcgExemptionApplied = Math.min(longTermGains, LONG_TERM_EXEMPTION)
+  const equityLongTerm = sumEntries(inputs.equityLongTerm)
+  const goldEtfLongTermTotal = sumEntries(inputs.goldEtfLongTerm)
+  const longTermGains = equityLongTerm + goldEtfLongTermTotal
+  const ltcgExemptionApplied = Math.min(equityLongTerm, LONG_TERM_EXEMPTION)
   const taxableLongTerm = longTermGains - ltcgExemptionApplied
-  const taxOnLongTerm = (taxableLongTerm * LONG_TERM_RATE_PCT) / 100
+  const taxOnLongTerm = taxableLongTerm * (LONG_TERM_RATE_PCT / 100)
 
   // Total earnings are the income categories only — the advance tax
   // already paid is not earnings.

@@ -1322,6 +1322,7 @@ body {
 .calc-entry-row {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   margin: 6px 0;
 }
@@ -1333,6 +1334,14 @@ body {
 
 .calc-entry-row input[type='number'] {
   flex: 0 0 160px;
+}
+
+/* Field-level error under a bad amount input; wraps onto its own line. */
+.calc-field-error {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 12px;
+  color: var(--danger);
 }
 
 .calc-actions {

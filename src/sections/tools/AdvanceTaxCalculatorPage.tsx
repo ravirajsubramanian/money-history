@@ -7,6 +7,8 @@
 // section's slab rate — the calculator is deliberately disconnected).
 import { useMemo, useState } from 'react'
 import type { StoreApi } from '../../core/useStore'
+import { useReopen } from '../../core/reopen'
+import { useRoutePath } from '../../core/routePath'
 import { Modal } from '../../ui/Modal'
 import {
   computeAdvanceTaxEstimate,
@@ -81,7 +83,7 @@ const CATEGORIES: {
   {
     key: 'goldEtfLongTerm',
     label: 'Gold ETF — long-term gains',
-    hint: `Gold ETF units held over 1 year — taxed at ${LONG_TERM_RATE_PCT}% over the ${formatCurrency(LONG_TERM_EXEMPTION)} exemption.`,
+    hint: `Gold ETF units held over 1 year — taxed at ${LONG_TERM_RATE_PCT}%; the ${formatCurrency(LONG_TERM_EXEMPTION)} long-term exemption is equity-only and does not apply.`,
     nameLabel: 'Fund (optional)',
     amountLabel: 'Long-term gain (₹)',
   },
@@ -103,6 +105,17 @@ const CATEGORIES: {
 
 const toFormEntries = (entries: CalculatorEntry[]): FormEntry[] =>
   entries.map((e) => ({ id: e.id, name: e.name, amount: String(e.amount) }))
+
+// An amount field is in a bad-input state when it is not genuinely blank
+// but does not parse to a finite number of ₹0 or more. The live estimate
+// treats such a field as zero meanwhile and shows a field error; the save
+// is blocked until the entry is corrected or cleared (a genuinely blank
+// amount still saves as zero).
+const isBadAmount = (amount: string): boolean => {
+  if (amount.trim() === '') return false
+  const parsed = Number(amount)
+  return !Number.isFinite(parsed) || parsed < 0
+}
 
 const emptyForm = (): Record<CalculatorCategoryKey, FormEntry[]> => ({
   bankInterest: [],
@@ -146,6 +159,7 @@ const formSignature = (
   })
 
 export const AdvanceTaxCalculatorPage = ({ store }: { store: StoreApi }) => {
+  const routePath = useRoutePath()
   // The form starts from the saved inputs so a save is reopened intact.
   const [slabRatePct, setSlabRatePct] = useState(store.tools.advanceTaxCalc.slabRatePct)
   const [form, setForm] = useState(() =>
@@ -153,6 +167,16 @@ export const AdvanceTaxCalculatorPage = ({ store }: { store: StoreApi }) => {
   )
   const [saveError, setSaveError] = useState<string | null>(null)
   const [confirmingClear, setConfirmingClear] = useState(false)
+
+  // Undo reopens: a save or a clear rides its pre-operation inputs in the
+  // reopen request, so undo restores the controls and the estimate along
+  // with the store.
+  useReopen(store, 'advance-tax-calculator', (draft) => {
+    const d = draft as AdvanceTaxCalculatorInputs
+    setSlabRatePct(d.slabRatePct)
+    setForm(fromSavedInputs(d))
+    setSaveError(null)
+  })
 
   // The inputs as they stand in the form: an amount left empty counts as 0,
   // and any text that is not a number falls back to 0 so the live estimate
@@ -250,20 +274,33 @@ export const AdvanceTaxCalculatorPage = ({ store }: { store: StoreApi }) => {
       return
     }
     setSaveError(null)
+    // The pre-operation inputs ride along so undo refills the form with
+    // what was saved before this save.
+    const prev = store.tools.advanceTaxCalc
     store.saveAdvanceTaxCalculator(inputs)
-    store.notify('Calculator inputs saved')
+    store.notify('Calculator inputs saved', {
+      path: routePath,
+      form: 'advance-tax-calculator',
+      draft: prev,
+    })
   }
 
   // Clearing wipes the whole saved set — the confirmation dialog is the
   // project's delete convention, and the save toast's undo window restores
   // the previous inputs either way.
   const clearInputs = () => {
+    // The pre-operation inputs ride along so undo refills the form.
+    const prev = store.tools.advanceTaxCalc
     store.saveAdvanceTaxCalculator(createEmptyAdvanceTaxCalculator())
     setSlabRatePct(SLAB_RATE_OPTIONS[0])
     setForm(emptyForm())
     setSaveError(null)
     setConfirmingClear(false)
-    store.notify('Calculator inputs cleared')
+    store.notify('Calculator inputs cleared', {
+      path: routePath,
+      form: 'advance-tax-calculator',
+      draft: prev,
+    })
   }
 
   return (
@@ -315,11 +352,17 @@ export const AdvanceTaxCalculatorPage = ({ store }: { store: StoreApi }) => {
                   step="any"
                   value={entry.amount}
                   aria-label={`${label} ${index + 1}: ${amountLabel}`}
+                  aria-invalid={isBadAmount(entry.amount) || undefined}
                   placeholder={amountLabel}
                   onChange={(e) =>
                     updateEntry(key, entry.id, { amount: e.target.value })
                   }
                 />
+                {isBadAmount(entry.amount) && (
+                  <p className="calc-field-error" role="alert">
+                    Enter an amount of ₹0 or more.
+                  </p>
+                )}
                 <button
                   className="text-link danger"
                   aria-label={`Remove ${label} ${index + 1}`}
@@ -416,7 +459,7 @@ export const AdvanceTaxCalculatorPage = ({ store }: { store: StoreApi }) => {
               <td>
                 Long-term gains (equity + gold ETF) —{' '}
                 {formatCurrency(estimate.ltcgExemptionApplied)} of the{' '}
-                {formatCurrency(LONG_TERM_EXEMPTION)} exemption used
+                {formatCurrency(LONG_TERM_EXEMPTION)} equity exemption used
               </td>
               <td>{formatCurrency(estimate.longTermGains)}</td>
               <td>{formatCurrency(estimate.taxOnLongTerm)}</td>
@@ -455,10 +498,10 @@ export const AdvanceTaxCalculatorPage = ({ store }: { store: StoreApi }) => {
         <p className="muted small">
           A simplified estimate: slab-rate income is taxed at the chosen
           marginal rate, equity short-term gains at{' '}
-          {EQUITY_SHORT_TERM_RATE_PCT}%, and long-term gains over the{' '}
-          {formatCurrency(LONG_TERM_EXEMPTION)} exemption at{' '}
-          {LONG_TERM_RATE_PCT}%. No cess, surcharge or full slabs
-          computation is modelled.
+          {EQUITY_SHORT_TERM_RATE_PCT}%, equity long-term gains over the{' '}
+          {formatCurrency(LONG_TERM_EXEMPTION)} exemption (gold-ETF
+          long-term gains get no exemption) at {LONG_TERM_RATE_PCT}%. No
+          cess, surcharge or full slabs computation is modelled.
         </p>
       </section>
 

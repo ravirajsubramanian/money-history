@@ -1,7 +1,7 @@
 // Unit tests for the Tools section logic (issue #55): the advance-tax
 // estimate — slab-rate income, flat-rate equity short-term gains, the
-// long-term exemption, the advance-tax offset — plus input validation and
-// persistence normalisation.
+// equity-only long-term exemption, the advance-tax offset — plus input
+// validation and persistence normalisation.
 import { describe, it, expect } from 'vitest'
 import {
   ADVANCE_TAX_DUE_DATES,
@@ -119,7 +119,23 @@ describe('computeAdvanceTaxEstimate', () => {
     expect(est.taxOnEquityShortTerm).toBe(16_000)
   })
 
-  it('applies the ₹1,25,000 exemption once across combined long-term gains', () => {
+  it('applies the ₹1,25,000 exemption to the equity long-term gains only', () => {
+    const est = computeAdvanceTaxEstimate(
+      inputs({
+        equityLongTerm: [entry(200_000)],
+        goldEtfLongTerm: [entry(50_000)],
+      }),
+    )
+    expect(est.longTermGains).toBe(250_000)
+    expect(est.equityLongTerm).toBe(200_000)
+    expect(est.goldEtfLongTerm).toBe(50_000)
+    // The gold ETF gains get no exemption and stay fully taxable.
+    expect(est.ltcgExemptionApplied).toBe(LONG_TERM_EXEMPTION)
+    expect(est.taxableLongTerm).toBe(125_000)
+    expect(est.taxOnLongTerm).toBe(125_000 * 0.125)
+  })
+
+  it('leaves the gold ETF gains fully taxable when the equity base is inside the exemption', () => {
     const est = computeAdvanceTaxEstimate(
       inputs({
         equityLongTerm: [entry(100_000)],
@@ -127,14 +143,12 @@ describe('computeAdvanceTaxEstimate', () => {
       }),
     )
     expect(est.longTermGains).toBe(150_000)
-    expect(est.equityLongTerm).toBe(100_000)
-    expect(est.goldEtfLongTerm).toBe(50_000)
-    expect(est.ltcgExemptionApplied).toBe(LONG_TERM_EXEMPTION)
-    expect(est.taxableLongTerm).toBe(25_000)
-    expect(est.taxOnLongTerm).toBe(25_000 * 0.125)
+    expect(est.ltcgExemptionApplied).toBe(100_000)
+    expect(est.taxableLongTerm).toBe(50_000)
+    expect(est.taxOnLongTerm).toBe(50_000 * 0.125)
   })
 
-  it('applies no tax when long-term gains fit inside the exemption', () => {
+  it('applies no tax when the equity long-term gains fit inside the exemption', () => {
     const est = computeAdvanceTaxEstimate(
       inputs({ equityLongTerm: [entry(100_000)] }),
     )
@@ -143,7 +157,7 @@ describe('computeAdvanceTaxEstimate', () => {
     expect(est.taxOnLongTerm).toBe(0)
   })
 
-  it('never lets the exemption exceed the long-term base', () => {
+  it('never lets the exemption exceed the equity long-term base', () => {
     const est = computeAdvanceTaxEstimate(
       inputs({ equityLongTerm: [entry(10_000)] }),
     )

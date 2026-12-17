@@ -39,7 +39,8 @@ export interface AdvanceTaxCalculatorInputs {
   equityLongTerm: CalculatorEntry[]
   // Gold ETF short-term gains (held within 1 year) — slab rate.
   goldEtfShortTerm: CalculatorEntry[]
-  // Gold ETF long-term gains (held over 1 year) — 12.5% over the exemption.
+  // Gold ETF long-term gains (held over 1 year) — 12.5% with no
+  // exemption (the ₹1,25,000 exemption is equity-only).
   goldEtfLongTerm: CalculatorEntry[]
   // Debt-fund gains — slab rate at every holding period.
   debtFunds: CalculatorEntry[]
@@ -66,7 +67,7 @@ export interface AdvanceTaxEstimate {
   equityShortTermGains: number
   taxOnEquityShortTerm: number // × 20%
   longTermGains: number // equity long-term + gold ETF long-term
-  ltcgExemptionApplied: number // the exemption actually used (≤ the base)
+  ltcgExemptionApplied: number // the exemption actually used (≤ equity base)
   taxableLongTerm: number // long-term gains above the exemption
   taxOnLongTerm: number // taxableLongTerm × 12.5%
   totalEarnings: number // every income category summed
