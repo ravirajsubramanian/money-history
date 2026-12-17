@@ -4,7 +4,7 @@
 // persisted value).
 import { describe, it, expect, beforeEach } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import { render, screen, fireEvent, cleanup } from '@testing-library/react'
+import { render, screen, fireEvent, cleanup, act, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { useStore } from '../../core/useStore'
 import { loadStore, STORAGE_KEY } from '../../core/storage'
@@ -105,13 +105,13 @@ describe('advance-tax calculator page', () => {
       { target: { value: '100000' } },
     )
 
-    // 30% of ₹1,00,000 = ₹30,000 of tax; the amount appears on the
-    // slab-rate row and the total-earnings row, the tax on both too — and
-    // the balance (nothing paid yet) matches the total tax as well.
-    expect(screen.getAllByText(formatCurrency(100_000))).toHaveLength(2)
+    // 30% of ₹1,00,000 = ₹30,000 of tax; the amount appears on its
+    // category row, the slab-rate subtotal row and the total-earnings
+    // row, the tax on the subtotal, total-earnings and balance rows.
+    expect(screen.getAllByText(formatCurrency(100_000))).toHaveLength(3)
     expect(screen.getAllByText(formatCurrency(30_000))).toHaveLength(3)
     expect(
-      screen.getByText(/Slab-rate income .* × 30%/),
+      screen.getByText(/Slab-rate income.*30%/),
     ).toBeInTheDocument()
   })
 
@@ -181,5 +181,126 @@ describe('advance-tax calculator page', () => {
     expect(store.tools.advanceTaxCalc).toEqual(
       createEmptyAdvanceTaxCalculator(),
     )
+  })
+
+  it('refuses to save an amount that is not a number, with an error banner', () => {
+    const store = mount(
+      (s) => <AdvanceTaxCalculatorPage store={s} />,
+      '/tools/advance-tax',
+    )
+    fireEvent.click(
+      screen.getByRole('button', { name: '+ Add Bank & deposit interest' }),
+    )
+    // A number input cannot hold 'abc', so a negative-ish invalid value is
+    // typed through the raw value path: '-' alone parses to NaN.
+    const amountInput = screen.getByLabelText(
+      'Bank & deposit interest 1: Interest (₹)',
+    ) as HTMLInputElement
+    fireEvent.change(amountInput, { target: { value: '-5' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save inputs' }))
+    expect(
+      screen.getByText('Every amount must be a number of ₹0 or more.'),
+    ).toBeInTheDocument()
+    // The invalid set was not saved.
+    expect(store.tools.advanceTaxCalc.bankInterest).toHaveLength(0)
+  })
+
+  it('labels the balance as overpaid when more tax was paid than owed', () => {
+    mount((s) => <AdvanceTaxCalculatorPage store={s} />, '/tools/advance-tax')
+    fireEvent.click(
+      screen.getByRole('button', { name: '+ Add Advance tax already paid' }),
+    )
+    fireEvent.change(
+      screen.getByLabelText('Advance tax already paid 1: Amount paid (₹)'),
+      { target: { value: '50000' } },
+    )
+    // Nothing is taxed, so everything paid is overpaid: the paid amount
+    // shows on its row and again as the (negative) balance.
+    expect(screen.getByText('Overpaid — refund due')).toBeInTheDocument()
+    expect(screen.getAllByText(formatCurrency(50_000))).toHaveLength(2)
+  })
+
+  it('replaces the whole saved set on save — removing a row shrinks it', () => {
+    const store = mount(
+      (s) => <AdvanceTaxCalculatorPage store={s} />,
+      '/tools/advance-tax',
+    )
+    // Save two interest rows.
+    fireEvent.click(
+      screen.getByRole('button', { name: '+ Add Bank & deposit interest' }),
+    )
+    fireEvent.change(
+      screen.getByLabelText('Bank & deposit interest 1: Interest (₹)'),
+      { target: { value: '1000' } },
+    )
+    fireEvent.click(
+      screen.getByRole('button', { name: '+ Add Bank & deposit interest' }),
+    )
+    fireEvent.change(
+      screen.getByLabelText('Bank & deposit interest 2: Interest (₹)'),
+      { target: { value: '2000' } },
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Save inputs' }))
+    expect(store.tools.advanceTaxCalc.bankInterest).toHaveLength(2)
+
+    // Remove one row and save again: the persisted set is the new whole set.
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Bank & deposit interest 2' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save inputs' }))
+    expect(store.tools.advanceTaxCalc.bankInterest).toHaveLength(1)
+    expect(store.tools.advanceTaxCalc.bankInterest[0].amount).toBe(1000)
+    expect(loadStore().tools.advanceTaxCalc.bankInterest).toHaveLength(1)
+  })
+
+  it('clears the inputs behind a confirmation dialog', () => {
+    const store = mount(
+      (s) => <AdvanceTaxCalculatorPage store={s} />,
+      '/tools/advance-tax',
+    )
+    fireEvent.click(
+      screen.getByRole('button', { name: '+ Add Bank & deposit interest' }),
+    )
+    fireEvent.change(
+      screen.getByLabelText('Bank & deposit interest 1: Interest (₹)'),
+      { target: { value: '1000' } },
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Save inputs' }))
+    expect(store.tools.advanceTaxCalc.bankInterest).toHaveLength(1)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear inputs' }))
+    // The confirmation dialog comes first; its own button confirms.
+    const dialog = screen.getByRole('dialog', {
+      name: 'Clear calculator inputs?',
+    })
+    expect(dialog).toBeInTheDocument()
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Clear inputs' }),
+    )
+    expect(screen.queryByText('Clear calculator inputs?')).not
+      .toBeInTheDocument()
+    expect(store.tools.advanceTaxCalc).toEqual(
+      createEmptyAdvanceTaxCalculator(),
+    )
+    expect(loadStore().tools.advanceTaxCalc).toEqual(
+      createEmptyAdvanceTaxCalculator(),
+    )
+  })
+
+  it('the store refuses invalid inputs outright', () => {
+    const store = mount(
+      () => <div />,
+      '/tools/advance-tax',
+    )
+    // act so the store's re-render (which copies the error onto the API
+    // object) happens before the assertion reads it.
+    act(() => {
+      store.saveAdvanceTaxCalculator({
+        ...createEmptyAdvanceTaxCalculator(),
+        slabRatePct: 7,
+      })
+    })
+    expect(store.tools.advanceTaxCalc).toEqual(
+      createEmptyAdvanceTaxCalculator(),
+    )
+    expect(store.error).toMatch(/slab rate/i)
   })
 })

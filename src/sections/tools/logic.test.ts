@@ -104,6 +104,11 @@ describe('computeAdvanceTaxEstimate', () => {
     )
     expect(est.slabIncome).toBe(200_000)
     expect(est.taxOnSlabIncome).toBe(60_000)
+    // The per-category subtotals stay traceable in the results.
+    expect(est.bankInterest).toBe(150_000)
+    expect(est.dividends).toBe(25_000)
+    expect(est.goldEtfShortTerm).toBe(10_000)
+    expect(est.debtFunds).toBe(15_000)
   })
 
   it('taxes equity short-term gains at a flat 20% regardless of the slab', () => {
@@ -122,6 +127,8 @@ describe('computeAdvanceTaxEstimate', () => {
       }),
     )
     expect(est.longTermGains).toBe(150_000)
+    expect(est.equityLongTerm).toBe(100_000)
+    expect(est.goldEtfLongTerm).toBe(50_000)
     expect(est.ltcgExemptionApplied).toBe(LONG_TERM_EXEMPTION)
     expect(est.taxableLongTerm).toBe(25_000)
     expect(est.taxOnLongTerm).toBe(25_000 * 0.125)

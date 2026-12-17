@@ -1335,11 +1335,16 @@ body {
   flex: 0 0 160px;
 }
 
-/* Emphasis on the calculator balance row (overpaid vs to pay). */
-.history-delta {
+.calc-actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* Emphasis on the calculator balance row: overpaid stands out. */
+.calc-balance {
   font-weight: 600;
 }
 
-.history-delta.up {
+.calc-balance.overpaid {
   color: var(--positive-text);
 }

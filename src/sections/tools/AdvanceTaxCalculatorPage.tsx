@@ -3,12 +3,17 @@
 // advance tax already paid — with a live results breakdown from total
 // earnings to what is left to pay. The inputs are saved in the store and
 // reopened on the next visit. The tool is standalone: none of these
-// numbers are read from the app's other records.
+// numbers are read from the app's other records (not even the Tax
+// section's slab rate — the calculator is deliberately disconnected).
 import { useMemo, useState } from 'react'
 import type { StoreApi } from '../../core/useStore'
+import { Modal } from '../../ui/Modal'
 import {
   computeAdvanceTaxEstimate,
-  newCalculatorEntry,
+  createEmptyAdvanceTaxCalculator,
+  EQUITY_SHORT_TERM_RATE_PCT,
+  LONG_TERM_EXEMPTION,
+  LONG_TERM_RATE_PCT,
   SLAB_RATE_OPTIONS,
   validateAdvanceTaxCalculatorInputs,
 } from './logic'
@@ -17,6 +22,7 @@ import type {
   CalculatorCategoryKey,
   CalculatorEntry,
 } from './types'
+import { newId } from '../../shared/ids'
 import { formatCurrency } from '../../shared/format'
 
 // One row of the calculator form. Amounts are held as strings while typed;
@@ -28,7 +34,8 @@ interface FormEntry {
 }
 
 // The form sections, in display order: what each category is and how the
-// estimate taxes it.
+// estimate taxes it. The rate wording interpolates the constants from
+// logic.ts so the prose cannot drift from the math.
 const CATEGORIES: {
   key: CalculatorCategoryKey
   label: string
@@ -53,14 +60,14 @@ const CATEGORIES: {
   {
     key: 'equityShortTerm',
     label: 'Equity — short-term capital gains',
-    hint: 'Stocks or equity funds sold within 1 year — taxed at 20%.',
+    hint: `Stocks or equity funds sold within 1 year — taxed at ${EQUITY_SHORT_TERM_RATE_PCT}%.`,
     nameLabel: 'Stock / fund (optional)',
     amountLabel: 'Short-term gain (₹)',
   },
   {
     key: 'equityLongTerm',
     label: 'Equity — long-term capital gains',
-    hint: 'Stocks or equity funds held over 1 year — taxed at 12.5% over the ₹1,25,000 exemption.',
+    hint: `Stocks or equity funds held over 1 year — taxed at ${LONG_TERM_RATE_PCT}% over the ${formatCurrency(LONG_TERM_EXEMPTION)} exemption.`,
     nameLabel: 'Stock / fund (optional)',
     amountLabel: 'Long-term gain (₹)',
   },
@@ -74,7 +81,7 @@ const CATEGORIES: {
   {
     key: 'goldEtfLongTerm',
     label: 'Gold ETF — long-term gains',
-    hint: 'Gold ETF units held over 1 year — taxed at 12.5% over the ₹1,25,000 exemption.',
+    hint: `Gold ETF units held over 1 year — taxed at ${LONG_TERM_RATE_PCT}% over the ${formatCurrency(LONG_TERM_EXEMPTION)} exemption.`,
     nameLabel: 'Fund (optional)',
     amountLabel: 'Long-term gain (₹)',
   },
@@ -118,6 +125,26 @@ const fromSavedInputs = (
   return form
 }
 
+// A comparable shape of the form: trimmed names and numeric amounts, so
+// '50000.50' typed and the stored 50000.5 compare equal and only a real
+// edit counts as unsaved.
+const formSignature = (
+  slabRatePct: number,
+  form: Record<CalculatorCategoryKey, FormEntry[]>,
+): string =>
+  JSON.stringify({
+    slabRatePct,
+    ...Object.fromEntries(
+      CATEGORIES.map(({ key }) => [
+        key,
+        form[key].map((e) => [
+          e.name.trim(),
+          e.amount.trim() === '' ? 0 : Number(e.amount),
+        ]),
+      ]),
+    ),
+  })
+
 export const AdvanceTaxCalculatorPage = ({ store }: { store: StoreApi }) => {
   // The form starts from the saved inputs so a save is reopened intact.
   const [slabRatePct, setSlabRatePct] = useState(store.tools.advanceTaxCalc.slabRatePct)
@@ -125,6 +152,7 @@ export const AdvanceTaxCalculatorPage = ({ store }: { store: StoreApi }) => {
     fromSavedInputs(store.tools.advanceTaxCalc),
   )
   const [saveError, setSaveError] = useState<string | null>(null)
+  const [confirmingClear, setConfirmingClear] = useState(false)
 
   // The inputs as they stand in the form: an amount left empty counts as 0,
   // and any text that is not a number falls back to 0 so the live estimate
@@ -161,10 +189,19 @@ export const AdvanceTaxCalculatorPage = ({ store }: { store: StoreApi }) => {
     [formInputs],
   )
 
+  // The form has drifted from the saved set: edits are only kept when
+  // "Save inputs" is pressed, so say so.
+  const hasUnsavedChanges =
+    formSignature(slabRatePct, form) !==
+    formSignature(
+      store.tools.advanceTaxCalc.slabRatePct,
+      fromSavedInputs(store.tools.advanceTaxCalc),
+    )
+
   const addEntry = (key: CalculatorCategoryKey) =>
     setForm((prev) => ({
       ...prev,
-      [key]: [...prev[key], { id: newCalculatorEntry().id, name: '', amount: '' }],
+      [key]: [...prev[key], { id: newId(), name: '', amount: '' }],
     }))
 
   const updateEntry = (
@@ -183,21 +220,29 @@ export const AdvanceTaxCalculatorPage = ({ store }: { store: StoreApi }) => {
       [key]: prev[key].filter((e) => e.id !== id),
     }))
 
-  // Every amount the user typed must parse to a number ≥ 0; the slab rate
-  // is always one of the offered options, so only amounts can fail here.
+  // The save path builds the inputs from the raw form strings — an amount
+  // that does not parse stays NaN and is what the validator refuses — and
+  // leaves the amount rule to the single pure validator in logic.ts. The
+  // live estimate above is the only place unparseable text is coerced.
   const save = () => {
-    const bad = CATEGORIES.some(({ key }) =>
-      form[key].some((e) => {
-        if (e.amount.trim() === '') return false
-        const parsed = parseFloat(e.amount)
-        return !Number.isFinite(parsed) || parsed < 0
-      }),
-    )
-    if (bad) {
-      setSaveError('Every amount must be a number of ₹0 or more.')
-      return
+    const lists: Record<CalculatorCategoryKey, CalculatorEntry[]> = {
+      bankInterest: [],
+      dividends: [],
+      equityShortTerm: [],
+      equityLongTerm: [],
+      goldEtfShortTerm: [],
+      goldEtfLongTerm: [],
+      debtFunds: [],
+      advanceTaxPaid: [],
     }
-    const inputs = formInputs
+    for (const { key } of CATEGORIES) {
+      lists[key] = form[key].map((e) => ({
+        id: e.id,
+        name: e.name.trim(),
+        amount: e.amount.trim() === '' ? 0 : Number(e.amount),
+      }))
+    }
+    const inputs: AdvanceTaxCalculatorInputs = { slabRatePct, ...lists }
     try {
       validateAdvanceTaxCalculatorInputs(inputs)
     } catch (e) {
@@ -207,6 +252,18 @@ export const AdvanceTaxCalculatorPage = ({ store }: { store: StoreApi }) => {
     setSaveError(null)
     store.saveAdvanceTaxCalculator(inputs)
     store.notify('Calculator inputs saved')
+  }
+
+  // Clearing wipes the whole saved set — the confirmation dialog is the
+  // project's delete convention, and the save toast's undo window restores
+  // the previous inputs either way.
+  const clearInputs = () => {
+    store.saveAdvanceTaxCalculator(createEmptyAdvanceTaxCalculator())
+    setSlabRatePct(SLAB_RATE_OPTIONS[0])
+    setForm(emptyForm())
+    setSaveError(null)
+    setConfirmingClear(false)
+    store.notify('Calculator inputs cleared')
   }
 
   return (
@@ -281,10 +338,23 @@ export const AdvanceTaxCalculatorPage = ({ store }: { store: StoreApi }) => {
           </div>
         ))}
 
+        {hasUnsavedChanges && (
+          <p className="muted small">
+            Unsaved changes — press Save inputs to keep them.
+          </p>
+        )}
         {saveError && <div className="error-banner">{saveError}</div>}
-        <button className="btn primary" onClick={save}>
-          Save inputs
-        </button>
+        <div className="calc-actions">
+          <button className="btn primary" onClick={save}>
+            Save inputs
+          </button>
+          <button
+            className="btn ghost"
+            onClick={() => setConfirmingClear(true)}
+          >
+            Clear inputs
+          </button>
+        </div>
       </section>
 
       <section className="widget" aria-label="Calculator results">
@@ -299,24 +369,54 @@ export const AdvanceTaxCalculatorPage = ({ store }: { store: StoreApi }) => {
           </thead>
           <tbody>
             <tr>
+              <td>Bank &amp; deposit interest</td>
+              <td>{formatCurrency(estimate.bankInterest)}</td>
+              <td>—</td>
+            </tr>
+            <tr>
+              <td>Dividends</td>
+              <td>{formatCurrency(estimate.dividends)}</td>
+              <td>—</td>
+            </tr>
+            <tr>
+              <td>Gold ETF short-term gains</td>
+              <td>{formatCurrency(estimate.goldEtfShortTerm)}</td>
+              <td>—</td>
+            </tr>
+            <tr>
+              <td>Debt funds</td>
+              <td>{formatCurrency(estimate.debtFunds)}</td>
+              <td>—</td>
+            </tr>
+            <tr>
               <td>
-                Slab-rate income (interest, dividends, gold ETF short-term,
-                debt funds) × {slabRatePct}%
+                Slab-rate income × {slabRatePct}%
               </td>
               <td>{formatCurrency(estimate.slabIncome)}</td>
               <td>{formatCurrency(estimate.taxOnSlabIncome)}</td>
             </tr>
             <tr>
               <td>
-                Equity short-term gains × {20}%
+                Equity short-term gains × {EQUITY_SHORT_TERM_RATE_PCT}%
               </td>
               <td>{formatCurrency(estimate.equityShortTermGains)}</td>
               <td>{formatCurrency(estimate.taxOnEquityShortTerm)}</td>
             </tr>
             <tr>
+              <td>Equity long-term gains</td>
+              <td>{formatCurrency(estimate.equityLongTerm)}</td>
+              <td>—</td>
+            </tr>
+            <tr>
+              <td>Gold ETF long-term gains</td>
+              <td>{formatCurrency(estimate.goldEtfLongTerm)}</td>
+              <td>—</td>
+            </tr>
+            <tr>
               <td>
-                Long-term gains (equity + gold ETF) — {formatCurrency(estimate.ltcgExemptionApplied)} of the
-                ₹1,25,000 exemption used
+                Long-term gains (equity + gold ETF) —{' '}
+                {formatCurrency(estimate.ltcgExemptionApplied)} of the{' '}
+                {formatCurrency(LONG_TERM_EXEMPTION)} exemption used
               </td>
               <td>{formatCurrency(estimate.longTermGains)}</td>
               <td>{formatCurrency(estimate.taxOnLongTerm)}</td>
@@ -332,9 +432,19 @@ export const AdvanceTaxCalculatorPage = ({ store }: { store: StoreApi }) => {
               <td>—</td>
             </tr>
             <tr>
-              <td>{estimate.balance > 0 ? 'Balance to pay' : estimate.balance < 0 ? 'Overpaid — refund due' : 'Nothing further to pay'}</td>
               <td>
-                <span className={estimate.balance < 0 ? 'history-delta up' : undefined}>
+                {estimate.balance > 0
+                  ? 'Balance to pay'
+                  : estimate.balance < 0
+                    ? 'Overpaid — refund due'
+                    : 'Nothing further to pay'}
+              </td>
+              <td>
+                <span
+                  className={
+                    estimate.balance < 0 ? 'calc-balance overpaid' : undefined
+                  }
+                >
                   {formatCurrency(Math.abs(estimate.balance))}
                 </span>
               </td>
@@ -344,11 +454,38 @@ export const AdvanceTaxCalculatorPage = ({ store }: { store: StoreApi }) => {
         </table>
         <p className="muted small">
           A simplified estimate: slab-rate income is taxed at the chosen
-          marginal rate, equity short-term gains at 20%, and long-term gains
-          over the ₹1,25,000 exemption at 12.5%. No cess, surcharge or full
-          slabs computation is modelled.
+          marginal rate, equity short-term gains at{' '}
+          {EQUITY_SHORT_TERM_RATE_PCT}%, and long-term gains over the{' '}
+          {formatCurrency(LONG_TERM_EXEMPTION)} exemption at{' '}
+          {LONG_TERM_RATE_PCT}%. No cess, surcharge or full slabs
+          computation is modelled.
         </p>
       </section>
+
+      {confirmingClear && (
+        <Modal
+          open
+          title="Clear calculator inputs?"
+          onClose={() => setConfirmingClear(false)}
+        >
+          <p>
+            Every entered category and the saved slab rate will be reset to
+            empty. You can undo this for 10 seconds afterwards through the
+            notification.
+          </p>
+          <div className="modal-actions">
+            <button
+              className="btn ghost"
+              onClick={() => setConfirmingClear(false)}
+            >
+              Cancel
+            </button>
+            <button className="btn primary" onClick={clearInputs}>
+              Clear inputs
+            </button>
+          </div>
+        </Modal>
+      )}
     </div>
   )
 }

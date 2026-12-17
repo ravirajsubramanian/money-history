@@ -228,6 +228,13 @@ need that section's folder plus `shared/` and `core/types.ts`.
   The results breakdown updates live and the whole input set is saved in
   the store (`tools.advanceTaxCalc`) and reopened on the next visit. It is
   a simplified estimate: no cess, surcharge or full slabs computation.
+  The calculator is deliberately disconnected from the Tax section too —
+  it does not seed its slab rate from the saved tax settings. **Clear
+  inputs** resets the whole saved set behind a confirmation dialog (the
+  save toast's undo window also restores it); removing an individual
+  form row needs no confirmation because form rows are drafts, not
+  records. A financial-year dimension for the saved set is a possible
+  follow-up.
 
 ## Taxes
 

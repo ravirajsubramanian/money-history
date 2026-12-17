@@ -104,6 +104,12 @@ export const computeAdvanceTaxEstimate = (
   const advanceTaxPaid = sumEntries(inputs.advanceTaxPaid)
 
   return {
+    bankInterest: sumEntries(inputs.bankInterest),
+    dividends: sumEntries(inputs.dividends),
+    goldEtfShortTerm: sumEntries(inputs.goldEtfShortTerm),
+    debtFunds: sumEntries(inputs.debtFunds),
+    equityLongTerm: sumEntries(inputs.equityLongTerm),
+    goldEtfLongTerm: sumEntries(inputs.goldEtfLongTerm),
     slabIncome,
     taxOnSlabIncome,
     equityShortTermGains,

@@ -48,8 +48,17 @@ export interface AdvanceTaxCalculatorInputs {
 }
 
 // The per-category breakdown of one calculator run, from total earnings to
-// what is left to pay after the advance tax already paid.
+// what is left to pay after the advance tax already paid. The category
+// subtotals are shown as their own rows so every entered source stays
+// traceable in the results.
 export interface AdvanceTaxEstimate {
+  // Per-category subtotals of the entered amounts.
+  bankInterest: number
+  dividends: number
+  goldEtfShortTerm: number
+  debtFunds: number
+  equityLongTerm: number
+  goldEtfLongTerm: number
   // Income taxed at the slab rate: interest + dividends + gold ETF
   // short-term + debt funds.
   slabIncome: number

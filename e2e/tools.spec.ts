@@ -174,4 +174,48 @@ test.describe('tools', () => {
       await expect(results).toContainText(formatCurrency(39_375))
     })
   })
+
+  test('clears the saved inputs behind a confirmation dialog', async ({
+    page,
+  }) => {
+    await test.step('save an input first', async () => {
+      await page.goto('/#/tools/advance-tax')
+      await page
+        .getByRole('button', { name: '+ Add Dividends' })
+        .click()
+      await page.getByLabel('Dividends 1: Dividend (₹)').fill('2000')
+      await page.getByRole('button', { name: 'Save inputs' }).click()
+      await expect(page.getByText('Calculator inputs saved')).toBeVisible()
+    })
+
+    await test.step('clear the inputs via the confirmation dialog', async () => {
+      await page.getByRole('button', { name: 'Clear inputs' }).click()
+      await page
+        .getByRole('dialog', { name: 'Clear calculator inputs?' })
+        .getByRole('button', { name: 'Clear inputs' })
+        .click()
+      await expect(page.getByText('Calculator inputs cleared')).toBeVisible()
+      await expect(
+        page.getByLabel('Dividends 1: Dividend (₹)'),
+        'Expected the dividend row to be gone after clearing',
+      ).toHaveCount(0)
+      const results = page.locator(
+        'section[aria-label="Calculator results"] .history-table',
+      )
+      await expect(results).toContainText(formatCurrency(0))
+      await expect(results).toContainText('Nothing further to pay')
+    })
+
+    await test.step('reload and verify the cleared set persisted', async () => {
+      await page.reload()
+      await expect(
+        page.getByLabel('Dividends 1: Dividend (₹)'),
+        'Expected the cleared state to persist across a reload',
+      ).toHaveCount(0)
+      const results = page.locator(
+        'section[aria-label="Calculator results"] .history-table',
+      )
+      await expect(results).toContainText(formatCurrency(0))
+    })
+  })
 })
