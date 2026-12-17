@@ -138,6 +138,15 @@ const fromSavedInputs = (
   return form
 }
 
+// The clear undo draft: the raw pre-clear form and slab rate, so undoing
+// a clear refills the form with exactly what was typed — including
+// unsaved edits and unparseable amounts — rather than the saved set.
+interface ClearUndoDraft {
+  kind: 'clear-form'
+  slabRatePct: number
+  form: Record<CalculatorCategoryKey, FormEntry[]>
+}
+
 // A comparable shape of the form: trimmed names and numeric amounts, so
 // '50000.50' typed and the stored 50000.5 compare equal and only a real
 // edit counts as unsaved.
@@ -168,10 +177,23 @@ export const AdvanceTaxCalculatorPage = ({ store }: { store: StoreApi }) => {
   const [saveError, setSaveError] = useState<string | null>(null)
   const [confirmingClear, setConfirmingClear] = useState(false)
 
-  // Undo reopens: a save or a clear rides its pre-operation inputs in the
-  // reopen request, so undo restores the controls and the estimate along
-  // with the store.
+  // Undo reopens: a save rides the previously saved inputs in the reopen
+  // request (undo restores those), while a clear rides the raw pre-clear
+  // form (undo restores exactly what was typed, saved or not). Either
+  // way undo restores the controls and the estimate along with the store.
   useReopen(store, 'advance-tax-calculator', (draft) => {
+    if (
+      typeof draft === 'object' &&
+      draft !== null &&
+      'kind' in draft &&
+      (draft as { kind: unknown }).kind === 'clear-form'
+    ) {
+      const d = draft as ClearUndoDraft
+      setSlabRatePct(d.slabRatePct)
+      setForm(d.form)
+      setSaveError(null)
+      return
+    }
     const d = draft as AdvanceTaxCalculatorInputs
     setSlabRatePct(d.slabRatePct)
     setForm(fromSavedInputs(d))
@@ -290,8 +312,9 @@ export const AdvanceTaxCalculatorPage = ({ store }: { store: StoreApi }) => {
   // project's delete convention, and the save toast's undo window restores
   // the previous inputs either way.
   const clearInputs = () => {
-    // The pre-operation inputs ride along so undo refills the form.
-    const prev = store.tools.advanceTaxCalc
+    // The raw pre-clear form rides along so undo refills the form with
+    // what was typed, not merely what was saved.
+    const clearUndo: ClearUndoDraft = { kind: 'clear-form', slabRatePct, form }
     store.saveAdvanceTaxCalculator(createEmptyAdvanceTaxCalculator())
     setSlabRatePct(SLAB_RATE_OPTIONS[0])
     setForm(emptyForm())
@@ -300,7 +323,7 @@ export const AdvanceTaxCalculatorPage = ({ store }: { store: StoreApi }) => {
     store.notify('Calculator inputs cleared', {
       path: routePath,
       form: 'advance-tax-calculator',
-      draft: prev,
+      draft: clearUndo,
     })
   }
 

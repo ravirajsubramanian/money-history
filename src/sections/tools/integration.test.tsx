@@ -307,6 +307,13 @@ describe('advance-tax calculator page', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: 'Save inputs' }))
 
+    // Make an unsaved edit on top of the saved set before clearing: the
+    // clear undo must restore the raw form, not the saved inputs.
+    fireEvent.change(
+      screen.getByLabelText('Bank & deposit interest 1: Interest (₹)'),
+      { target: { value: '77777' } },
+    )
+
     // Clear, then undo the clear through its notice.
     fireEvent.click(screen.getByRole('button', { name: 'Clear inputs' }))
     const dialog = screen.getByRole('dialog', {
@@ -320,13 +327,15 @@ describe('advance-tax calculator page', () => {
       store.undoNotice(store.notices[0].id)
     })
 
-    // The store is restored and so are the controls: the reopen request
-    // carried the pre-operation inputs.
+    // The store is restored from its snapshot and the controls from the
+    // raw pre-clear form: the unsaved edit is back in the form even though
+    // the saved set still holds 50000.
     expect(store.tools.advanceTaxCalc.bankInterest).toHaveLength(1)
+    expect(store.tools.advanceTaxCalc.bankInterest[0].amount).toBe(50000)
     expect(screen.getByLabelText('Income tax slab rate')).toHaveValue('20')
     expect(
       screen.getByLabelText('Bank & deposit interest 1: Interest (₹)'),
-    ).toHaveValue(50000)
+    ).toHaveValue(77777)
   })
 
   it('the store refuses invalid inputs outright', () => {

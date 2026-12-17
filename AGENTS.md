@@ -233,8 +233,8 @@ need that section's folder plus `shared/` and `core/types.ts`.
   it does not seed its slab rate from the saved tax settings. **Clear
   inputs** resets the whole saved set behind a confirmation dialog (the
   save toast's undo window also restores it — the reopen request carries
-  the pre-operation inputs, so undo refills the controls and the estimate
-  too); removing an individual
+  the pre-clear form and slab rate, so undo refills the controls —
+  including any unsaved edits — and the estimate too); removing an individual
   form row needs no confirmation because form rows are drafts, not
   records. A financial-year dimension for the saved set is a possible
   follow-up.
