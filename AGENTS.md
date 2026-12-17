@@ -257,15 +257,19 @@ need that section's folder plus `shared/` and `core/types.ts`.
 - **Losses are never taxed** and are set off within the year: a
   short-term loss reduces both short- and long-term gains, a long-term
   loss only long-term gains. Losses are not carried across years.
-- **Manual gain entries** (the "Foreign stocks, intraday & other interest /
+- Manual gain entries (the "Foreign stocks, intraday & other interest /
   gains" widget) cover gains the app cannot derive: **foreign stocks**
   (₹ amounts only — no conversion yet; under 2 years is short term at the
   slab rate, 2 years or more is long term at a flat 20%), **intraday**
   gains (slab rate) and **other interest/gains** (any number of entries,
   each with its own label and user-entered tax %). Entries may be negative
-  (a loss); each group is summed and clamped at zero before its rate is
-  applied, and set-off happens inside the slab-taxed group and inside each
-  fixed-rate group separately.
+  (a loss). Set-off and clamping happen per group: the foreign-long-term
+  group and the intraday group are each summed and clamped at zero before
+  their rate is applied, and every "other" entry is clamped individually
+  (each carries its own rate, so a loss on one never reduces another's
+  base). Intraday gains are taxed at the slab rate but form their own
+  group — a net intraday loss does not set off against the slab-taxed
+  capital gains (speculative business income, not capital gains).
 - Income tax on salary is **assumed already paid**; only the gains are
   taxed, at the user's chosen regime and current slab rate as a simple
   marginal estimate (foreign long-term gains at 20%, other entries at

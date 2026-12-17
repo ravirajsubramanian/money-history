@@ -106,7 +106,11 @@ export const securityRealizedGains = (
       const avgCost = units > 0 ? cost / units : 0
       const total = tx.units * (tx.unitPrice - avgCost)
       // Match the redeemed units against the buy lots FIFO and split the
-      // gain by how many units came from short- vs long-term lots.
+      // gain by how many units came from short- vs long-term lots. This
+      // relies on the securities section's redeem validation (a redeem can
+      // never exceed the units held), so every unit matches a lot; a
+      // hand-edited store could break that, and the surplus would match no
+      // lot.
       let remaining = tx.units
       let stUnits = 0
       let ltUnits = 0
@@ -665,6 +669,9 @@ export const restoreManualGain = (
 // A persisted manual-gain entry is trusted only if it has the shape this
 // version writes for its kind; a hand-edited or truncated record is
 // dropped. Amounts may be negative; the rate must be a sane percentage.
+// Deliberately looser than add-time validation: a persisted zero amount
+// (refused at add time) is harmless — zero buckets are skipped by the
+// report and a zero entry is never taxed.
 export const isWellFormedManualGain = (value: unknown): boolean => {
   if (typeof value !== 'object' || value === null) return false
   const g = value as Record<string, unknown>
