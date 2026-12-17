@@ -9,9 +9,11 @@ import type { Investment } from '../types'
 import { investmentValue } from '../valuation'
 import {
   currentUnitPrice,
+  fundCategoryOf,
   removeSecurityTransactionError,
   securityUnits,
 } from './logic'
+import { FUND_CATEGORY_LABEL } from './labels'
 import { SecurityTxForm } from './SecurityTxForm'
 import { EditNameModal } from '../EditNameModal'
 import type { SecurityTransaction } from './types'
@@ -34,6 +36,11 @@ export const SecurityInvestmentItem = ({ store, inv, accountName }: Props) => {
       <div>
         <div className="account-item-name">
           {inv.name} <span className="badge">{SECURITY_KIND_LABEL[inv.type]}</span>
+          {fundCategoryOf(inv) && (
+            <span className="badge">
+              {FUND_CATEGORY_LABEL[fundCategoryOf(inv)!]}
+            </span>
+          )}
         </div>
         <div className="muted small">
           {formatUnits(securityUnits(inv))} units · latest{' '}

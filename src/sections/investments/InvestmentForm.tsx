@@ -18,6 +18,7 @@ import {
   SECURITY_KIND_LABEL,
 } from '../../shared/labels'
 import type { InvestmentFormValues } from './types'
+import type { FundCategory } from './securities/types'
 import {
   FixedDepositFields,
   canSaveFixedDeposit,
@@ -69,6 +70,7 @@ interface InvestmentDraft {
   assetClass: AssetClass
   kind: InvestmentKind
   values: InvestmentFormValues
+  fundCategory: FundCategory
   bondValues: BondFormValues
   realEstateValues: RealEstateFormValues
 }
@@ -163,6 +165,7 @@ export const InvestmentForm = ({ store }: Props) => {
   const [assetClass, setAssetClass] = useState<AssetClass | null>(null)
   const [kind, setKind] = useState<InvestmentKind>('fixed_deposit')
   const [values, setValues] = useState<InvestmentFormValues>(initialValues)
+  const [fundCategory, setFundCategory] = useState<FundCategory>('equity')
   const [bondValues, setBondValues] =
     useState<BondFormValues>(emptyBondValues)
   const [realEstateValues, setRealEstateValues] =
@@ -185,6 +188,7 @@ export const InvestmentForm = ({ store }: Props) => {
     setAssetClass(null)
     setKind('fixed_deposit')
     setValues(initialValues())
+    setFundCategory('equity')
     setBondValues(emptyBondValues())
     setRealEstateValues(emptyRealEstateValues())
     setError(null)
@@ -271,6 +275,7 @@ export const InvestmentForm = ({ store }: Props) => {
           type: kind,
           name: values.name.trim(),
           currency: CURRENCY,
+          ...(kind === 'mutual_fund' ? { fundCategory } : {}),
         })
       }
       setOpen(false)
@@ -280,7 +285,7 @@ export const InvestmentForm = ({ store }: Props) => {
       store.notify(savedMessage, {
         path: routePath,
         form: 'investment',
-        draft: { assetClass, kind, values, bondValues, realEstateValues },
+        draft: { assetClass, kind, values, fundCategory, bondValues, realEstateValues },
       })
     } catch (e) {
       setError(
@@ -294,6 +299,7 @@ export const InvestmentForm = ({ store }: Props) => {
     setAssetClass(d.assetClass)
     setKind(d.kind)
     setValues(d.values)
+    setFundCategory(d.fundCategory ?? 'equity')
     setBondValues(d.bondValues)
     setRealEstateValues(d.realEstateValues)
     setError(null)
@@ -392,6 +398,27 @@ export const InvestmentForm = ({ store }: Props) => {
                       : 'e.g. Emergency Fund FD'
                   }
                 />
+              </div>
+            )}
+
+            {kind === 'mutual_fund' && (
+              <div className="field">
+                <label htmlFor="inv-fund-category">Fund category *</label>
+                <select
+                  id="inv-fund-category"
+                  value={fundCategory}
+                  onChange={(e) =>
+                    setFundCategory(e.target.value as FundCategory)
+                  }
+                >
+                  <option value="equity">Equity</option>
+                  <option value="debt">Debt</option>
+                  <option value="gold">Gold</option>
+                </select>
+                <p className="muted small">
+                  Decides which section of the Tax page this fund&apos;s
+                  gains are reported under.
+                </p>
               </div>
             )}
 

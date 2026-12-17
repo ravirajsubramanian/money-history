@@ -1,9 +1,10 @@
 // Core localStorage persistence for the store.
 import type { Store } from './types'
-import type { AdvanceTaxPayment, TaxSettings } from '../sections/tax/types'
+import type { AdvanceTaxPayment, ManualGain, TaxSettings } from '../sections/tax/types'
 import type { ToolsState } from '../sections/tools/types'
 import {
   createDefaultTaxSettings,
+  isWellFormedManualGain,
   isValidFinancialYear,
 } from '../sections/tax/logic'
 import {
@@ -46,7 +47,10 @@ const normalizeTaxSettings = (value: unknown): TaxSettings => {
   const advanceTaxes = Array.isArray(t.advanceTaxes)
     ? t.advanceTaxes.filter(isWellFormedAdvanceTax) as AdvanceTaxPayment[]
     : []
-  return { regime, slabRatePct, advanceTaxes }
+  const manualGains = Array.isArray(t.manualGains)
+    ? t.manualGains.filter(isWellFormedManualGain) as ManualGain[]
+    : []
+  return { regime, slabRatePct, advanceTaxes, manualGains }
 }
 
 // The tools state is normalised per sub-section: the calculator inputs go

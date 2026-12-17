@@ -19,6 +19,12 @@ export interface SecurityTransaction {
   // account, so these buys carry no funding account (no double count).
 }
 
+// The tax category of a mutual-fund holding — it decides which section of
+// the Tax page the fund's gains are reported under. Only meaningful for
+// mutual funds; absent on records saved before the field existed, and
+// treated as 'equity' everywhere.
+export type FundCategory = 'equity' | 'debt' | 'gold'
+
 // A stock or mutual-fund holding: value comes entirely from its transactions.
 // Currency lives on the holding itself (one currency per security); buys and
 // redeems do not carry a per-transaction currency.
@@ -28,12 +34,15 @@ export interface SecurityInvestment {
   name: string
   currency: string
   transactions: SecurityTransaction[]
+  fundCategory?: FundCategory // mutual funds only
 }
 
 export interface AddSecurityPayload {
   type: 'stock' | 'mutual_fund'
   name: string
   currency: string
+  // Mutual funds only; defaults to 'equity' when omitted.
+  fundCategory?: FundCategory
 }
 
 export interface AddSecurityTransactionPayload {

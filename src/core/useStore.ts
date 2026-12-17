@@ -177,13 +177,18 @@ import { newId } from '../shared/ids'
 import { hasLinkedRecords } from './links'
 
 import type {
+  AddManualGainPayload,
   RecordAdvanceTaxPayload,
   UpdateTaxSettingsPayload,
 } from '../sections/tax/types'
 import {
   createAdvanceTaxPayment,
+  createManualGain,
   removeAdvanceTax,
+  removeManualGain,
   restoreAdvanceTax,
+  restoreManualGain,
+  validateAddManualGain,
   validateAdvanceTax,
   validateUpdateTaxSettings,
 } from '../sections/tax/logic'
@@ -650,6 +655,18 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
           ...s.tax,
           advanceTaxes: restoreAdvanceTax(
             s.tax.advanceTaxes,
+            deleted.item,
+            deleted.index,
+          ),
+        },
+      }
+    } else if (deleted.kind === 'manual_gain') {
+      store = {
+        ...s,
+        tax: {
+          ...s.tax,
+          manualGains: restoreManualGain(
+            s.tax.manualGains,
             deleted.item,
             deleted.index,
           ),
@@ -1505,6 +1522,49 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
     [commit],
   )
 
+  const addManualGainAction = useCallback(
+    (payload: AddManualGainPayload) => {
+      try {
+        validateAddManualGain(payload)
+      } catch (e) {
+        stateRef.current = {
+          ...stateRef.current,
+          error:
+            e instanceof Error ? e.message : 'Could not add the gain.',
+        }
+        flush()
+        return null
+      }
+      const entry = createManualGain(payload)
+      commit((store) => ({
+        tax: {
+          ...store.tax,
+          manualGains: [...store.tax.manualGains, entry],
+        },
+      }))
+      return entry
+    },
+    [commit, flush],
+  )
+
+  const removeManualGainAction = useCallback(
+    (id: string) => {
+      const manualGains = stateRef.current.store.tax.manualGains
+      const item = manualGains.find((g) => g.id === id)
+      const index = item ? manualGains.indexOf(item) : -1
+      commit(
+        () => ({
+          tax: {
+            ...stateRef.current.store.tax,
+            manualGains: removeManualGain(manualGains, id),
+          },
+        }),
+        item ? { kind: 'manual_gain', item, index } : null,
+      )
+    },
+    [commit],
+  )
+
   // The tools section: replacing the whole saved calculator input set is a
   // single save — there is nothing to delete, so no undo record applies.
   const saveAdvanceTaxCalculatorAction = useCallback(
@@ -1615,6 +1675,8 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       updateTaxSettings: updateTaxSettingsAction,
       recordAdvanceTax: recordAdvanceTaxAction,
       removeAdvanceTax: removeAdvanceTaxAction,
+      addManualGain: addManualGainAction,
+      removeManualGain: removeManualGainAction,
       saveAdvanceTaxCalculator: saveAdvanceTaxCalculatorAction,
     }
   } else {

@@ -45,7 +45,7 @@ const withTemplate = (
   templates,
   investments: [],
   debts: [],
-  tax: { regime: 'new', slabRatePct: 0, advanceTaxes: [] },
+  tax: { regime: 'new', slabRatePct: 0, advanceTaxes: [], manualGains: [] },
   tools: { advanceTaxCalc: createEmptyAdvanceTaxCalculator() },
 })
 
@@ -85,7 +85,7 @@ const templateWithStore = (
     dismissedMonths: [],
     ...overrides,
   }
-  return { template, store: { accounts: [acc], actions: [], templates: [template], investments: [], debts: [], tax: { regime: 'new', slabRatePct: 0, advanceTaxes: [] }, tools: { advanceTaxCalc: createEmptyAdvanceTaxCalculator() } }, acc }
+  return { template, store: { accounts: [acc], actions: [], templates: [template], investments: [], debts: [], tax: { regime: 'new', slabRatePct: 0, advanceTaxes: [], manualGains: [] }, tools: { advanceTaxCalc: createEmptyAdvanceTaxCalculator() } }, acc }
 }
 
 describe('clampDayOfMonth', () => {

@@ -26,7 +26,7 @@ import {
 describe('createEmptyStore', () => {
   it('returns empty accounts and actions', () => {
     const store = createEmptyStore()
-    expect(store).toEqual({ accounts: [], actions: [], templates: [], investments: [], debts: [], tax: { regime: 'new', slabRatePct: 0, advanceTaxes: [] }, tools: { advanceTaxCalc: createEmptyAdvanceTaxCalculator() } })
+    expect(store).toEqual({ accounts: [], actions: [], templates: [], investments: [], debts: [], tax: { regime: 'new', slabRatePct: 0, advanceTaxes: [], manualGains: [] }, tools: { advanceTaxCalc: createEmptyAdvanceTaxCalculator() } })
   })
 })
 
@@ -176,7 +176,7 @@ describe('validateAddAction', () => {
     investments: [],
   debts: [],
   snapshots: [],
-  tax: { regime: 'new' as const, slabRatePct: 0, advanceTaxes: [] },
+  tax: { regime: 'new' as const, slabRatePct: 0, advanceTaxes: [], manualGains: [] },
   tools: { advanceTaxCalc: createEmptyAdvanceTaxCalculator() },
   }
 
