@@ -10,6 +10,7 @@ import {
 import {
   createEmptyAdvanceTaxCalculator,
   normalizeAdvanceTaxCalculatorInputs,
+  normalizeGoals,
 } from '../sections/tools/logic'
 import { STORAGE_KEY } from './types'
 
@@ -55,14 +56,19 @@ const normalizeTaxSettings = (value: unknown): TaxSettings => {
 
 // The tools state is normalised per sub-section: the calculator inputs go
 // through the tools section's own normaliser so a hand-edited or truncated
-// value falls back to the empty defaults.
+// value falls back to the empty defaults, and the goal list keeps only
+// well-formed goals.
 const normalizeTools = (value: unknown): ToolsState => {
   if (typeof value !== 'object' || value === null) {
-    return { advanceTaxCalc: createEmptyAdvanceTaxCalculator() }
+    return {
+      advanceTaxCalc: createEmptyAdvanceTaxCalculator(),
+      goals: [],
+    }
   }
   const t = value as Record<string, unknown>
   return {
     advanceTaxCalc: normalizeAdvanceTaxCalculatorInputs(t.advanceTaxCalc),
+    goals: normalizeGoals(t.goals),
   }
 }
 
@@ -73,7 +79,7 @@ export const createEmptyStore = (): Store => ({
   investments: [],
   debts: [],
   tax: createDefaultTaxSettings(),
-  tools: { advanceTaxCalc: createEmptyAdvanceTaxCalculator() },
+  tools: { advanceTaxCalc: createEmptyAdvanceTaxCalculator(), goals: [] },
 })
 
 export { STORAGE_KEY }

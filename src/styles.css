@@ -1357,3 +1357,177 @@ body {
 .calc-balance.overpaid {
   color: var(--positive-text);
 }
+
+/* Tools: goal calculator (issue #57). */
+.goal-template-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.goal-view-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.goal-view-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.goal-table {
+  font-size: 13px;
+}
+
+.goal-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  vertical-align: baseline;
+}
+
+.goal-risk {
+  font-weight: 600;
+  text-transform: capitalize;
+}
+
+.goal-risk-low {
+  color: var(--positive-text);
+}
+
+.goal-risk-medium {
+  color: #b45309;
+}
+
+.goal-risk-high {
+  color: var(--danger);
+}
+
+.goal-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.goal-card {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.goal-card.selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.goal-card-select {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  cursor: pointer;
+}
+
+.goal-card-summary {
+  flex: 1;
+  min-width: 180px;
+}
+
+.goal-status {
+  font-weight: 600;
+}
+
+.goal-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 28px;
+  margin: 8px 0 16px;
+}
+
+.goal-summary dt {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.goal-summary dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.goal-graph {
+  margin: 0;
+}
+
+.goal-graph svg {
+  display: block;
+  width: 100%;
+  max-width: 720px;
+  height: auto;
+}
+
+.goal-graph-label {
+  font-size: 12px;
+  fill: var(--text);
+}
+
+.goal-graph-axis-label {
+  font-size: 11px;
+  fill: var(--muted);
+}
+
+.goal-graph-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+.goal-legend-line {
+  display: inline-block;
+  width: 18px;
+  height: 3px;
+  border-radius: 2px;
+  vertical-align: middle;
+  margin-right: 5px;
+}
+
+.goal-legend-invested {
+  background: #94a3b8;
+}
+
+.goal-legend-target {
+  background: repeating-linear-gradient(
+    90deg,
+    #9ca3af 0 4px,
+    transparent 4px 8px
+  );
+}
+
+.goal-color-row {
+  display: flex;
+  gap: 8px;
+}
+
+.goal-color-swatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+}
+
+.goal-color-swatch[aria-pressed='true'] {
+  border-color: var(--text);
+}

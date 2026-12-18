@@ -29,6 +29,18 @@ export const ToolsPage = () => (
       </Link>
     </section>
 
+    <section className="widget" aria-label="Goal calculator">
+      <h2 className="widget-title">Goal Calculator</h2>
+      <p className="muted">
+        Plan goal-based investing: set a target amount, date and
+        expectations for each goal, and see the monthly investment needed
+        to get there.
+      </p>
+      <Link className="btn primary" to="/tools/goals">
+        Open the goal calculator
+      </Link>
+    </section>
+
     <section className="widget" aria-label="Advance tax due dates">
       <h2 className="widget-title">Advance Tax Due Dates</h2>
       <table className="history-table">

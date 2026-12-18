@@ -77,14 +77,87 @@ export interface AdvanceTaxEstimate {
   balance: number
 }
 
+// The current-phase risk level of a goal (issue #57): how aggressively
+// the money for the goal is assumed to be invested right now. An optional
+// reference detail — the plan is computed without it.
+export type GoalRiskLevel = 'low' | 'medium' | 'high'
+
+// One goal of the goal-based investing calculator. Everything on a goal is
+// an input the user enters — the calculator is standalone and reads nothing
+// from the app's other records.
+export interface Goal {
+  id: string
+  name: string
+  // Hex colour from GOAL_THEME_COLORS that the goal's theme uses.
+  themeColor: string
+  // Optional current-phase risk reference detail; may be unset.
+  riskLevel?: GoalRiskLevel
+  // The amount the goal needs, in today's money (₹, > 0).
+  targetAmount: number
+  // ISO date the goal must be reached by (must be in the future).
+  targetDate: string
+  // What has already been saved towards the goal (₹, >= 0).
+  currentSavings: number
+  // Expected annual return on the investments (%, 0–30).
+  expectedReturnPct: number
+  // Expected annual inflation applied to the target (%, 0–20).
+  inflationPct: number
+}
+
+// The payload of adding or editing a goal (the id is assigned by the
+// section, never by the caller).
+export interface AddGoalPayload {
+  name: string
+  themeColor: string
+  // Optional: the form may leave the risk level unset.
+  riskLevel?: GoalRiskLevel
+  targetAmount: number
+  targetDate: string
+  currentSavings: number
+  expectedReturnPct: number
+  inflationPct: number
+}
+
+// The per-goal calculation of one goal: from the inflation-adjusted target
+// down to the monthly investment needed to close the gap by the target
+// date. Everything is derived on render — nothing here is persisted.
+export interface GoalPlan {
+  months: number
+  // True when the target date is today or earlier — the goal is reached
+  // and the plan stops. A goal less than a calendar month from its future
+  // date has months === 0 without being expired: its shortfall is funded
+  // immediately instead of by instalments.
+  expired: boolean
+  // targetAmount grown by inflation up to the target date.
+  inflationAdjustedTarget: number
+  // currentSavings grown by the expected return up to the target date.
+  futureValueOfSavings: number
+  // What is still missing: the adjusted target less the savings' future
+  // value, never below zero.
+  shortfall: number
+  // The monthly investment (SIP) that closes the shortfall, 0 when the
+  // savings already cover the target.
+  monthlyInvestment: number
+  monthlyInvestmentTotal: number // monthlyInvestment × months
+  expectedReturns: number // projected growth above what is invested
+  projectedTotal: number // futureValueOfSavings + the investment's future value
+}
+
 // Store methods the tools section exposes to the UI.
 export interface ToolsApi {
   tools: ToolsState
   // Replaces the whole saved calculator input set and persists it.
   saveAdvanceTaxCalculator: (inputs: AdvanceTaxCalculatorInputs) => void
+  // Adds a goal, validates it, and persists it.
+  addGoal: (payload: AddGoalPayload) => Goal
+  // Edits a goal in place, validating the same rules plus existence.
+  updateGoal: (id: string, payload: AddGoalPayload) => void
+  // Removes a goal (the UI confirms first); keeps its undo record.
+  removeGoal: (id: string) => void
 }
 
-// The persisted tools state. Only the calculator input exists for now.
+// The persisted tools state.
 export interface ToolsState {
   advanceTaxCalc: AdvanceTaxCalculatorInputs
+  goals: Goal[]
 }

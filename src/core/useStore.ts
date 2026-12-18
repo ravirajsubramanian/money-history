@@ -194,9 +194,17 @@ import {
 } from '../sections/tax/logic'
 
 import type {
+  AddGoalPayload,
   AdvanceTaxCalculatorInputs,
 } from '../sections/tools/types'
-import { validateAdvanceTaxCalculatorInputs } from '../sections/tools/logic'
+import {
+  addGoal as addGoalToGoals,
+  removeGoal as removeGoalFromList,
+  restoreGoal,
+  updateGoal as updateGoalInList,
+  validateAdvanceTaxCalculatorInputs,
+  validateGoal,
+} from '../sections/tools/logic'
 
 type StorageState = {
   store: Store
@@ -209,9 +217,10 @@ type StorageState = {
 type NoticeEntry = Notice & {
   snapshot: Store | null
   reopen: ReopenRequest | null
-  // The commit sequence at notify time. A delete stamped with a later
-  // sequence happened inside this notice's window, so undoing the notice
-  // rolls that delete back and its delete-undo record must be dropped.
+  // The commit sequence at notify time. A delete stamped at or after this
+  // sequence (the notice's own operation included) happened inside this
+  // notice's window, so undoing the notice rolls that delete back and its
+  // delete-undo record must be dropped.
   seq: number
 }
 
@@ -231,8 +240,9 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
   // the most recent commit; notify pins a copy of it into the new entry.
   const noticesRef = useRef<NoticeEntry[]>([])
   const preStateRef = useRef<Store | null>(null)
-  // Monotonic commit counter: a delete stamped after a notice's sequence
-  // happened inside that notice's window and is rolled back by its undo.
+  // Monotonic commit counter: a delete stamped at or after a notice's
+  // sequence happened inside that notice's window and is rolled back by
+  // its undo.
   const seqRef = useRef(0)
   const deletedSeqRef = useRef(0)
   // The reopen request an undo handed to the form layer, awaiting the
@@ -672,6 +682,14 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
           ),
         },
       }
+    } else if (deleted.kind === 'goal') {
+      store = {
+        ...s,
+        tools: {
+          ...s.tools,
+          goals: restoreGoal(s.tools.goals, deleted.item, deleted.index),
+        },
+      }
     } else {
       store = { ...s, templates: restorePendingRepeat(s, deleted.item) }
     }
@@ -721,10 +739,11 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
           store: pre,
           error: null,
         }
-        // A delete stamped after this notice's sequence happened inside its
-        // window; the restore rolls it back, so drop the delete-undo record
-        // (a delete from before the snapshot is independent and kept).
-        if (deletedRef.current && deletedSeqRef.current > entry.seq) {
+        // A delete stamped at or after this notice's sequence happened
+        // inside its window; the restore rolls it back, so drop the
+        // delete-undo record (a delete from before the snapshot is
+        // independent and kept).
+        if (deletedRef.current && deletedSeqRef.current >= entry.seq) {
           deletedRef.current = null
         }
         if (entry.reopen) {
@@ -1581,10 +1600,49 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
         return
       }
       commit(() => ({
-        tools: { advanceTaxCalc: inputs },
+        tools: { ...stateRef.current.store.tools, advanceTaxCalc: inputs },
       }))
     },
     [commit, flush],
+  )
+
+  // The tools section: goal-based investing goals. Add / edit validate
+  // through the tools section's pure validator; delete keeps its undo
+  // record so a removed goal can be restored.
+  const addGoalAction = useCallback(
+    (payload: AddGoalPayload) => {
+      validateGoal(payload)
+      const goals = addGoalToGoals(stateRef.current.store.tools.goals, payload)
+      commit(() => ({ tools: { ...stateRef.current.store.tools, goals } }))
+      return goals[goals.length - 1]
+    },
+    [commit],
+  )
+
+  const updateGoalAction = useCallback(
+    (id: string, payload: AddGoalPayload) => {
+      if (!stateRef.current.store.tools.goals.some((g) => g.id === id)) {
+        throw new ValidationError('That goal no longer exists.')
+      }
+      validateGoal(payload)
+      const goals = updateGoalInList(stateRef.current.store.tools.goals, id, payload)
+      commit(() => ({ tools: { ...stateRef.current.store.tools, goals } }))
+    },
+    [commit],
+  )
+
+  const removeGoalAction = useCallback(
+    (id: string) => {
+      const s = stateRef.current.store
+      const item = s.tools.goals.find((g) => g.id === id)
+      const index = item ? s.tools.goals.indexOf(item) : -1
+      const goals = removeGoalFromList(s.tools.goals, id)
+      commit(
+        () => ({ tools: { ...stateRef.current.store.tools, goals } }),
+        item ? { kind: 'goal', item, index } : null,
+      )
+    },
+    [commit],
   )
 
   const store = stateRef.current.store
@@ -1678,6 +1736,9 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       addManualGain: addManualGainAction,
       removeManualGain: removeManualGainAction,
       saveAdvanceTaxCalculator: saveAdvanceTaxCalculatorAction,
+      addGoal: addGoalAction,
+      updateGoal: updateGoalAction,
+      removeGoal: removeGoalAction,
     }
   } else {
     const o = objRef.current
