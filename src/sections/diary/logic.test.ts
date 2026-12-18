@@ -20,6 +20,8 @@ import {
   minutesOfDayFromHM,
   normalizeDiaryState,
   normalizeFields,
+  mergeCustomRows,
+  repartitionCategoryFields,
   removeDiaryItem,
   restoreDiaryItem,
   updateDiaryItem,
@@ -205,6 +207,29 @@ describe('normalizeFields', () => {
     expect(Object.keys(fields)).toEqual(['Bank name', 'Account number'])
     expect(fields['Bank name']).toBe('SBI')
   })
+
+  it('treats inherited property names as absent, and keeps them as labels', () => {
+    // A label like 'constructor' resolves to an inherited property on a
+    // plain object: it must never be read from or written into the map
+    // through the prototype chain. Built via fromEntries so every label
+    // is an own property ('__proto__' in a literal would not be one).
+    const fields = normalizeFields(
+      Object.fromEntries([
+        ['Bank name', 'HDFC'],
+        ['constructor', 'a value'],
+        ['toString', 'another'],
+        ['__proto__', 'third'],
+      ]),
+      'bankAccount',
+    )
+    expect(fields['constructor']).toBe('a value')
+    expect(fields['toString']).toBe('another')
+    expect(
+      Object.getOwnPropertyDescriptor(fields, '__proto__')?.value,
+    ).toBe('third')
+    // The prototype is untouched.
+    expect(Object.getPrototypeOf(fields)).toBe(Object.prototype)
+  })
 })
 
 describe('add / update / remove / restore', () => {
@@ -377,6 +402,169 @@ describe('dueDiaryReminders', () => {
       'timed-early',
       'timed-late',
     ])
+  })
+
+  it('gates the time only for reminders due today', () => {
+    // An earlier date with a time later than the current clock is due
+    // anyway — its whole day has passed.
+    const items = [
+      item({
+        id: 'earlier-timed',
+        reminder: { date: '2026-01-01', time: '23:30', label: 'x' },
+      }),
+      item({
+        id: 'today-timed',
+        reminder: { date: '2026-05-25', time: '23:30', label: 'x' },
+      }),
+    ]
+    const early = dueDiaryReminders(items, '2026-05-25', [], 5 * 60)
+    expect(early.map((r) => r.item.id)).toEqual(['earlier-timed'])
+    // Once today's clock passes the time, both are due.
+    const late = dueDiaryReminders(items, '2026-05-25', [], 23 * 60 + 45)
+    expect(late.map((r) => r.item.id)).toEqual(['earlier-timed', 'today-timed'])
+  })
+})
+
+describe('mergeCustomRows', () => {
+  it('merges a row that fills a blank suggested field, and keeps matching ones', () => {
+    const merged = mergeCustomRows(
+      { 'Bank name': '', 'Account number': '123' },
+      [
+        { label: 'Bank name', value: 'SBI' },
+        { label: 'Account number', value: '123' }, // same value: no conflict
+      ],
+    )
+    expect(merged).toEqual({
+      'Bank name': 'SBI',
+      'Account number': '123',
+    })
+    // Blank labels and blank values are dropped.
+    const dropped = mergeCustomRows({}, [
+      { label: '  ', value: 'x' },
+      { label: 'Empty', value: '   ' },
+    ])
+    expect(dropped).toEqual({})
+  })
+
+  it('refuses a custom row whose trimmed label conflicts with a suggested field', () => {
+    expect(() =>
+      mergeCustomRows(
+        { 'IFSC code': 'HDFC0001234' },
+        [{ label: ' IFSC code ', value: 'SBIN0001234' }],
+      ),
+    ).toThrow(ValidationError)
+    expect(() =>
+      mergeCustomRows(
+        { 'IFSC code': 'HDFC0001234' },
+        [{ label: 'IFSC code', value: 'HDFC0001234' }],
+      ),
+    ).not.toThrow()
+  })
+
+  it('refuses conflicting non-blank values between custom rows', () => {
+    expect(() =>
+      mergeCustomRows({}, [
+        { label: 'Plan', value: 'Gold' },
+        { label: 'Plan ', value: 'Platinum' },
+      ]),
+    ).toThrow(/Plan/)
+    // Two rows with the same value do not conflict.
+    expect(
+      mergeCustomRows({}, [
+        { label: 'Plan', value: 'Gold' },
+        { label: 'Plan', value: ' Gold ' },
+      ]),
+    ).toEqual({ Plan: 'Gold' })
+  })
+
+  it('never reads or passes inherited properties to trim', () => {
+    // The old lookup read the prototype chain: a row labelled
+    // 'constructor' hit the constructor function and crashed on trim.
+    expect(() =>
+      mergeCustomRows(
+        {},
+        [
+          { label: 'constructor', value: 'a value' },
+          { label: 'toString', value: 'another' },
+          { label: '__proto__', value: 'third' },
+        ],
+      ),
+    ).not.toThrow()
+    const merged = mergeCustomRows(
+      {},
+      [
+        { label: 'constructor', value: 'a value' },
+        { label: 'toString', value: 'another' },
+        { label: '__proto__', value: 'third' },
+      ],
+    )
+    expect(merged['constructor']).toBe('a value')
+    expect(merged['toString']).toBe('another')
+    expect(
+      Object.getOwnPropertyDescriptor(merged, '__proto__')?.value,
+    ).toBe('third')
+  })
+})
+
+describe('repartitionCategoryFields', () => {
+  it('moves values the new category does not suggest into custom rows', () => {
+    const { fields, customFields } = repartitionCategoryFields(
+      {
+        'Bank name': 'HDFC',
+        'Account number': '123456',
+        'IFSC code': 'HDFC0001234',
+      },
+      [{ label: 'Branch city', value: 'Bengaluru' }],
+      'subscriptions',
+    )
+    // The new template's suggested fields come up blank-editioned ...
+    expect(fields['Service name']).toBe('')
+    // ... and every entered value the new template does not suggest
+    // becomes an editable custom row, values preserved.
+    expect(customFields).toEqual([
+      { label: 'Bank name', value: 'HDFC' },
+      { label: 'Account number', value: '123456' },
+      { label: 'IFSC code', value: 'HDFC0001234' },
+      { label: 'Branch city', value: 'Bengaluru' },
+    ])
+  })
+
+  it('promotes custom rows into the new category\u2019s suggested fields', () => {
+    const { fields, customFields } = repartitionCategoryFields(
+      {
+        'Insurer': 'LIC',
+        'Policy number': 'LIC-1',
+      },
+      [
+        { label: 'Nominee name', value: 'Ravi' },
+        { label: 'Maturity date', value: '2040-01-01' },
+        { label: 'Claim contact', value: '9000000000' },
+      ],
+      'lifeInsurance',
+    )
+    expect(fields['Nominee name']).toBe('Ravi')
+    expect(fields['Maturity date']).toBe('2040-01-01')
+    // The promoted rows leave the custom list; the rest stays.
+    expect(customFields).toEqual([
+      { label: 'Claim contact', value: '9000000000' },
+    ])
+    // Shared labels ('Insurer', 'Policy number') keep their values in
+    // the suggested fields.
+    expect(fields['Insurer']).toBe('LIC')
+    expect(fields['Policy number']).toBe('LIC-1')
+  })
+
+  it('seeds a suggested field from its blank field but a filled custom row', () => {
+    const { fields, customFields } = repartitionCategoryFields(
+      { 'Bank name': '', 'Account number': '' },
+      [{ label: 'Nominee name', value: 'Ravi' }],
+      'healthInsurance',
+    )
+    expect(fields['Nominee name']).toBe('Ravi')
+    expect(fields['Insurer']).toBe('')
+    // The row fed the suggested field, so it is consumed; the blank
+    // old entries create no rows.
+    expect(customFields).toEqual([])
   })
 })
 

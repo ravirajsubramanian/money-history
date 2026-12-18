@@ -17,6 +17,8 @@ import type { AddDiaryItemPayload, DiaryCategoryKey, DiaryItem } from './types'
 import {
   DIARY_CATEGORY_TEMPLATES,
   diaryCategoryTemplate,
+  mergeCustomRows,
+  repartitionCategoryFields,
 } from './logic'
 
 interface Props {
@@ -118,18 +120,14 @@ const blankAddForm = (): DiaryFormState => ({
 })
 
 // The payload the store validates and saves. The caller guards on a
-// category being chosen; the 'others' fallback keeps the payload total. A
-// custom row overrides a suggested label only when the suggested input is
-// blank — a value is never silently dropped.
+// category being chosen; the 'others' fallback keeps the payload total.
+// The custom rows are validated against the suggested inputs first —
+// conflicting values under one label are refused — then merged (see
+// mergeCustomRows).
 export const payloadFromForm = (
   form: DiaryFormState,
 ): AddDiaryItemPayload => {
-  const fields: Record<string, string> = { ...form.fields }
-  for (const row of form.customFields) {
-    const label = row.label.trim()
-    if (label === '' || (fields[label] ?? '').trim() !== '') continue
-    fields[label] = row.value
-  }
+  const fields = mergeCustomRows(form.fields, form.customFields)
   return {
     category: form.category ?? 'others',
     title: form.title,
@@ -148,7 +146,14 @@ export const payloadFromForm = (
 
 export const DiaryItemForm = ({ store, item, seed, onClose }: Props) => {
   const routePath = useRoutePath()
-  const editingId = item?.id ?? null
+  // The editing identity is component state so an undo-restored draft can
+  // clear it: an add draft must never modify the item this form was
+  // previously opened on. An edit draft carries its item's id back.
+  const [editingId, setEditingId] = useState<string | null>(
+    () =>
+      item?.id ??
+      (typeof seed?.editingId === 'string' ? seed.editingId : null),
+  )
   const [form, setForm] = useState<DiaryFormState>(() =>
     seed ? formFromDraft(seed) : item ? formFromItem(item) : blankAddForm(),
   )
@@ -160,7 +165,11 @@ export const DiaryItemForm = ({ store, item, seed, onClose }: Props) => {
   // consumed, so a closed form is the only path that reopens it.
   useReopen(store, 'diary-item-form', (draft) => {
     if (typeof draft === 'object' && draft !== null && 'title' in draft) {
-      setForm(formFromDraft(draft as DiaryDraft))
+      const restored = draft as DiaryDraft
+      setForm(formFromDraft(restored))
+      setEditingId(
+        typeof restored.editingId === 'string' ? restored.editingId : null,
+      )
       setError(null)
     }
   })
@@ -170,8 +179,8 @@ export const DiaryItemForm = ({ store, item, seed, onClose }: Props) => {
 
   const save = () => {
     if (!form.category) return
-    const payload = payloadFromForm(form)
     try {
+      const payload = payloadFromForm(form)
       if (editingId) {
         store.updateDiaryItem(editingId, payload)
         store.notify('Diary item updated')
@@ -238,23 +247,21 @@ export const DiaryItemForm = ({ store, item, seed, onClose }: Props) => {
             id="diary-category"
             value={form.category}
             onChange={(e) => {
-              // Moving between categories re-seeds the suggested fields
-              // but keeps every entered value: entries the new template
-              // does not suggest carry over as custom fields, so nothing
-              // typed is silently dropped.
+              // Moving between categories repartitions both halves of
+              // the form: the new template's suggested fields are seeded
+              // from any entered value under those labels, and every
+              // value the new template does not suggest — an old
+              // suggested field or a custom row — becomes an editable
+              // custom row, so nothing typed is dropped and everything
+              // stays editable immediately.
               const category = e.target.value as DiaryCategoryKey
-              update({
+              const repartitioned = repartitionCategoryFields(
+                form.fields,
+                form.customFields,
                 category,
-                fields: {
-                  ...form.fields,
-                  ...Object.fromEntries(
-                    diaryCategoryTemplate(category).fields.map((label) => [
-                      label,
-                      form.fields[label] ?? '',
-                    ]),
-                  ),
-                },
-              })
+              )
+              update({ category, ...repartitioned })
+              setError(null)
             }}
           >
             {DIARY_CATEGORY_TEMPLATES.map((template) => (

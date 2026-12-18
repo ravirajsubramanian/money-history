@@ -197,6 +197,149 @@ describe('diary page', () => {
     })
   })
 
+  it('refuses conflicting values for one field label behind an error', () => {
+    mount((s) => <DiaryPage store={s} />)
+    fireEvent.click(screen.getByRole('button', { name: '+ Add diary item' }))
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', {
+        name: 'Others',
+      }),
+    )
+    fireEvent.change(screen.getByLabelText('Title *'), {
+      target: { value: 'Gym membership' },
+    })
+    // Two custom rows under the same label with different values.
+    fireEvent.click(screen.getByRole('button', { name: '+ Add field' }))
+    fireEvent.change(screen.getByLabelText('Field name'), {
+      target: { value: 'Plan' },
+    })
+    fireEvent.change(screen.getByLabelText('Value'), {
+      target: { value: 'Gold' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: '+ Add field' }))
+    fireEvent.change(screen.getAllByLabelText('Field name')[1], {
+      target: { value: ' Plan ' },
+    })
+    fireEvent.change(screen.getAllByLabelText('Value')[1], {
+      target: { value: 'Platinum' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Add item' }))
+
+    expect(screen.getByRole('alert')).toHaveTextContent(/Plan/)
+    expect(loadStore().diary.items).toHaveLength(0)
+
+    // Making the values match clears the way.
+    fireEvent.change(screen.getAllByLabelText('Value')[1], {
+      target: { value: 'Gold' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Add item' }))
+    expect(loadStore().diary.items[0].fields).toEqual({ Plan: 'Gold' })
+  })
+
+  it('refuses a custom row conflicting with a filled suggested field', () => {
+    mount((s) => <DiaryPage store={s} />)
+    fireEvent.click(screen.getByRole('button', { name: '+ Add diary item' }))
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', {
+        name: 'Bank account details',
+      }),
+    )
+    fireEvent.change(screen.getByLabelText('Title *'), {
+      target: { value: 'SBI account' },
+    })
+    fireEvent.change(screen.getByLabelText('IFSC code'), {
+      target: { value: 'SBIN0001234' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: '+ Add field' }))
+    fireEvent.change(screen.getByLabelText('Field name'), {
+      target: { value: 'IFSC code' },
+    })
+    fireEvent.change(screen.getByLabelText('Value'), {
+      target: { value: 'HDFC0001234' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Add item' }))
+
+    expect(screen.getByRole('alert')).toHaveTextContent(/IFSC code/)
+    expect(loadStore().diary.items).toHaveLength(0)
+  })
+
+  it('saves a field labelled with an inherited property name', () => {
+    mount((s) => <DiaryPage store={s} />)
+    fireEvent.click(screen.getByRole('button', { name: '+ Add diary item' }))
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', {
+        name: 'Others',
+      }),
+    )
+    fireEvent.change(screen.getByLabelText('Title *'), {
+      target: { value: 'Odd label' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: '+ Add field' }))
+    fireEvent.change(screen.getByLabelText('Field name'), {
+      target: { value: 'constructor' },
+    })
+    fireEvent.change(screen.getByLabelText('Value'), {
+      target: { value: 'a value' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Add item' }))
+
+    // The save path must not trip on the prototype-chain lookup.
+    expect(loadStore().diary.items[0].fields).toEqual({
+      constructor: 'a value',
+    })
+  })
+
+  it('an undone add restores the add identity over an open edit form', () => {
+    const store = mount((s) => <DiaryPage store={s} />)
+    // A pre-existing item, seeded without a toast, plus an add whose
+    // undo window is still open while the edit form opens.
+    act(() => {
+      store.addDiaryItem({
+        category: 'others',
+        title: 'Existing',
+        fields: { Note: 'keep me' },
+        notes: '',
+        reminder: null,
+      })
+    })
+    fireEvent.click(screen.getByRole('button', { name: '+ Add diary item' }))
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', {
+        name: 'Online subscriptions',
+      }),
+    )
+    fireEvent.change(screen.getByLabelText('Title *'), {
+      target: { value: 'Netflix' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Add item' }))
+    expect(loadStore().diary.items).toHaveLength(2)
+
+    // The user opens the edit form for the pre-existing item, then
+    // undoes the add: the mounted form refills with the add draft and
+    // must drop its editing identity — saving adds a new item and must
+    // not touch the item it was editing.
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Existing' }))
+    const undo = document.querySelector<HTMLElement>(
+      '.undo-toast .text-link.primary',
+    )
+    expect(undo).toBeInTheDocument()
+    fireEvent.click(undo!)
+
+    expect(
+      screen.getByRole('dialog', { name: 'Add diary item' }),
+      'the restored add draft must clear the editing identity',
+    ).toBeInTheDocument()
+    expect(screen.getByLabelText('Title *')).toHaveValue('Netflix')
+    // The category select is gone — this is an add form again.
+    expect(screen.queryByLabelText('Category')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Add item' }))
+
+    const items = loadStore().diary.items
+    expect(items.map((i) => i.title)).toEqual(['Existing', 'Netflix'])
+    expect(items[0].fields).toEqual({ Note: 'keep me' })
+    expect(items[1].category).toBe('subscriptions')
+  })
+
   it('undoes a "Diary item added" notice by reopening the form with the draft', () => {
     mount((s) => <DiaryPage store={s} />)
     fireEvent.click(screen.getByRole('button', { name: '+ Add diary item' }))
@@ -290,6 +433,19 @@ describe('diary page', () => {
     fireEvent.change(screen.getByLabelText('Category'), {
       target: { value: 'others' },
     })
+    // The moved values are editable custom rows immediately — the user
+    // can correct them without a save and reopen. (Blank suggested
+    // labels seed no rows.)
+    expect(
+      screen
+        .getAllByLabelText('Field name')
+        .map((input) => (input as HTMLInputElement).value),
+    ).toEqual(['Insurer', 'Policy number'])
+    expect(
+      screen
+        .getAllByLabelText('Value')
+        .map((input) => (input as HTMLInputElement).value),
+    ).toEqual(['LIC', 'LIC-1'])
     fireEvent.click(screen.getByRole('button', { name: 'Save item' }))
 
     expect(screen.getByText('Diary item updated')).toBeInTheDocument()
@@ -547,6 +703,62 @@ describe('browser-notification sweep', () => {
       await Promise.resolve()
     })
     expect(fired).toHaveLength(0)
+  })
+
+  // A Notification stand-in whose permission ask resolves on demand, so
+  // the test can change the store while the ask is pending.
+  const deferredNotifications = () => {
+    const fired: { title: string; body?: string }[] = []
+    let resolvePermission!: (p: NotificationPermission) => void
+    const ask = new Promise<NotificationPermission>((resolve) => {
+      resolvePermission = resolve
+    })
+    const ctor = class {
+      static permission = 'default'
+      static requestPermission = vi.fn(() => ask)
+      constructor(title: string, options?: NotificationOptions) {
+        fired.push({ title, body: options?.body })
+      }
+    }
+    vi.stubGlobal('Notification', ctor)
+    return {
+      fired,
+      allow: () => resolvePermission('granted'),
+    }
+  }
+
+  it('skips the delivery when the item was deleted while the ask was pending', async () => {
+    const { fired, allow } = deferredNotifications()
+    seedDueReminder('due-6')
+    const store = mount(
+      (s) => <SweepHost store={s} />,
+      '/',
+    )
+    // The item is deleted (and another due reminder rescheduled away)
+    // before the user allows the notification.
+    act(() => {
+      store.removeDiaryItem('due-6')
+    })
+    await act(async () => {
+      allow()
+      await Promise.resolve()
+    })
+    expect(fired).toHaveLength(0)
+  })
+
+  it('fires after the ask once the permission resolves for an unchanged reminder', async () => {
+    const { fired, allow } = deferredNotifications()
+    seedDueReminder('due-7')
+    mount(
+      (s) => <SweepHost store={s} />,
+      '/',
+    )
+    await act(async () => {
+      allow()
+      await Promise.resolve()
+    })
+    expect(fired).toHaveLength(1)
+    expect(fired[0].title).toBe('Diary reminder — Star Health')
   })
 
   it('marks the occurrence even when the Notification API is unavailable', () => {

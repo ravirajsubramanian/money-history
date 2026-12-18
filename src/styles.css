@@ -1594,7 +1594,10 @@ body {
 .diary-fields {
   margin: 6px 0 0;
   display: grid;
-  grid-template-columns: max-content 1fr;
+  /* The label column is bounded (never its full unwrapped content) and
+     both columns are shrinkable, so long labels and values fit within
+     narrow diary cards. */
+  grid-template-columns: minmax(0, 32%) minmax(0, 1fr);
   gap: 2px 12px;
   font-size: 13px;
 }
@@ -1605,6 +1608,7 @@ body {
 
 .diary-fields dt {
   color: var(--muted);
+  overflow-wrap: anywhere;
 }
 
 .diary-fields dd {

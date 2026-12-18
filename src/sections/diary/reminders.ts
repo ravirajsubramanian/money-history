@@ -42,6 +42,20 @@ export const useDiaryReminders = (store: StoreApi): void => {
       if (typeof Notification !== 'undefined') {
         const fire = (): void => {
           for (const { item, reminder } of due) {
+            // The captured list can be stale by the time the sweep runs
+            // (and especially when it runs after the permission ask):
+            // re-read the current item and skip the delivery when the
+            // item was deleted or its reminder was rescheduled or edited
+            // away in the meantime. An unchanged due reminder still
+            // fires.
+            const current = store.diary.items.find((i) => i.id === item.id)
+            const unchanged =
+              current !== undefined &&
+              current.reminder !== undefined &&
+              current.reminder.date === reminder.date &&
+              current.reminder.time === reminder.time &&
+              current.reminder.label === reminder.label
+            if (!unchanged) continue
             try {
               new Notification(`Diary reminder — ${item.title}`, {
                 body:

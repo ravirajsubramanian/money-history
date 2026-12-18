@@ -184,6 +184,34 @@ export const isDiaryCategory = (value: unknown): value is DiaryCategoryKey =>
   typeof value === 'string' &&
   DIARY_CATEGORY_TEMPLATES.some((t) => t.key === value)
 
+// Own-property-safe field membership: a label like 'constructor' or
+// '__proto__' resolves to an inherited property on a plain object, which
+// must be treated as absent rather than read or passed on.
+export const hasOwnField = (
+  fields: Record<string, unknown>,
+  label: string,
+): boolean => Object.prototype.hasOwnProperty.call(fields, label)
+
+// Writes a field without tripping over the '__proto__' assignment trap:
+// a plain `target['__proto__'] = value` goes through Object.prototype's
+// setter and is ignored, so the label is defined as an own property.
+const setField = (
+  target: Record<string, string>,
+  label: string,
+  value: string,
+): void => {
+  if (label === '__proto__') {
+    Object.defineProperty(target, label, {
+      value,
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    })
+  } else {
+    target[label] = value
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Item validation
 // ---------------------------------------------------------------------------
@@ -247,18 +275,95 @@ export const normalizeFields = (
   const suggested = diaryCategoryTemplate(category).fields
   const result: Record<string, string> = {}
   for (const label of suggested) {
-    const value = (fields[label] ?? '').trim()
-    if (value !== '') result[label] = value
+    const value = hasOwnField(fields, label)
+      ? (fields[label] ?? '').trim()
+      : ''
+    if (value !== '') setField(result, label, value)
   }
   for (const [label, value] of Object.entries(fields)) {
     if (suggested.includes(label)) continue
     const trimmedLabel = label.trim()
     const trimmedValue = (value ?? '').trim()
     if (trimmedLabel === '' || trimmedValue === '') continue
-    if (result[trimmedLabel] !== undefined) continue
-    result[trimmedLabel] = trimmedValue
+    if (hasOwnField(result, trimmedLabel)) continue
+    setField(result, trimmedLabel, trimmedValue)
   }
   return result
+}
+
+// The user-added field row of the form: both the label and the value are
+// free text; a row with a blank label or value is dropped on merge.
+export interface DiaryCustomFieldRow {
+  label: string
+  value: string
+}
+
+// Merges the custom field rows into the suggested-fields map for the save
+// path. A row fills a suggested label only when that input is blank; when
+// the same trimmed label already carries a different non-blank value — a
+// custom row against a suggested input, or against another custom row —
+// the conflict is refused rather than resolved silently. Throws a
+// ValidationError naming the clashing label.
+export const mergeCustomRows = (
+  fields: Record<string, string>,
+  customFields: readonly DiaryCustomFieldRow[],
+): Record<string, string> => {
+  const merged: Record<string, string> = { ...fields }
+  for (const row of customFields) {
+    const label = row.label.trim()
+    if (label === '') continue
+    const value = row.value.trim()
+    if (value === '') continue
+    const existing = hasOwnField(merged, label)
+      ? merged[label].trim()
+      : ''
+    if (existing !== '' && existing !== value) {
+      throw new ValidationError(
+        `The field "${label}" has two different values — make the rows match or remove the duplicate.`,
+      )
+    }
+    if (existing === '') setField(merged, label, value)
+  }
+  return merged
+}
+
+// Repartitions the form's entered values when the category changes: the
+// new template's suggested fields are seeded from any value already
+// entered under those labels (its own fields first, then a custom row
+// with the same label), and every value the new template does not
+// suggest — an old suggested field or a custom row — becomes an editable
+// custom row. Nothing typed is dropped, and the repartitioned values are
+// editable immediately, without a save-and-reopen.
+export const repartitionCategoryFields = (
+  fields: Record<string, string>,
+  customFields: readonly DiaryCustomFieldRow[],
+  category: DiaryCategoryKey,
+): { fields: Record<string, string>; customFields: DiaryCustomFieldRow[] } => {
+  const suggested = diaryCategoryTemplate(category).fields
+  const nextFields: Record<string, string> = {}
+  for (const label of suggested) {
+    const fromFields = hasOwnField(fields, label)
+      ? (fields[label] ?? '')
+      : ''
+    if (fromFields.trim() !== '') {
+      nextFields[label] = fromFields
+      continue
+    }
+    const matching = customFields.find((r) => r.label.trim() === label)
+    nextFields[label] = matching !== undefined ? matching.value : ''
+  }
+  const rows: DiaryCustomFieldRow[] = []
+  for (const [label, value] of Object.entries(fields)) {
+    // Blank entries (the form seeds every suggested label, empty or
+    // not) carry nothing over — no row is created for them.
+    if (suggested.includes(label) || value.trim() === '') continue
+    rows.push({ label: label.trim(), value })
+  }
+  for (const row of customFields) {
+    if (suggested.includes(row.label.trim())) continue
+    rows.push({ ...row })
+  }
+  return { fields: nextFields, customFields: rows }
 }
 
 // ---------------------------------------------------------------------------
@@ -415,10 +520,12 @@ export const localTodayISO = (date: Date = new Date()): string =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 
 // Reminders whose browser notification is due to fire: the date has
-// arrived (today or earlier), the time has passed when one is set, and
-// the occurrence was never notified. `nowMinutes` is the minutes-since-
-// midnight of the moment of the sweep; it defaults to end-of-day so a
-// date-only reminder counts as due any time on its day.
+// arrived (today or earlier), the occurrence was never notified, and —
+// only when the reminder is due today — the time has passed when one is
+// set (an earlier date is due regardless of the clock, since its whole
+// day has passed). `nowMinutes` is the minutes-since-midnight of the
+// moment of the sweep; it defaults to end-of-day so a date-only
+// reminder counts as due any time on its day.
 export const dueDiaryReminders = (
   items: DiaryItem[],
   todayIso: string,
@@ -431,6 +538,7 @@ export const dueDiaryReminders = (
     .filter((item) => item.reminder!.date <= todayIso)
     .filter(
       (item) =>
+        item.reminder!.date !== todayIso ||
         item.reminder!.time === '' ||
         minutesOfDayFromHM(item.reminder!.time) <= nowMinutes,
     )
