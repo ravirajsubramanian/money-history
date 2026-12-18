@@ -3,12 +3,15 @@
 // the chosen category: the template's suggested fields, any custom field
 // rows the user adds, notes and an optional reminder. Editing skips the
 // picker and offers the category as a select, so an item can move between
-// groups. The page owns the undo-reopen: an add's submitted draft rides
-// in the reopen request, and undoing the notice reopens this form with
-// the draft (including the picker step) — the page passes it as `seed`.
+// groups. The undo-reopen has two consumers of the same request id: this
+// form refills itself in place when an undo arrives while it is open, and
+// the page (whose effect runs only after this form's, and finds the
+// request already consumed when the form is mounted) reopens the form
+// with the submitted draft when it is closed.
 import { useState } from 'react'
 import { Modal } from '../../ui/Modal'
 import type { StoreApi } from '../../core/useStore'
+import { useReopen } from '../../core/reopen'
 import { useRoutePath } from '../../core/routePath'
 import type { AddDiaryItemPayload, DiaryCategoryKey, DiaryItem } from './types'
 import {
@@ -115,14 +118,16 @@ const blankAddForm = (): DiaryFormState => ({
 })
 
 // The payload the store validates and saves. The caller guards on a
-// category being chosen; the 'others' fallback keeps the payload total.
+// category being chosen; the 'others' fallback keeps the payload total. A
+// custom row overrides a suggested label only when the suggested input is
+// blank — a value is never silently dropped.
 export const payloadFromForm = (
   form: DiaryFormState,
 ): AddDiaryItemPayload => {
   const fields: Record<string, string> = { ...form.fields }
   for (const row of form.customFields) {
     const label = row.label.trim()
-    if (label === '' || fields[label] !== undefined) continue
+    if (label === '' || (fields[label] ?? '').trim() !== '') continue
     fields[label] = row.value
   }
   return {
@@ -148,6 +153,17 @@ export const DiaryItemForm = ({ store, item, seed, onClose }: Props) => {
     seed ? formFromDraft(seed) : item ? formFromItem(item) : blankAddForm(),
   )
   const [error, setError] = useState<string | null>(null)
+
+  // An undo that arrives while this form is open refills it in place with
+  // the submitted draft (including which step it was on). The page's own
+  // reopen consumer runs after this effect and finds the request already
+  // consumed, so a closed form is the only path that reopens it.
+  useReopen(store, 'diary-item-form', (draft) => {
+    if (typeof draft === 'object' && draft !== null && 'title' in draft) {
+      setForm(formFromDraft(draft as DiaryDraft))
+      setError(null)
+    }
+  })
 
   const update = (patch: Partial<DiaryFormState>) =>
     setForm((prev) => ({ ...prev, ...patch }))
@@ -251,7 +267,7 @@ export const DiaryItemForm = ({ store, item, seed, onClose }: Props) => {
       )}
 
       {!editingId && (
-        <p className="muted small">
+        <p className="muted small diary-category-note">
           Category: {diaryCategoryTemplate(form.category).label}
         </p>
       )}

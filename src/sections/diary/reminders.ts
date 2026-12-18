@@ -9,13 +9,15 @@
 // The session-level set guards the dev StrictMode double-mount: the second
 // mount's sweep runs before the first sweep's mark has re-rendered through
 // the store object, so it would otherwise see an unmarked reminder and
-// fire it twice.
+// fire it twice. (Two tabs open at the moment a reminder comes due can
+// still each fire once — localStorage has no cross-tab sync, an accepted
+// trade for a single-user tool.)
 import { useEffect } from 'react'
 import type { StoreApi } from '../../core/useStore'
-import { todayISO } from '../../shared/format'
 import {
   diaryReminderKey,
   dueDiaryReminders,
+  localTodayISO,
   minutesOfDay,
 } from './logic'
 
@@ -29,7 +31,9 @@ export const useDiaryReminders = (store: StoreApi): void => {
     const sweep = (): void => {
       const due = dueDiaryReminders(
         store.diary.items,
-        todayISO(),
+        // The local calendar date — the same clock the time gate reads,
+        // so a reminder never fires on the wrong day.
+        localTodayISO(),
         store.diary.notifiedReminders,
         minutesOfDay(new Date()),
       ).filter(({ item }) => !sessionSeen.has(diaryReminderKey(item)))

@@ -14,6 +14,7 @@ import {
   diaryReminderKey,
   dueDiaryReminders,
   isDiaryCategory,
+  localTodayISO,
   markDiaryRemindersNotified,
   minutesOfDay,
   minutesOfDayFromHM,
@@ -384,6 +385,13 @@ describe('minutesOfDay helpers', () => {
     expect(minutesOfDay(new Date(2026, 4, 25, 14, 30))).toBe(14 * 60 + 30)
     expect(minutesOfDayFromHM('00:00')).toBe(0)
     expect(minutesOfDayFromHM('23:59')).toBe(23 * 60 + 59)
+  })
+
+  it('formats the local calendar date, independent of UTC', () => {
+    // 23:30 local on May 25 — whatever the UTC offset, the local date is
+    // the one the sweep's time gate reads from.
+    expect(localTodayISO(new Date(2026, 4, 25, 23, 30))).toBe('2026-05-25')
+    expect(localTodayISO(new Date(2026, 0, 1, 0, 15))).toBe('2026-01-01')
   })
 })
 

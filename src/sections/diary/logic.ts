@@ -320,7 +320,10 @@ export const updateDiaryItem = (
   ),
 })
 
-// Removes a diary item from the state.
+// Removes a diary item from the state. The notified-reminder keys of the
+// item are deliberately kept: an undone delete must never re-fire a
+// reminder that already notified, and a few bytes per fired reminder is
+// the cheaper side of that trade.
 export const removeDiaryItem = (state: DiaryState, id: string): DiaryState => ({
   ...state,
   items: state.items.filter((item) => item.id !== id),
@@ -403,6 +406,13 @@ export const upcomingDiaryReminders = (
 // Minutes since local midnight, e.g. 14 * 60 + 30 for 14:30.
 export const minutesOfDay = (date: Date): number =>
   date.getHours() * 60 + date.getMinutes()
+
+// The local-calendar ISO date of a moment. The reminder sweep and the
+// dashboard heads-up gate on this rather than the app-wide (UTC-based)
+// todayISO: their date and time gates must come from the same clock, or a
+// reminder can fire on the wrong day around the UTC rollover.
+export const localTodayISO = (date: Date = new Date()): string =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 
 // Reminders whose browser notification is due to fire: the date has
 // arrived (today or earlier), the time has passed when one is set, and

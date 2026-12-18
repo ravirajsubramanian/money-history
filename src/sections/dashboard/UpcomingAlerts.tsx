@@ -14,7 +14,7 @@ import {
   upcomingMaturities,
   upcomingRecurring,
 } from './logic'
-import { upcomingDiaryReminders } from '../diary/logic'
+import { upcomingDiaryReminders, localTodayISO } from '../diary/logic'
 import { formatDate, formatCurrency, todayISO } from '../../shared/format'
 import { INVESTMENT_TYPE_LABEL, pendingLabel } from '../../shared/labels'
 import { isAutomaticType } from '../cash-flow/logic'
@@ -27,7 +27,10 @@ export const UpcomingAlerts = ({ store }: Props) => {
   const today = todayISO()
   const maturities = upcomingMaturities(store.investments, today)
   const recurring = upcomingRecurring(store, today)
-  const reminders = upcomingDiaryReminders(store.diary.items, today)
+  // The diary group gates on the local calendar date: its reminders carry
+  // a time of day, so its date must come from the same clock.
+  const diaryToday = localTodayISO()
+  const reminders = upcomingDiaryReminders(store.diary.items, diaryToday)
 
   if (maturities.length === 0 && recurring.length === 0 && reminders.length === 0)
     return null
@@ -115,7 +118,7 @@ export const UpcomingAlerts = ({ store }: Props) => {
                   <div className="muted small">
                     {formatDate(reminder.date)}
                     {reminder.time === '' ? '' : ` at ${reminder.time}`} ·{' '}
-                    {reminder.date < today ? 'overdue — ' : ''}
+                    {reminder.date < diaryToday ? 'overdue — ' : ''}
                     in the diary
                   </div>
                 </div>

@@ -15,14 +15,15 @@ import {
   act,
   within,
 } from '@testing-library/react'
+import { StrictMode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { useStore } from '../../core/useStore'
 import { createEmptyStore, loadStore, STORAGE_KEY } from '../../core/storage'
 import { DiaryPage } from './DiaryPage'
 import { UpcomingAlerts } from '../dashboard/UpcomingAlerts'
 import { useDiaryReminders } from './reminders'
+import { localTodayISO } from './logic'
 import { UndoToast } from '../../ui/UndoToast'
-import { todayISO } from '../../shared/format'
 import type { StoreApi } from '../../core/useStore'
 import type { ReactNode } from 'react'
 
@@ -169,6 +170,33 @@ describe('diary page', () => {
     expect(screen.getByText(/Reminder · /)).toBeInTheDocument()
   })
 
+  it('lets a custom row fill a suggested label the form left blank', () => {
+    mount((s) => <DiaryPage store={s} />)
+    fireEvent.click(screen.getByRole('button', { name: '+ Add diary item' }))
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', {
+        name: 'Bank account details',
+      }),
+    )
+    fireEvent.change(screen.getByLabelText('Title *'), {
+      target: { value: 'SBI account' },
+    })
+    // A custom row whose label repeats a suggested one the user left
+    // blank — its value must be kept, not dropped.
+    fireEvent.click(screen.getByRole('button', { name: '+ Add field' }))
+    fireEvent.change(screen.getByLabelText('Field name'), {
+      target: { value: 'IFSC code' },
+    })
+    fireEvent.change(screen.getByLabelText('Value'), {
+      target: { value: 'SBIN0001234' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Add item' }))
+
+    expect(loadStore().diary.items[0].fields).toEqual({
+      'IFSC code': 'SBIN0001234',
+    })
+  })
+
   it('undoes a "Diary item added" notice by reopening the form with the draft', () => {
     mount((s) => <DiaryPage store={s} />)
     fireEvent.click(screen.getByRole('button', { name: '+ Add diary item' }))
@@ -189,6 +217,43 @@ describe('diary page', () => {
 
     // Undo the add through the notice toast: the store rolls back and the
     // form reopens with the submitted draft restored.
+    const undo = document.querySelector<HTMLElement>(
+      '.undo-toast .text-link.primary',
+    )
+    expect(undo).toBeInTheDocument()
+    fireEvent.click(undo!)
+
+    expect(loadStore().diary.items).toHaveLength(0)
+    expect(
+      screen.getByRole('dialog', { name: 'Add diary item' }),
+    ).toBeInTheDocument()
+    expect(screen.getByLabelText('Title *')).toHaveValue('Netflix')
+    expect(screen.getByLabelText('Service name')).toHaveValue(
+      'Netflix Standard',
+    )
+  })
+
+  it('refills an already-open add form when the add undo arrives', () => {
+    mount((s) => <DiaryPage store={s} />)
+    fireEvent.click(screen.getByRole('button', { name: '+ Add diary item' }))
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', {
+        name: 'Online subscriptions',
+      }),
+    )
+    fireEvent.change(screen.getByLabelText('Title *'), {
+      target: { value: 'Netflix' },
+    })
+    fireEvent.change(screen.getByLabelText('Service name'), {
+      target: { value: 'Netflix Standard' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Add item' }))
+    expect(loadStore().diary.items).toHaveLength(1)
+
+    // The user re-opens the add form (back on the picker step) while the
+    // undo window is still open, then undoes the add: the mounted form
+    // refills in place with the submitted draft instead of dropping it.
+    fireEvent.click(screen.getByRole('button', { name: '+ Add diary item' }))
     const undo = document.querySelector<HTMLElement>(
       '.undo-toast .text-link.primary',
     )
@@ -396,7 +461,8 @@ describe('browser-notification sweep', () => {
   }
 
   // Seeds the store with one item whose reminder is due today, the way a
-  // previous session would have left it.
+  // previous session would have left it. The sweep gates on the local
+  // calendar date, so the seed uses the same clock.
   const seedDueReminder = (id = 'due-1', title = 'Star Health') => {
     const store = { ...createEmptyStore() }
     store.diary = {
@@ -407,7 +473,11 @@ describe('browser-notification sweep', () => {
           title,
           fields: {},
           notes: '',
-          reminder: { date: todayISO(), time: '', label: 'Renewal premium' },
+          reminder: {
+            date: localTodayISO(),
+            time: '',
+            label: 'Renewal premium',
+          },
         },
       ],
       notifiedReminders: [],
@@ -429,7 +499,7 @@ describe('browser-notification sweep', () => {
     expect(fired[0].body).toBe('Renewal premium')
     const marked = loadStore().diary.notifiedReminders
     expect(marked).toHaveLength(1)
-    expect(marked[0]).toBe(`due-1:${todayISO()}`)
+    expect(marked[0]).toBe(`due-1:${localTodayISO()}`)
   })
 
   it('never fires the same occurrence twice', () => {
@@ -444,10 +514,14 @@ describe('browser-notification sweep', () => {
           title: 'Star Health',
           fields: {},
           notes: '',
-          reminder: { date: todayISO(), time: '', label: 'Renewal premium' },
+          reminder: {
+            date: localTodayISO(),
+            time: '',
+            label: 'Renewal premium',
+          },
         },
       ],
-      notifiedReminders: [`due-2:${todayISO()}`],
+      notifiedReminders: [`due-2:${localTodayISO()}`],
     }
     localStorage.setItem(STORAGE_KEY, JSON.stringify(store))
     mount(
@@ -485,8 +559,28 @@ describe('browser-notification sweep', () => {
     // No API (tests, some privacy modes): the sweep still marks the
     // occurrence so it never loops on a reminder it cannot deliver.
     expect(loadStore().diary.notifiedReminders).toEqual([
-      `due-4:${todayISO()}`,
+      `due-4:${localTodayISO()}`,
     ])
+  })
+
+  it('never double-fires when React double-mounts the app (StrictMode)', () => {
+    // The dev StrictMode mounts, unmounts and remounts the app: the
+    // second mount's sweep would see an unmarked reminder (the first
+    // sweep's mark has not re-rendered yet) and fire it twice without
+    // the session-level guard in reminders.ts.
+    const { fired } = stubNotifications('granted')
+    seedDueReminder('due-5')
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <StrictMode>
+          <Provider
+            onReady={() => {}}
+            Page={(s) => <SweepHost store={s} />}
+          />
+        </StrictMode>
+      </MemoryRouter>,
+    )
+    expect(fired).toHaveLength(1)
   })
 })
 

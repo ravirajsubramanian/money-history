@@ -37,12 +37,18 @@ const firedNotifications = (page: Page) =>
       ).__diaryNotifications ?? [],
   )
 
-const todayISO = (): string => new Date().toISOString().slice(0, 10)
+// The local-calendar ISO date — the same clock the diary sweep's date and
+// time gates read from, so the seeded dates never straddle a day boundary
+// the app does not see.
+const localISO = (d: Date): string =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
+const todayISO = (): string => localISO(new Date())
 
 const daysFromToday = (days: number): string => {
   const d = new Date()
   d.setDate(d.getDate() + days)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  return localISO(d)
 }
 
 test.describe('diary', () => {
@@ -214,7 +220,7 @@ test.describe('diary', () => {
     const fixed = new Date(2026, 5, 15, 10, 0, 0) // 10:00 local
     await page.clock.setFixedTime(fixed)
     await stubNotifications(page)
-    const frozenToday = fixed.toISOString().slice(0, 10)
+    const frozenToday = localISO(fixed)
 
     await page.goto('/#/diary')
     await page.getByRole('button', { name: '+ Add diary item' }).click()
