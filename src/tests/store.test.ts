@@ -5,6 +5,7 @@ import {
   saveStore,
 } from '../core/storage'
 import { createEmptyAdvanceTaxCalculator } from '../sections/tools/logic'
+import { createEmptyDiaryState } from '../sections/diary/logic'
 import {
   accountBalance,
   balances,
@@ -26,7 +27,7 @@ import {
 describe('createEmptyStore', () => {
   it('returns empty accounts and actions', () => {
     const store = createEmptyStore()
-    expect(store).toEqual({ accounts: [], actions: [], templates: [], investments: [], debts: [], tax: { regime: 'new', slabRatePct: 0, advanceTaxes: [], manualGains: [] }, tools: { advanceTaxCalc: createEmptyAdvanceTaxCalculator(), goals: [] } })
+    expect(store).toEqual({ accounts: [], actions: [], templates: [], investments: [], debts: [], tax: { regime: 'new', slabRatePct: 0, advanceTaxes: [], manualGains: [] }, tools: { advanceTaxCalc: createEmptyAdvanceTaxCalculator(), goals: [] }, diary: createEmptyDiaryState() })
   })
 })
 
@@ -46,7 +47,7 @@ describe('loadStore / saveStore', () => {
 
     const loaded = loadStore()
     expect(Object.keys(loaded).sort()).toEqual(
-      ['accounts', 'actions', 'debts', 'investments', 'tax', 'templates', 'tools'].sort(),
+      ['accounts', 'actions', 'debts', 'diary', 'investments', 'tax', 'templates', 'tools'].sort(),
     )
 
     saveStore(loaded)
@@ -178,6 +179,7 @@ describe('validateAddAction', () => {
   snapshots: [],
   tax: { regime: 'new' as const, slabRatePct: 0, advanceTaxes: [], manualGains: [] },
   tools: { advanceTaxCalc: createEmptyAdvanceTaxCalculator(), goals: [] },
+  diary: createEmptyDiaryState(),
   }
 
   const base = (over: Partial<AddActionPayload> = {}): AddActionPayload => ({

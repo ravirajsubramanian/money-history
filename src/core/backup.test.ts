@@ -39,7 +39,7 @@ describe('buildBackupJSON', () => {
   it('includes every store section so nothing is left out of the backup', () => {
     const parsed = JSON.parse(buildBackupJSON(seeded()))
     expect(Object.keys(parsed.store).sort()).toEqual(
-      ['accounts', 'actions', 'debts', 'investments', 'tax', 'templates', 'tools'].sort(),
+      ['accounts', 'actions', 'debts', 'diary', 'investments', 'tax', 'templates', 'tools'].sort(),
     )
   })
 })
@@ -68,7 +68,7 @@ describe('storeToBackupData', () => {
       reset: () => {},
     } as never)
     expect(Object.keys(data).sort()).toEqual(
-      ['accounts', 'actions', 'debts', 'investments', 'tax', 'templates', 'tools'].sort(),
+      ['accounts', 'actions', 'debts', 'diary', 'investments', 'tax', 'templates', 'tools'].sort(),
     )
   })
 })

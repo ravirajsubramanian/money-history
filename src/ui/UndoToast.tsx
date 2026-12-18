@@ -26,6 +26,7 @@ const KIND_LABEL: Record<string, string> = {
   debt: 'Debt',
   advance_tax: 'Advance tax payment',
   transaction: 'Transaction',
+  diary_item: 'Diary item',
 }
 
 const useUndoWindow = (active: boolean, dismiss: () => void) => {

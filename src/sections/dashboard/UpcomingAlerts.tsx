@@ -1,17 +1,20 @@
 // The homepage heads-up alerts (issue #25): upcoming maturities of
-// dated holdings (FDs, RDs, bonds, PPF/SSY) and upcoming recurring
-// payments, both within a fixed look-ahead window. Renders nothing when
-// there is nothing upcoming, to keep the homepage clean.
+// dated holdings (FDs, RDs, bonds, PPF/SSY), upcoming recurring
+// payments, and diary reminders (issue #59), all within a fixed
+// look-ahead window. Renders nothing when there is nothing upcoming, to
+// keep the homepage clean.
 //
 // The lists are computed directly (not memoised): the store mutates its
 // data fields in place, so a memo keyed on store identity would serve a
 // stale list while the component re-renders on every update.
+import { Link } from 'react-router-dom'
 import type { StoreApi } from '../../core/useStore'
 import {
   ALERT_WINDOW_DAYS,
   upcomingMaturities,
   upcomingRecurring,
 } from './logic'
+import { upcomingDiaryReminders } from '../diary/logic'
 import { formatDate, formatCurrency, todayISO } from '../../shared/format'
 import { INVESTMENT_TYPE_LABEL, pendingLabel } from '../../shared/labels'
 import { isAutomaticType } from '../cash-flow/logic'
@@ -24,8 +27,10 @@ export const UpcomingAlerts = ({ store }: Props) => {
   const today = todayISO()
   const maturities = upcomingMaturities(store.investments, today)
   const recurring = upcomingRecurring(store, today)
+  const reminders = upcomingDiaryReminders(store.diary.items, today)
 
-  if (maturities.length === 0 && recurring.length === 0) return null
+  if (maturities.length === 0 && recurring.length === 0 && reminders.length === 0)
+    return null
 
   const accountName = (accountId: string | null): string =>
     store.accounts.find((a) => a.id === accountId)?.name ?? ''
@@ -87,6 +92,37 @@ export const UpcomingAlerts = ({ store }: Props) => {
                 </div>
                 <div className="account-item-balance">
                   {formatCurrency(template.amount, template.currency)}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {reminders.length > 0 && (
+        <div className="alerts-group">
+          <h3 className="alerts-heading">Diary reminders</h3>
+          <ul className="account-list">
+            {reminders.map(({ item, reminder }) => (
+              <li
+                key={`diary-reminder-${item.id}`}
+                className="account-item"
+              >
+                <div>
+                  <div className="account-item-name">
+                    {item.title} — {reminder.label}
+                  </div>
+                  <div className="muted small">
+                    {formatDate(reminder.date)}
+                    {reminder.time === '' ? '' : ` at ${reminder.time}`} ·{' '}
+                    {reminder.date < today ? 'overdue — ' : ''}
+                    in the diary
+                  </div>
+                </div>
+                <div className="account-item-actions">
+                  <Link className="text-link" to="/diary">
+                    Open diary
+                  </Link>
                 </div>
               </li>
             ))}

@@ -13,6 +13,8 @@ import { TaxPage } from './sections/tax/TaxPage'
 import { ToolsPage } from './sections/tools/ToolsPage'
 import { AdvanceTaxCalculatorPage } from './sections/tools/AdvanceTaxCalculatorPage'
 import { GoalCalculatorPage } from './sections/tools/GoalCalculatorPage'
+import { DiaryPage } from './sections/diary/DiaryPage'
+import { useDiaryReminders } from './sections/diary/reminders'
 
 // Tag a page with the route path that owns it, so an add form on that page
 // can tell the store which route an undo must activate to reopen it.
@@ -24,6 +26,9 @@ const withRoute = (path: string, node: ReactNode): ReactNode => (
 
 export const App = () => {
   const store = useStore()
+  // The diary reminders sweep fires the browser notifications for due
+  // reminders wherever the app is open (issue #59).
+  useDiaryReminders(store)
   return (
     <>
       <Routes>
@@ -61,6 +66,10 @@ export const App = () => {
             element={
               withRoute('/tools/goals', <GoalCalculatorPage store={store} />)
             }
+          />
+          <Route
+            path="/diary"
+            element={withRoute('/diary', <DiaryPage store={store} />)}
           />
           {/* The fallback renders the dashboard; its forms reopen on "/". */}
           <Route path="*" element={withRoute('/', <HomePage store={store} />)} />

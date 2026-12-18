@@ -41,6 +41,7 @@ import type {
   Store,
 } from '../core/types'
 import { createEmptyAdvanceTaxCalculator } from '../sections/tools/logic'
+import { createEmptyDiaryState } from '../sections/diary/logic'
 
 const bank = (id: string, openingBalance = 0): Account => ({
   id,
@@ -80,6 +81,7 @@ const storeWith = (accounts: Account[]): Store => ({
   debts: [],
   tax: { regime: 'new', slabRatePct: 0, advanceTaxes: [], manualGains: [] },
   tools: { advanceTaxCalc: createEmptyAdvanceTaxCalculator(), goals: [] },
+  diary: createEmptyDiaryState(),
 })
 
 describe('addAccount with credit_card type', () => {

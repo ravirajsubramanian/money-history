@@ -12,6 +12,10 @@ import {
   normalizeAdvanceTaxCalculatorInputs,
   normalizeGoals,
 } from '../sections/tools/logic'
+import {
+  createEmptyDiaryState,
+  normalizeDiaryState,
+} from '../sections/diary/logic'
 import { STORAGE_KEY } from './types'
 
 // Default tax settings live in the tax section; see createDefaultTaxSettings.
@@ -80,6 +84,7 @@ export const createEmptyStore = (): Store => ({
   debts: [],
   tax: createDefaultTaxSettings(),
   tools: { advanceTaxCalc: createEmptyAdvanceTaxCalculator(), goals: [] },
+  diary: createEmptyDiaryState(),
 })
 
 export { STORAGE_KEY }
@@ -97,6 +102,7 @@ export const loadStore = (): Store => {
       debts: Array.isArray(parsed.debts) ? parsed.debts : [],
       tax: normalizeTaxSettings(parsed.tax),
       tools: normalizeTools(parsed.tools),
+      diary: normalizeDiaryState(parsed.diary),
     }
   } catch {
     return createEmptyStore()
