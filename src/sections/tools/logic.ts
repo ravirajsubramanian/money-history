@@ -230,15 +230,17 @@ export const GOAL_THEME_COLORS: string[] = [
   '#0d9488', // teal
 ]
 
-// A popular goal offered as a quick-start template. The template seeds the
-// form (name, risk phase, colour, expectations and a target date
-// `yearsFromNow` ahead); the user still confirms or edits everything
-// before saving.
+// A popular goal offered as a quick-start template. The template fills the
+// form completely (name, risk phase, colour, target, savings,
+// expectations and a target date `yearsFromNow` ahead) so the user just
+// edits the numbers to their own and saves.
 export interface GoalTemplate {
   key: string
   label: string
   riskLevel: GoalRiskLevel
   themeColor: string
+  targetAmount: number
+  currentSavings: number
   expectedReturnPct: number
   inflationPct: number
   yearsFromNow: number
@@ -250,6 +252,8 @@ export const GOAL_TEMPLATES: GoalTemplate[] = [
     label: 'Retirement',
     riskLevel: 'high',
     themeColor: '#2563eb',
+    targetAmount: 50_000_000,
+    currentSavings: 1_000_000,
     expectedReturnPct: 12,
     inflationPct: 6,
     yearsFromNow: 20,
@@ -259,6 +263,8 @@ export const GOAL_TEMPLATES: GoalTemplate[] = [
     label: 'Child education',
     riskLevel: 'medium',
     themeColor: '#16a34a',
+    targetAmount: 2_500_000,
+    currentSavings: 200_000,
     expectedReturnPct: 10,
     inflationPct: 8,
     yearsFromNow: 15,
@@ -268,6 +274,8 @@ export const GOAL_TEMPLATES: GoalTemplate[] = [
     label: 'Wedding',
     riskLevel: 'medium',
     themeColor: '#7c3aed',
+    targetAmount: 1_500_000,
+    currentSavings: 300_000,
     expectedReturnPct: 9,
     inflationPct: 6,
     yearsFromNow: 5,
@@ -277,6 +285,8 @@ export const GOAL_TEMPLATES: GoalTemplate[] = [
     label: 'House purchase',
     riskLevel: 'low',
     themeColor: '#0d9488',
+    targetAmount: 8_000_000,
+    currentSavings: 1_000_000,
     expectedReturnPct: 8,
     inflationPct: 6,
     yearsFromNow: 7,
@@ -286,6 +296,8 @@ export const GOAL_TEMPLATES: GoalTemplate[] = [
     label: 'Vacation',
     riskLevel: 'low',
     themeColor: '#d97706',
+    targetAmount: 300_000,
+    currentSavings: 50_000,
     expectedReturnPct: 7,
     inflationPct: 5,
     yearsFromNow: 2,
@@ -303,10 +315,15 @@ export const dateYearsFromNow = (
   return date.toISOString().slice(0, 10)
 }
 
+// The farthest horizon the plan computation supports: months and growth
+// factors stay finite within it, so the plan can never produce a NaN.
+export const GOAL_MAX_HORIZON_YEARS = 50
+
 // Validates a goal add/edit payload: a non-empty name, a colour from the
-// palette, a known risk level, a positive target amount, a target date
-// after today, non-negative savings, and the two percentage bounds. Throws
-// a ValidationError on the first violation.
+// palette, a known (optional) risk level, a positive target amount, a
+// target date after today but within the supported horizon, non-negative
+// savings, and the two percentage bounds. Throws a ValidationError on the
+// first violation.
 export const validateGoal = (payload: AddGoalPayload): void => {
   if (payload.name.trim() === '') {
     throw new ValidationError('Give the goal a name.')
@@ -314,7 +331,12 @@ export const validateGoal = (payload: AddGoalPayload): void => {
   if (!GOAL_THEME_COLORS.includes(payload.themeColor)) {
     throw new ValidationError('Choose a theme colour from the palette.')
   }
-  if (!GOAL_RISK_LEVELS.includes(payload.riskLevel)) {
+  // The risk level is an optional reference detail — it only has to be a
+  // known level when one is given.
+  if (
+    payload.riskLevel !== undefined &&
+    !GOAL_RISK_LEVELS.includes(payload.riskLevel)
+  ) {
     throw new ValidationError('Choose a risk level for the goal.')
   }
   if (
@@ -331,6 +353,14 @@ export const validateGoal = (payload: AddGoalPayload): void => {
   if (payload.targetDate <= todayISO()) {
     throw new ValidationError(
       'The target date must be in the future.',
+    )
+  }
+  if (
+    monthsBetween(todayISO(), payload.targetDate) >
+    GOAL_MAX_HORIZON_YEARS * 12
+  ) {
+    throw new ValidationError(
+      `The target date is too far away — at most ${GOAL_MAX_HORIZON_YEARS} years ahead.`,
     )
   }
   if (
@@ -369,7 +399,9 @@ export const addGoal = (goals: Goal[], payload: AddGoalPayload): Goal[] => [
     id: newId(),
     name: payload.name.trim(),
     themeColor: payload.themeColor,
-    riskLevel: payload.riskLevel,
+    ...(payload.riskLevel !== undefined
+      ? { riskLevel: payload.riskLevel }
+      : {}),
     targetAmount: payload.targetAmount,
     targetDate: payload.targetDate,
     currentSavings: payload.currentSavings,
@@ -395,7 +427,9 @@ export const updateGoal = (
           ...g,
           name: payload.name.trim(),
           themeColor: payload.themeColor,
-          riskLevel: payload.riskLevel,
+          ...(payload.riskLevel !== undefined
+            ? { riskLevel: payload.riskLevel }
+            : { riskLevel: undefined }),
           targetAmount: payload.targetAmount,
           targetDate: payload.targetDate,
           currentSavings: payload.currentSavings,
@@ -444,39 +478,66 @@ const monthlyInvestmentFutureValue = (
   )
 }
 
+// Growth computations can overflow to Infinity on extreme inputs (an
+// astronomic amount or, for a hand-edited record, a very far date). Clamp
+// every derived value so nothing downstream ever divides Infinity by
+// Infinity and prints a ₹NaN investment.
+const clampFinite = (value: number): number => {
+  if (Number.isFinite(value)) return value
+  if (value > 0) return Number.MAX_VALUE
+  if (value < 0) return -Number.MAX_VALUE
+  return 0
+}
+
 // The goal plan for one goal: grows the target by inflation and the
 // savings by the expected return to the target date, takes the shortfall,
 // and solves the monthly investment that closes it. A goal whose savings
-// already cover the (adjusted) target needs no monthly investment.
+// already cover the (adjusted) target needs no monthly investment. A goal
+// whose date has passed is reached (everything stops); a goal less than a
+// calendar month from its (still future) date cannot be funded by a
+// monthly instalment — its whole shortfall is funded immediately.
 export const computeGoalPlan = (goal: Goal, today: string = todayISO()): GoalPlan => {
   const months = monthsBetween(today, goal.targetDate)
+  const expired = goal.targetDate <= today
+  const imminent = !expired && months === 0
   const years = months / 12
-  const inflationAdjustedTarget =
-    goal.targetAmount * Math.pow(1 + goal.inflationPct / 100, years)
-  const futureValueOfSavings =
-    goal.currentSavings * Math.pow(1 + goal.expectedReturnPct / 100, years)
+  const inflationAdjustedTarget = clampFinite(
+    goal.targetAmount * Math.pow(1 + goal.inflationPct / 100, years),
+  )
+  const futureValueOfSavings = clampFinite(
+    goal.currentSavings * Math.pow(1 + goal.expectedReturnPct / 100, years),
+  )
   const shortfall = Math.max(0, inflationAdjustedTarget - futureValueOfSavings)
   const rate = monthlyRate(goal.expectedReturnPct)
   const sipFactor =
-    rate === 0 ? months : ((Math.pow(1 + rate, months) - 1) / rate) * (1 + rate)
+    rate === 0
+      ? months
+      : clampFinite(((Math.pow(1 + rate, months) - 1) / rate) * (1 + rate))
   const monthlyInvestment =
-    shortfall === 0 || months === 0 || sipFactor === 0
+    expired || shortfall === 0
       ? 0
-      : shortfall / sipFactor
-  const monthlyInvestmentTotal = monthlyInvestment * months
-  const projectedTotal = futureValueOfSavings + monthlyInvestmentFutureValue(
-    monthlyInvestment,
-    months,
-    rate,
+      : imminent
+        ? shortfall
+        : clampFinite(shortfall / sipFactor)
+  const monthlyInvestmentTotal = imminent
+    ? shortfall
+    : monthlyInvestment * months
+  const projectedTotal = clampFinite(
+    futureValueOfSavings +
+      monthlyInvestmentFutureValue(monthlyInvestment, months, rate) +
+      (imminent ? shortfall : 0),
   )
   return {
     months,
+    expired,
     inflationAdjustedTarget,
     futureValueOfSavings,
     shortfall,
     monthlyInvestment,
     monthlyInvestmentTotal,
-    expectedReturns: projectedTotal - futureValueOfSavings - monthlyInvestmentTotal,
+    expectedReturns: clampFinite(
+      projectedTotal - futureValueOfSavings - monthlyInvestmentTotal,
+    ),
     projectedTotal,
   }
 }
@@ -507,8 +568,9 @@ const isWellFormedGoal = (value: unknown): value is Goal => {
     typeof g.name === 'string' &&
     typeof g.themeColor === 'string' &&
     GOAL_THEME_COLORS.includes(g.themeColor) &&
-    typeof g.riskLevel === 'string' &&
-    GOAL_RISK_LEVELS.includes(g.riskLevel as GoalRiskLevel) &&
+    (g.riskLevel === undefined ||
+      (typeof g.riskLevel === 'string' &&
+        GOAL_RISK_LEVELS.includes(g.riskLevel as GoalRiskLevel))) &&
     typeof g.targetAmount === 'number' &&
     Number.isFinite(g.targetAmount) &&
     g.targetAmount > 0 &&

@@ -7,6 +7,7 @@ import {
   addGoal,
   computeGoalPlan,
   dateYearsFromNow,
+  GOAL_MAX_HORIZON_YEARS,
   GOAL_RISK_LEVELS,
   GOAL_TEMPLATES,
   GOAL_THEME_COLORS,
@@ -58,7 +59,7 @@ describe('static content', () => {
     }
   })
 
-  it('offers the five popular goals as templates', () => {
+  it('offers the five popular goals as templates with pre-filled inputs', () => {
     const labels = GOAL_TEMPLATES.map((t) => t.label)
     expect(labels).toEqual([
       'Retirement',
@@ -70,6 +71,9 @@ describe('static content', () => {
     for (const template of GOAL_TEMPLATES) {
       expect(GOAL_RISK_LEVELS).toContain(template.riskLevel)
       expect(GOAL_THEME_COLORS).toContain(template.themeColor)
+      // The template pre-fills the whole form so the user only edits it.
+      expect(template.targetAmount).toBeGreaterThan(0)
+      expect(template.currentSavings).toBeGreaterThanOrEqual(0)
       expect(template.expectedReturnPct).toBeGreaterThanOrEqual(0)
       expect(template.inflationPct).toBeGreaterThanOrEqual(0)
       expect(template.yearsFromNow).toBeGreaterThan(0)
@@ -149,10 +153,52 @@ describe('computeGoalPlan', () => {
     expect(plan.expectedReturns).toBe(0)
   })
 
-  it('clamps a past target date to zero months', () => {
+  it('marks a past target date as reached with zero months', () => {
     const plan = computeGoalPlan(goal({ targetDate: '2025-01-01' }), TODAY)
     expect(plan.months).toBe(0)
+    expect(plan.expired).toBe(true)
     expect(plan.monthlyInvestment).toBe(0)
+  })
+
+  it('funds the shortfall immediately for a date less than a month away', () => {
+    // A future date inside the current calendar month: months is 0 but the
+    // goal is not expired — the shortfall must be funded now, not
+    // reported as "target reached" with a zero investment.
+    const plan = computeGoalPlan(
+      goal({ targetDate: '2026-01-20', targetAmount: 120_000, inflationPct: 0, currentSavings: 0 }),
+      TODAY,
+    )
+    expect(plan.months).toBe(0)
+    expect(plan.expired).toBe(false)
+    expect(plan.shortfall).toBeCloseTo(120_000, 6)
+    expect(plan.monthlyInvestment).toBeCloseTo(120_000, 6)
+    expect(plan.monthlyInvestmentTotal).toBeCloseTo(120_000, 6)
+  })
+
+  it('never produces a NaN plan for extreme inputs', () => {
+    // A hand-edited record can carry an astronomic savings amount (or a
+    // very far date); the growth overflows to Infinity but the plan
+    // stays finite — the shortfall is never divided into a NaN SIP.
+    const plan = computeGoalPlan(
+      goal({ currentSavings: 1e308 }),
+      TODAY,
+    )
+    expect(plan.futureValueOfSavings).toBe(Number.MAX_VALUE)
+    for (const value of [
+      plan.inflationAdjustedTarget,
+      plan.shortfall,
+      plan.monthlyInvestment,
+      plan.monthlyInvestmentTotal,
+      plan.expectedReturns,
+      plan.projectedTotal,
+    ]) {
+      expect(Number.isFinite(value)).toBe(true)
+    }
+    expect(plan.monthlyInvestment).not.toBeNaN()
+    // A very far target date overflows the SIP factor the same way.
+    const far = computeGoalPlan(goal({ targetDate: '99999-12-31' }), TODAY)
+    expect(Number.isFinite(far.monthlyInvestment)).toBe(true)
+    expect(Number.isFinite(far.projectedTotal)).toBe(true)
   })
 })
 
@@ -264,10 +310,25 @@ describe('validateGoal', () => {
     ).toThrow(/colour/)
   })
 
-  it('refuses an unknown risk level', () => {
+  it('refuses an unknown risk level but accepts none at all', () => {
     expect(() =>
       validateGoal(payload({ riskLevel: 'extreme' as Goal['riskLevel'] })),
     ).toThrow(/risk level/)
+    // The risk level is optional: leaving it unset is valid.
+    const without = payload()
+    delete without.riskLevel
+    expect(() => validateGoal(without)).not.toThrow()
+  })
+
+  it('refuses a target date beyond the supported horizon', () => {
+    expect(() =>
+      validateGoal(
+        payload({ targetDate: dateYearsFromNow(GOAL_MAX_HORIZON_YEARS + 1) }),
+      ),
+    ).toThrow(/too far away/)
+    expect(() =>
+      validateGoal(payload({ targetDate: dateYearsFromNow(GOAL_MAX_HORIZON_YEARS) })),
+    ).not.toThrow()
   })
 
   it('requires a target amount above zero', () => {
@@ -334,6 +395,11 @@ describe('normalizeGoals', () => {
       null,
     ])
     expect(normalized).toEqual([good])
+  })
+
+  it('keeps a goal saved without a risk level', () => {
+    const { riskLevel, ...withoutRisk } = goal()
+    expect(normalizeGoals([withoutRisk])).toEqual([withoutRisk])
   })
 
   it('falls back to an empty list for a non-array', () => {

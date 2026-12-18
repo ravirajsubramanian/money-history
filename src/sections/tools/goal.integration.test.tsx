@@ -1,7 +1,8 @@
 // Integration tests for the Tools section's goal calculator (issue #57):
-// the Tools homepage entry, adding a goal from a template, editing, the
-// delete confirmation with its undo, the table / graph views, and the
-// goals persisting across a reload (including migration of a corrupted
+// the Tools homepage entry, adding a goal from a pre-filled template, the
+// goal list with its per-goal detail (year-by-year table and graph),
+// editing, the delete confirmation with its undo, and the goals
+// persisting across a reload (including migration of a corrupted
 // persisted value).
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import '@testing-library/jest-dom/vitest'
@@ -90,7 +91,7 @@ describe('goal calculator page', () => {
       'Wedding',
       'House purchase',
       'Vacation',
-      'Empty goal',
+      'Plain goal',
     ]) {
       expect(
         screen.getByRole('button', { name: label }),
@@ -98,35 +99,69 @@ describe('goal calculator page', () => {
     }
   })
 
+  it('pre-fills the form from each popular template', () => {
+    mount((s) => <GoalCalculatorPage store={s} />, '/tools/goals')
+    fireEvent.click(screen.getByRole('button', { name: 'Retirement' }))
+    expect(screen.getByLabelText('Goal name')).toHaveValue('Retirement')
+    expect(screen.getByLabelText('Target amount (₹)')).toHaveValue(
+      50_000_000,
+    )
+    expect(screen.getByLabelText('Already saved (₹)')).toHaveValue(1_000_000)
+    expect(screen.getByLabelText('Expected annual return (%)')).toHaveValue(12)
+    expect(screen.getByLabelText('Expected inflation (%)')).toHaveValue(6)
+    expect(screen.getByLabelText('Reach the goal by')).toHaveValue(
+      RETIREMENT_DATE,
+    )
+    cleanup()
+
+    // The Wedding template pre-fills its own numbers, not the same set.
+    mount((s) => <GoalCalculatorPage store={s} />, '/tools/goals')
+    fireEvent.click(screen.getByRole('button', { name: 'Wedding' }))
+    expect(screen.getByLabelText('Goal name')).toHaveValue('Wedding')
+    expect(screen.getByLabelText('Target amount (₹)')).toHaveValue(1_500_000)
+    cleanup()
+
+    // Only the Plain goal starts empty.
+    mount((s) => <GoalCalculatorPage store={s} />, '/tools/goals')
+    fireEvent.click(screen.getByRole('button', { name: 'Plain goal' }))
+    expect(screen.getByLabelText('Goal name')).toHaveValue('')
+    expect(screen.getByLabelText('Target amount (₹)')).toHaveValue(null)
+    expect(screen.getByLabelText('Current phase risk level (optional)')).toHaveValue(
+      '',
+    )
+  })
+
   it('adds a goal from the Retirement template and shows its plan', () => {
     mount((s) => <GoalCalculatorPage store={s} />, '/tools/goals')
     fireEvent.click(screen.getByRole('button', { name: 'Retirement' }))
-    // The template seeds the form.
+    // The template pre-fills the whole form.
     expect(screen.getByLabelText('Goal name')).toHaveValue('Retirement')
     expect(screen.getByLabelText('Reach the goal by')).toHaveValue(
       RETIREMENT_DATE,
     )
     fireEvent.change(screen.getByLabelText('Target amount (₹)'), {
-      target: { value: '50000000' },
+      target: { value: '60000000' },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Add goal' }))
 
     expect(screen.getByText('Goal added')).toBeInTheDocument()
+    // The new goal is chosen in the list and its detail opens.
     expect(
-      screen.getByRole('cell', { name: /Retirement/ }),
+      screen.getByRole('button', { name: 'Edit Retirement' }),
     ).toBeInTheDocument()
-    expect(screen.getByText(formatCurrency(50_000_000))).toBeInTheDocument()
+    expect(screen.getByText(formatCurrency(60_000_000))).toBeInTheDocument()
     // The computed monthly investment matches the pure plan.
     const goal = loadStore().tools.goals[0]
     const plan = computeGoalPlan(goal)
     expect(
-      screen.getByText(formatCurrency(plan.monthlyInvestment)),
-    ).toBeInTheDocument()
+      screen.getAllByText(formatCurrency(plan.monthlyInvestment)).length,
+    ).toBeGreaterThan(0)
     expect(localStorage.getItem(STORAGE_KEY)).toContain('Retirement')
   })
 
-  it('refuses a goal with an invalid form behind an error', () => {    mount((s) => <GoalCalculatorPage store={s} />, '/tools/goals')
-    fireEvent.click(screen.getByRole('button', { name: 'Empty goal' }))
+  it('refuses a goal with an invalid form behind an error', () => {
+    mount((s) => <GoalCalculatorPage store={s} />, '/tools/goals')
+    fireEvent.click(screen.getByRole('button', { name: 'Plain goal' }))
     // The name is left empty and no target date set — the save is refused.
     fireEvent.change(screen.getByLabelText('Target amount (₹)'), {
       target: { value: '100000' },
@@ -260,12 +295,12 @@ describe('goal calculator page', () => {
     ).toBeInTheDocument()
     fireEvent.click(undo!)
     expect(
-      screen.getByRole('cell', { name: /Vacation/ }),
+      screen.getByRole('button', { name: 'Edit Vacation' }),
     ).toBeInTheDocument()
     expect(loadStore().tools.goals).toHaveLength(1)
   })
 
-  it('switches between the table and graph views', () => {
+  it('switches between the table and graph views for the chosen goal', () => {
     const store = mount(
       (s) => <GoalCalculatorPage store={s} />,
       '/tools/goals',
@@ -283,6 +318,11 @@ describe('goal calculator page', () => {
       })
     })
     expect(screen.getByRole('table')).toBeInTheDocument()
+    // The detail table grows year by year and ends on the target date.
+    expect(screen.getByRole('columnheader', { name: 'Invested so far' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('cell', { name: 'Year 20' }),
+    ).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Graph view' }))
     expect(screen.queryByRole('table')).toBeNull()
     expect(
@@ -292,6 +332,51 @@ describe('goal calculator page', () => {
     ).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Table view' }))
     expect(screen.getByRole('table')).toBeInTheDocument()
+  })
+
+  it('shows the detail of the chosen goal in the list', () => {
+    const store = mount(
+      (s) => <GoalCalculatorPage store={s} />,
+      '/tools/goals',
+    )
+    act(() => {
+      store.addGoal({
+        name: 'Vacation',
+        themeColor: '#d97706',
+        targetAmount: 300_000,
+        targetDate: dateYearsFromNow(2),
+        currentSavings: 50_000,
+        expectedReturnPct: 7,
+        inflationPct: 5,
+      })
+      store.addGoal({
+        name: 'Wedding',
+        themeColor: '#7c3aed',
+        targetAmount: 1_500_000,
+        targetDate: dateYearsFromNow(5),
+        currentSavings: 300_000,
+        expectedReturnPct: 9,
+        inflationPct: 6,
+      })
+    })
+    // The Wedding goal is the last one, so the first goal is the default.
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Vacation' }),
+    ).toBeInTheDocument()
+    // Choosing the other goal swaps the detail to it (scoped to the
+    // goal list so the template buttons do not match).
+    const goalsSection = screen.getByRole('region', { name: 'Goals' })
+    fireEvent.click(
+      within(goalsSection).getByRole('button', { name: 'Wedding' }),
+    )
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Wedding' }),
+    ).toBeInTheDocument()
+    // The summary carries the documented plan breakdown, and the risk
+    // level is optional — nothing is demanded of it.
+    expect(screen.getByText('Value of savings at the target date')).toBeInTheDocument()
+    expect(screen.getByText('Still missing')).toBeInTheDocument()
+    expect(screen.queryByText('Risk phase')).toBeNull()
   })
 
   it('persists the goals across a reload and drops corrupted ones', () => {
@@ -320,7 +405,7 @@ describe('goal calculator page', () => {
 
     mount((s) => <GoalCalculatorPage store={s} />, '/tools/goals')
     expect(
-      screen.getByRole('cell', { name: /Child education/ }),
+      screen.getByRole('button', { name: 'Edit Child education' }),
       'Expected the saved goal to persist across a reload',
     ).toBeInTheDocument()
     expect(screen.queryByText('Broken')).toBeNull()

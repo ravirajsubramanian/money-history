@@ -1,22 +1,22 @@
 // Goal calculator (issue #57): the Tools homepage entry, adding a goal
-// from a popular template, the plan it computes, editing a goal, deleting
-// it behind the confirmation dialog, and the goals persisting across a
-// reload.
+// from a pre-filled popular template, the plan it computes, editing a
+// goal, deleting it behind the confirmation dialog, and the goals
+// persisting across a reload.
 import { test, expect } from '@playwright/test'
 import { formatCurrency } from '../src/shared/format'
 import { computeGoalPlan, dateYearsFromNow } from '../src/sections/tools/logic'
 import type { Goal } from '../src/sections/tools/types'
 
-// The Wedding template's seeded values — the e2e edit test starts a goal
-// from that template, so the fixture must match what is saved.
+// The Wedding template's pre-filled values — the e2e edit test starts a
+// goal from that template, so the fixture must match what is saved.
 const goalFixture = (over: Partial<Goal> = {}): Goal => ({
   id: 'e2e-goal',
   name: 'Wedding',
   themeColor: '#7c3aed',
   riskLevel: 'medium',
-  targetAmount: 300_000,
+  targetAmount: 1_500_000,
   targetDate: dateYearsFromNow(5),
-  currentSavings: 0,
+  currentSavings: 300_000,
   expectedReturnPct: 9,
   inflationPct: 6,
   ...over,
@@ -50,25 +50,31 @@ test.describe('goal calculator', () => {
       await page.getByRole('button', { name: 'Retirement' }).click()
     })
 
-    await test.step('the template seeds the form', async () => {
+    await test.step('the template pre-fills the form', async () => {
       await expect(page.getByLabel('Goal name')).toHaveValue('Retirement')
-      await expect(page.getByLabel('Current phase risk level')).toHaveValue(
-        'high',
+      await expect(
+        page.getByLabel('Current phase risk level (optional)'),
+      ).toHaveValue('high')
+      await expect(page.getByLabel('Target amount (₹)')).toHaveValue(
+        '50000000',
+      )
+      await expect(page.getByLabel('Already saved (₹)')).toHaveValue(
+        '1000000',
       )
       await expect(page.getByLabel('Reach the goal by')).toHaveValue(
         dateYearsFromNow(20),
       )
     })
 
-    await test.step('enter the target amount and add the goal', async () => {
+    await test.step('edit the target amount and add the goal', async () => {
       await page.getByLabel('Target amount (₹)').fill('20000000')
       await page.getByRole('button', { name: 'Add goal' }).click()
       await expect(page.getByText('Goal added')).toBeVisible()
     })
 
-    await test.step('the goal shows in the table with its computed plan', async () => {
-      const row = page.locator('tbody tr', { hasText: 'Retirement' })
-      await expect(row).toContainText(formatCurrency(20_000_000))
+    await test.step('the goal shows in the list with its computed plan', async () => {
+      const card = page.locator('.goal-card', { hasText: 'Retirement' })
+      await expect(card).toContainText(formatCurrency(20_000_000))
       // The monthly investment matches the plan computed from the saved
       // goal (the same pure logic the page uses).
       const saved = await page.evaluate(() => {
@@ -77,24 +83,32 @@ test.describe('goal calculator', () => {
       })
       expect(saved).not.toBeNull()
       const plan = computeGoalPlan(saved as Goal)
-      await expect(row).toContainText(formatCurrency(plan.monthlyInvestment))
-      await expect(row).toContainText('high')
+      await expect(
+        page.locator('.goal-summary', { hasText: 'Monthly investment' }),
+      ).toContainText(formatCurrency(plan.monthlyInvestment))
+      // The chosen goal's detail opens with the plan breakdown.
+      await expect(
+        page.getByText('Value of savings at the target date'),
+      ).toBeVisible()
+      await expect(
+        page.locator('.goal-summary', { hasText: 'Risk phase' }),
+      ).toContainText('high')
     })
 
     await test.step('reload and verify the goal persisted', async () => {
       await page.reload()
-      const row = page.locator('tbody tr', { hasText: 'Retirement' })
+      const card = page.locator('.goal-card', { hasText: 'Retirement' })
       await expect(
-        row,
+        card,
         'Expected the saved goal to persist across a reload',
       ).toBeVisible()
-      await expect(row).toContainText(formatCurrency(20_000_000))
+      await expect(card).toContainText(formatCurrency(20_000_000))
     })
   })
 
   test('refuses an incomplete goal with an error', async ({ page }) => {
     await page.goto('/#/tools/goals')
-    await page.getByRole('button', { name: 'Empty goal' }).click()
+    await page.getByRole('button', { name: 'Plain goal' }).click()
     await page.getByLabel('Target amount (₹)').fill('100000')
     await page.getByRole('button', { name: 'Add goal' }).click()
     await expect(page.getByRole('alert')).toContainText(/name/i)
@@ -111,9 +125,11 @@ test.describe('goal calculator', () => {
     })
 
     await test.step('edit the target amount and save', async () => {
-      const before = page.locator('tbody tr', { hasText: 'Wedding' })
+      const summary = page.locator('.goal-summary', {
+        hasText: 'Monthly investment',
+      })
       const planBefore = computeGoalPlan(goalFixture({ targetAmount: 2_000_000 }))
-      await expect(before).toContainText(
+      await expect(summary).toContainText(
         formatCurrency(planBefore.monthlyInvestment),
       )
 
@@ -125,7 +141,7 @@ test.describe('goal calculator', () => {
       const planAfter = computeGoalPlan(
         goalFixture({ targetAmount: 4_000_000 }),
       )
-      await expect(before).toContainText(
+      await expect(summary).toContainText(
         formatCurrency(planAfter.monthlyInvestment),
       )
     })
@@ -154,7 +170,7 @@ test.describe('goal calculator', () => {
       // The newest toast is the delete; its Undo is the first one.
       await page.locator('.undo-toast .text-link.primary').first().click()
       await expect(
-        page.locator('tbody tr', { hasText: 'House purchase' }),
+        page.locator('.goal-card', { hasText: 'House purchase' }),
       ).toBeVisible()
     })
   })

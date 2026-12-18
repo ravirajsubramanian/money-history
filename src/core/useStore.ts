@@ -217,9 +217,10 @@ type StorageState = {
 type NoticeEntry = Notice & {
   snapshot: Store | null
   reopen: ReopenRequest | null
-  // The commit sequence at notify time. A delete stamped with a later
-  // sequence happened inside this notice's window, so undoing the notice
-  // rolls that delete back and its delete-undo record must be dropped.
+  // The commit sequence at notify time. A delete stamped at or after this
+  // sequence (the notice's own operation included) happened inside this
+  // notice's window, so undoing the notice rolls that delete back and its
+  // delete-undo record must be dropped.
   seq: number
 }
 
@@ -239,8 +240,9 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
   // the most recent commit; notify pins a copy of it into the new entry.
   const noticesRef = useRef<NoticeEntry[]>([])
   const preStateRef = useRef<Store | null>(null)
-  // Monotonic commit counter: a delete stamped after a notice's sequence
-  // happened inside that notice's window and is rolled back by its undo.
+  // Monotonic commit counter: a delete stamped at or after a notice's
+  // sequence happened inside that notice's window and is rolled back by
+  // its undo.
   const seqRef = useRef(0)
   const deletedSeqRef = useRef(0)
   // The reopen request an undo handed to the form layer, awaiting the
@@ -737,10 +739,11 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
           store: pre,
           error: null,
         }
-        // A delete stamped after this notice's sequence happened inside its
-        // window; the restore rolls it back, so drop the delete-undo record
-        // (a delete from before the snapshot is independent and kept).
-        if (deletedRef.current && deletedSeqRef.current > entry.seq) {
+        // A delete stamped at or after this notice's sequence happened
+        // inside its window; the restore rolls it back, so drop the
+        // delete-undo record (a delete from before the snapshot is
+        // independent and kept).
+        if (deletedRef.current && deletedSeqRef.current >= entry.seq) {
           deletedRef.current = null
         }
         if (entry.reopen) {

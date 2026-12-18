@@ -78,7 +78,8 @@ export interface AdvanceTaxEstimate {
 }
 
 // The current-phase risk level of a goal (issue #57): how aggressively
-// the money for the goal is assumed to be invested right now.
+// the money for the goal is assumed to be invested right now. An optional
+// reference detail — the plan is computed without it.
 export type GoalRiskLevel = 'low' | 'medium' | 'high'
 
 // One goal of the goal-based investing calculator. Everything on a goal is
@@ -89,7 +90,8 @@ export interface Goal {
   name: string
   // Hex colour from GOAL_THEME_COLORS that the goal's theme uses.
   themeColor: string
-  riskLevel: GoalRiskLevel
+  // Optional current-phase risk reference detail; may be unset.
+  riskLevel?: GoalRiskLevel
   // The amount the goal needs, in today's money (₹, > 0).
   targetAmount: number
   // ISO date the goal must be reached by (must be in the future).
@@ -107,7 +109,8 @@ export interface Goal {
 export interface AddGoalPayload {
   name: string
   themeColor: string
-  riskLevel: GoalRiskLevel
+  // Optional: the form may leave the risk level unset.
+  riskLevel?: GoalRiskLevel
   targetAmount: number
   targetDate: string
   currentSavings: number
@@ -120,6 +123,11 @@ export interface AddGoalPayload {
 // date. Everything is derived on render — nothing here is persisted.
 export interface GoalPlan {
   months: number
+  // True when the target date is today or earlier — the goal is reached
+  // and the plan stops. A goal less than a calendar month from its future
+  // date has months === 0 without being expired: its shortfall is funded
+  // immediately instead of by instalments.
+  expired: boolean
   // targetAmount grown by inflation up to the target date.
   inflationAdjustedTarget: number
   // currentSavings grown by the expected return up to the target date.
