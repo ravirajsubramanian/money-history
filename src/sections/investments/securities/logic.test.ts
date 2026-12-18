@@ -49,6 +49,7 @@ import type {
   Store,
 } from '../../../core/types'
 import { createEmptyAdvanceTaxCalculator } from '../../tools/logic'
+import { createEmptyDiaryState } from '../../diary/logic'
 
 const account = (
   id: string,
@@ -90,7 +91,7 @@ const redeemPayload = (
 const storeWith = (
   accounts: Account[],
   investments: Store['investments'] = [],
-): Store => ({ accounts, actions: [], templates: [], investments, debts: [], tax: { regime: 'new', slabRatePct: 0, advanceTaxes: [], manualGains: [] }, tools: { advanceTaxCalc: createEmptyAdvanceTaxCalculator(), goals: [] } })
+): Store => ({ accounts, actions: [], templates: [], investments, debts: [], tax: { regime: 'new', slabRatePct: 0, advanceTaxes: [], manualGains: [] }, tools: { advanceTaxCalc: createEmptyAdvanceTaxCalculator(), goals: [] }, diary: createEmptyDiaryState() })
 
 // A stock holding with one buy already applied.
 const stockWith = (buy: Partial<AddSecurityTransactionPayload> = {}) => {

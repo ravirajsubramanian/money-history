@@ -206,6 +206,16 @@ import {
   validateGoal,
 } from '../sections/tools/logic'
 
+import type { AddDiaryItemPayload } from '../sections/diary/types'
+import {
+  addDiaryItem as addDiaryItemToState,
+  markDiaryRemindersNotified as markDiaryRemindersNotifiedInState,
+  removeDiaryItem as removeDiaryItemFromState,
+  restoreDiaryItem,
+  updateDiaryItem as updateDiaryItemInState,
+  validateDiaryItem,
+} from '../sections/diary/logic'
+
 type StorageState = {
   store: Store
   error: string | null
@@ -689,6 +699,11 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
           ...s.tools,
           goals: restoreGoal(s.tools.goals, deleted.item, deleted.index),
         },
+      }
+    } else if (deleted.kind === 'diary_item') {
+      store = {
+        ...s,
+        diary: restoreDiaryItem(s.diary, deleted.item, deleted.index),
       }
     } else {
       store = { ...s, templates: restorePendingRepeat(s, deleted.item) }
@@ -1645,6 +1660,61 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
     [commit],
   )
 
+  // The diary section: financial-information notes grouped under template
+  // categories, each optionally carrying a reminder. Add / edit validate
+  // through the diary section's pure validator; delete keeps its undo
+  // record so a removed item can be restored at its original slot.
+  const addDiaryItemAction = useCallback(
+    (payload: AddDiaryItemPayload) => {
+      validateDiaryItem(payload)
+      const item = addDiaryItemToState(stateRef.current.store.diary, payload)
+      commit(() => ({
+        diary: { ...stateRef.current.store.diary, items: item.items },
+      }))
+      return item.items[item.items.length - 1]
+    },
+    [commit],
+  )
+
+  const updateDiaryItemAction = useCallback(
+    (id: string, payload: AddDiaryItemPayload) => {
+      if (!stateRef.current.store.diary.items.some((i) => i.id === id)) {
+        throw new ValidationError('That diary item no longer exists.')
+      }
+      validateDiaryItem(payload)
+      const diary = updateDiaryItemInState(stateRef.current.store.diary, id, payload)
+      commit(() => ({ diary }))
+    },
+    [commit],
+  )
+
+  const removeDiaryItemAction = useCallback(
+    (id: string) => {
+      const s = stateRef.current.store
+      const item = s.diary.items.find((i) => i.id === id)
+      const index = item ? s.diary.items.indexOf(item) : -1
+      const diary = removeDiaryItemFromState(s.diary, id)
+      commit(
+        () => ({ diary }),
+        item ? { kind: 'diary_item', item, index } : null,
+      )
+    },
+    [commit],
+  )
+
+  // The browser-notification sweep marks the reminders it fired so each
+  // one never fires twice for the same date.
+  const markDiaryRemindersNotifiedAction = useCallback(
+    (keys: string[]) => {
+      const diary = markDiaryRemindersNotifiedInState(
+        stateRef.current.store.diary,
+        keys,
+      )
+      commit(() => ({ diary }))
+    },
+    [commit],
+  )
+
   const store = stateRef.current.store
   const { year: parsedYear, month: parsedMonth } = parseYearMonth(
     stateRef.current.viewedYearMonth || '0000-00',
@@ -1670,6 +1740,7 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       debts: store.debts,
       tax: store.tax,
       tools: store.tools,
+      diary: store.diary,
       pendingRepeats,
       viewedYearMonth,
       netWorth: nw,
@@ -1739,6 +1810,10 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       addGoal: addGoalAction,
       updateGoal: updateGoalAction,
       removeGoal: removeGoalAction,
+      addDiaryItem: addDiaryItemAction,
+      updateDiaryItem: updateDiaryItemAction,
+      removeDiaryItem: removeDiaryItemAction,
+      markDiaryRemindersNotified: markDiaryRemindersNotifiedAction,
     }
   } else {
     const o = objRef.current
@@ -1749,6 +1824,7 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
     o.debts = store.debts
     o.tax = store.tax
     o.tools = store.tools
+    o.diary = store.diary
     o.pendingRepeats = pendingRepeats
     o.viewedYearMonth = viewedYearMonth
     o.netWorth = nw

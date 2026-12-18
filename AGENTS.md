@@ -263,6 +263,25 @@ need that section's folder plus `shared/` and `core/types.ts`.
   reopens the form with the submitted draft. Like the other tools it is
   disconnected from the app's investments and accounts entirely.
 
+## Diary
+
+- The **Diary** page (`/diary`, issue #59) notes down the financial information the app's records do
+  not model — bank account details, life and health insurance policies, demat account identifiers,
+  real estate papers, gold jewellery info and papers, online subscriptions, home appliance AMCs —
+  grouped under **template categories**: eight fixed templates plus an **Others** catch-all. Items
+  are stored in the store like every other record; every item is editable and deletable (deletes
+  confirm first and keep their dedicated undo record; an add's undo reopens the form with the
+  submitted draft). Adding asks for the category first and the form then comes pre-filled with the
+  fields usually gathered for it; any category also accepts custom fields, and an edit can move an
+  item between categories (entered values carry over as custom fields).
+- **Reminders**: an item may carry one optional reminder — a renewal, a maturity or any custom
+  action — with a due date, an optional HH:MM time and a label. A reminder nearing its date
+  (within 45 days ahead, and up to 7 days overdue) heads up the Dashboard's "Heads up" widget, and
+  the app fires a **browser notification** on its date and time while it is open — each reminder
+  occurrence fires at most once per date (marked in the store, so a reload never re-fires it).
+  The diary stores information and never computes with it: there are no derived values or
+  aggregates, and nothing in the diary feeds net worth.
+
 ## Taxes
 
 - The **Tax** page reports capital gains and tax per financial year
