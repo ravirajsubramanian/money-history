@@ -373,7 +373,6 @@ export const CashFlowPage = ({ store }: Props) => {
       {payingRepeat != null && (
         <MarkPaidModal
           repeat={payingRepeat}
-          error={store.error}
           onClose={() => setPayingRepeat(null)}
           onConfirm={(amount) => {
             const action = store.markAsPaid({ ...payingRepeat, amount })

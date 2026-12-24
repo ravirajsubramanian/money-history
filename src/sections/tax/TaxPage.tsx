@@ -174,9 +174,8 @@ export const TaxPage = ({ store }: { store: StoreApi }) => {
         form: 'advance-tax',
         draft,
       })
-    } else {
-      setPaymentError(store.error ?? 'Could not record the payment.')
     }
+    // A refusal is explained by the app-level error banner (store.error).
   }
 
   // What the manual-gain form still needs: the single source of truth for
@@ -265,9 +264,8 @@ export const TaxPage = ({ store }: { store: StoreApi }) => {
         form: 'manual-gain',
         draft,
       })
-    } else {
-      setGainError(store.error ?? 'Could not record the gain.')
     }
+    // A refusal is explained by the app-level error banner (store.error).
   }
 
   // Undo reopens: the settings controls follow store.tax, the advance-tax

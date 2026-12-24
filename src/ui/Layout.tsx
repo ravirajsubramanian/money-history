@@ -1,5 +1,6 @@
 import { Link, NavLink, Outlet } from 'react-router-dom'
 import type { ReactNode } from 'react'
+import type { StoreApi } from '../core/useStore'
 
 // Minimal line icons for the nav — one per section, shared stroke style so
 // the bar reads uniformly.
@@ -87,7 +88,7 @@ const NAV_ITEMS: { to: string; label: string; icon: ReactNode }[] = [
   { to: '/diary', label: 'Diary', icon: ICONS.diary },
 ]
 
-export const Layout = () => (
+export const Layout = ({ store }: { store: StoreApi }) => (
   <div className="app">
     <header className="app-header">
       <Link to="/" className="app-logo">
@@ -110,6 +111,22 @@ export const Layout = () => (
       </nav>
     </header>
     <main className="app-main">
+      {/* App-level error banner: a refused operation (e.g. deleting a
+          holding a SIP still invests in) sets store.error, which used to
+          vanish silently on pages that never rendered it. It clears on the
+          next successful operation or when dismissed here. */}
+      {store.error && (
+        <div className="error-banner app-error-banner" role="alert">
+          <span>{store.error}</span>
+          <button
+            className="icon-btn"
+            onClick={store.clearError}
+            aria-label="Dismiss error"
+          >
+            ✕
+          </button>
+        </div>
+      )}
       <Outlet />
     </main>
     <footer className="app-footer">

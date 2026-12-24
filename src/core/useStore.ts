@@ -721,6 +721,13 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
     flush()
   }, [flush])
 
+  // Dismiss the app-level error banner. The error also clears on the next
+  // successful commit; this lets the banner be closed on its own.
+  const clearErrorAction = useCallback(() => {
+    stateRef.current = { ...stateRef.current, error: null }
+    flush()
+  }, [flush])
+
   // Show a toast for a just-completed operation. The snapshot for the undo
   // is the one commit() took before the operation this follows, pinned into
   // the entry so later commits cannot redirect it. Delete undos and notices
@@ -1749,6 +1756,7 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       notices: noticesRef.current,
       reopenTick: reopenTickRef.current,
       refresh: flush,
+      clearError: clearErrorAction,
       addAccount: addAccountAction,
       removeAccount: removeAccountAction,
       addAction: addActionAction,

@@ -851,6 +851,16 @@ body {
   font-size: 14px;
 }
 
+/* App-level error banner: sits above the page content, with a dismiss
+   button on its right. */
+.app-error-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
 /* Incomplete-form hint: the live checklist of what a gated submit button
    is still waiting for. */
 .form-incomplete {

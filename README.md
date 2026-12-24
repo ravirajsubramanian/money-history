@@ -16,7 +16,8 @@ the road — see [`AGENTS.md`](./AGENTS.md).
 
 - **Home (`/`)** — total net worth with month-over-month change, a this-month
   activity strip, every account with its current balance (plus a total), and a
-  **Your data** widget to export/import a JSON backup or export cash flow as CSV.
+  **Backup** widget to export all data as a JSON file (import is not supported
+  yet).
 - **Cash Flow (`/cash-flow`)** — records money movements (salary income,
   transfers, credit-card bills, payments to external payees), grouped by month
   with subtotals; filter by
@@ -158,10 +159,9 @@ Bypass in an emergency with `git commit --no-verify`.
 
 ## Data & Storage
 
-- All data lives in `localStorage` under the key `money-history.v1`. It's a plain
-  JSON object with two arrays: `accounts` and `actions`.
-- Import is **JSON-only**; the CSV export is a one-way convenience for spreadsheets
-  (new columns are appended at the end so older exports stay parseable).
+- All data lives in `localStorage` under the key `money-history.v1`.
+- Import is **not supported** — the JSON export is a copy-keeping convenience;
+  data is re-entered manually for now.
 - There's no login or account. This is your single, personal tool on this browser.
 - To start fresh, clear the `money-history.v1` key (or clear site data for this
   origin in browser DevTools).

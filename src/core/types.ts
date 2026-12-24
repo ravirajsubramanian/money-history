@@ -145,6 +145,8 @@ export interface StoreApi
     UndoApi {
   netWorth: number
   error: string | null
+  // Dismiss the app-level error banner.
+  clearError: () => void
   refresh: () => void
   reset: () => void
 }
