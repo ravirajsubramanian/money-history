@@ -29,15 +29,28 @@ export const emptyRealEstateValues = (): RealEstateFormValues => ({
   notes: '',
 })
 
-export const canSaveRealEstate = (values: RealEstateFormValues): boolean => {
+// One short reason per missing or wrong field — the single source of
+// truth for the save gate; canSaveRealEstate is derived from it.
+export const missingRealEstate = (values: RealEstateFormValues): string[] => {
+  const missing: string[] = []
+  if (values.name.trim().length === 0) {
+    missing.push('The property name is required.')
+  }
   const price = parseFloat(values.purchasePrice)
-  return (
-    values.name.trim().length > 0 &&
-    Number.isFinite(price) &&
-    price > 0 &&
-    values.purchaseDate !== ''
-  )
+  if (!Number.isFinite(price)) {
+    missing.push('Enter the purchase price as a number.')
+  } else if (price <= 0) {
+    missing.push('The purchase price must be greater than zero.')
+  }
+  if (values.purchaseDate === '') {
+    missing.push('The purchase date is required.')
+  }
+  return missing
 }
+
+// The form is ready to save when nothing is missing.
+export const canSaveRealEstate = (values: RealEstateFormValues): boolean =>
+  missingRealEstate(values).length === 0
 
 // The store payload for a new property: the string bag parsed at save
 // time. Callers gate on canSaveRealEstate first.

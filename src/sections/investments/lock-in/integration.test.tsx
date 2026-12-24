@@ -347,4 +347,29 @@ describe('lock-in scheme edit flow', () => {
     )
     expect(screen.getByText('Renamed PPF')).toBeInTheDocument()
   })
+
+  it('gates the edit modal with a Still needed hint that clears when filled', async () => {
+    const store = mount((s) => <InvestmentsPage store={s} />, { router: true })
+    seedBank(store)
+    openAndFillScheme(store)
+    fireEvent.click(screen.getByRole('button', { name: 'Add investment' }))
+    await waitFor(() => expect(store.investments).toHaveLength(1))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit My PPF' }))
+    const saveBtn = screen.getByRole('button', { name: 'Save changes' })
+    expect(saveBtn).toBeEnabled()
+
+    fireEvent.change(screen.getByLabelText('Name *'), {
+      target: { value: '' },
+    })
+    expect(saveBtn).toBeDisabled()
+    expect(screen.getByText('Still needed:')).toBeInTheDocument()
+    expect(screen.getByText('The scheme name is required.')).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Name *'), {
+      target: { value: 'My PPF' },
+    })
+    expect(screen.queryByText('Still needed:')).not.toBeInTheDocument()
+    expect(saveBtn).toBeEnabled()
+  })
 })

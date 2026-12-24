@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Modal } from '../../ui/Modal'
+import { FormIncomplete } from '../../ui/FormIncomplete'
 import { StoreApi } from '../../core/useStore'
 import { useReopen } from '../../core/reopen'
 import { useRoutePath } from '../../core/routePath'
@@ -114,8 +115,6 @@ export const CashFlowForm = ({ store }: Props) => {
   // Live preview of how this action will change account balances.
   const amt = parseFloat(amount)
   const isCreditBill = type === 'creditBill'
-  // A credit-card bill is entered as a negative amount; other actions positive.
-  const hasAmount = isValidAmountFor(type, amt)
   const preview = useMemo(() => {
     // A credit-card bill is a negative amount; other actions are positive.
     if (!isValidAmountFor(type, amt)) return null
@@ -216,13 +215,56 @@ export const CashFlowForm = ({ store }: Props) => {
   })
 
   // A payment or donation needs both the paying account and a payee name; a
-  // SIP needs both the funding account and the mutual fund. The amount sign
-  // rule lives in isValidAmountFor.
-  const canRecord =
-    hasAmount &&
-    ((type !== 'payment' && type !== 'donation') ||
-      (!!accountIdFrom && !!payee.trim())) &&
-    (type !== 'sip' || (!!accountIdFrom && !!investmentId))
+  // credit card bill needs the card; a SIP needs both the funding account and
+  // the mutual fund. The amount sign rule lives in isValidAmountFor. These
+  // reasons are the single source of truth for the Record button's gate and
+  // for the "Still needed" hint; they mirror the store-side rules in
+  // validateAddAction that actually block saving from this form.
+  const missing: string[] = []
+  if (!Number.isFinite(amt)) {
+    missing.push('Amount must be a number.')
+  } else if (!isValidAmountFor(type, amt)) {
+    missing.push(
+      type === 'creditBill'
+        ? 'A credit card bill must be entered as a negative amount, e.g. -2500.'
+        : 'Amount must be greater than zero.',
+    )
+  }
+  if ((type === 'payment' || type === 'donation') && !accountIdFrom) {
+    missing.push('Choose the account to pay from.')
+  }
+  if (type === 'payment' && !payee.trim()) {
+    missing.push('Enter the payee name.')
+  }
+  if (type === 'donation' && !payee.trim()) {
+    missing.push('Name the cause of the donation.')
+  }
+  if (type === 'creditBill' && !accountIdTo) {
+    missing.push('Choose the credit card the bill belongs to.')
+  }
+  if (type === 'sip' && !accountIdFrom) {
+    missing.push('Choose the bank account the SIP is paid from.')
+  }
+  if (type === 'sip' && !investmentId) {
+    missing.push('Choose the mutual fund the SIP invests in.')
+  }
+  if (type === 'salary' && !accountIdTo) {
+    missing.push('Choose the bank account to deposit the salary into.')
+  }
+  if (type === 'transfer' && !accountIdFrom) {
+    missing.push('Choose the account to transfer from.')
+  }
+  if (type === 'transfer' && !accountIdTo) {
+    missing.push('Choose the account to transfer to.')
+  }
+  if (
+    type === 'transfer' &&
+    accountIdFrom &&
+    accountIdTo &&
+    accountIdFrom === accountIdTo
+  ) {
+    missing.push('A transfer needs two different accounts.')
+  }
 
   return (
     <>
@@ -443,11 +485,13 @@ export const CashFlowForm = ({ store }: Props) => {
 
         {error && <div className="error-banner">{error}</div>}
 
+        <FormIncomplete reasons={missing} />
+
         <div className="modal-actions">
           <button className="btn ghost" onClick={() => setOpen(false)}>
             Cancel
           </button>
-          <button className="btn primary" onClick={save} disabled={!canRecord}>
+          <button className="btn primary" onClick={save} disabled={missing.length > 0}>
             Record
           </button>
         </div>

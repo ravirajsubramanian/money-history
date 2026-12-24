@@ -3,6 +3,7 @@
 // section, so they are deliberately not a debt category.
 import { useState } from 'react'
 import { Modal } from '../../ui/Modal'
+import { FormIncomplete } from '../../ui/FormIncomplete'
 import type { StoreApi } from '../../core/useStore'
 import { useReopen } from '../../core/reopen'
 import { useRoutePath } from '../../core/routePath'
@@ -68,8 +69,20 @@ export const DebtForm = ({ store }: Props) => {
   }
 
   const amt = parseFloat(amount)
-  const canSave =
-    name.trim().length > 0 && Number.isFinite(amt) && amt > 0 && startDate !== ''
+  // The single source of truth for the save gate: each entry names the
+  // field and what is wrong or missing, and is shown under the button.
+  const missing: string[] = []
+  if (name.trim().length === 0) {
+    missing.push('The debt name is required.')
+  }
+  if (!Number.isFinite(amt)) {
+    missing.push('Enter the original amount as a number.')
+  } else if (amt <= 0) {
+    missing.push('The original amount must be greater than zero.')
+  }
+  if (startDate === '') {
+    missing.push('The start date is required.')
+  }
 
   const routePath = useRoutePath()
 
@@ -247,11 +260,17 @@ export const DebtForm = ({ store }: Props) => {
 
         {error && <div className="error-banner">{error}</div>}
 
+        <FormIncomplete reasons={missing} />
+
         <div className="modal-actions">
           <button className="btn ghost" onClick={() => setOpen(false)}>
             Cancel
           </button>
-          <button className="btn primary" onClick={save} disabled={!canSave}>
+          <button
+            className="btn primary"
+            onClick={save}
+            disabled={missing.length > 0}
+          >
             Add debt
           </button>
         </div>

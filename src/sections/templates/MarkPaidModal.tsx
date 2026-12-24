@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Modal } from '../../ui/Modal'
+import { FormIncomplete } from '../../ui/FormIncomplete'
 import { pendingLabel } from '../../shared/labels'
 import { isValidAmountFor } from '../cash-flow/logic'
 import type { PendingRepeat } from './types'
@@ -20,9 +21,16 @@ export const MarkPaidModal = ({ repeat, error, onClose, onConfirm }: Props) => {
   // A credit-card bill repeat is paid as a negative amount; others positive.
   const isCreditBill = repeat.type === 'creditBill'
   const amount = parseFloat(value)
-  // Disable the confirm button until the amount is valid for this repeat's
-  // type, instead of silently doing nothing on click.
-  const canConfirm = isValidAmountFor(repeat.type, amount)
+  // Gate the confirm button on a user-facing reasons list instead of a bare
+  // boolean: while the amount is wrong for this repeat's type, the reason
+  // says which sign is missing (the rule lives in isValidAmountFor).
+  const missing = isValidAmountFor(repeat.type, amount)
+    ? []
+    : [
+        repeat.type === 'creditBill'
+          ? 'Enter the bill as a negative amount (e.g. -2500).'
+          : 'The amount must be greater than zero.',
+      ]
 
   return (
     <Modal open title={`Mark as paid – ${pendingLabel(repeat, [])}`} onClose={onClose}>
@@ -47,13 +55,15 @@ export const MarkPaidModal = ({ repeat, error, onClose, onConfirm }: Props) => {
 
       {error && <div className="error-banner">{error}</div>}
 
+      <FormIncomplete reasons={missing} />
+
       <div className="modal-actions">
         <button className="btn ghost" onClick={onClose}>
           Cancel
         </button>
         <button
           className="btn primary"
-          disabled={!canConfirm}
+          disabled={missing.length > 0}
           onClick={() => {
             onConfirm(amount)
           }}

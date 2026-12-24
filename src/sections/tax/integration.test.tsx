@@ -436,6 +436,71 @@ describe('tax page', () => {
     expect(record).toBeEnabled()
   })
 
+  it('lists what the gain form still needs and clears when it is valid', () => {
+    mount((s) => <TaxPage store={s} />)
+    // Foreign stocks default: both parts empty.
+    expect(
+      screen.getByText(
+        'Enter the short-term or long-term gain amount (at least one, non-zero).',
+      ),
+    ).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('What is the gain?'), {
+      target: { value: 'intraday' },
+    })
+    expect(
+      screen.getByText('Enter the intraday gain or loss (a non-zero amount).'),
+    ).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('What is the gain?'), {
+      target: { value: 'other' },
+    })
+    expect(
+      screen.getByText('Describe what the interest or gain is.'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Enter the interest or gain amount (a non-zero amount).',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Tax rate must be between 0 and 100%.'),
+    ).toBeInTheDocument()
+
+    // The hint is gone once the entry is valid.
+    fireEvent.change(screen.getByLabelText('What is it? *'), {
+      target: { value: 'FD interest' },
+    })
+    fireEvent.change(screen.getByLabelText('Amount (₹) *'), {
+      target: { value: '10000' },
+    })
+    fireEvent.change(screen.getByLabelText('Tax rate (%) *'), {
+      target: { value: '10' },
+    })
+    expect(
+      screen.queryByText('Describe what the interest or gain is.'),
+    ).not.toBeInTheDocument()
+  })
+
+  it('lists what the advance-tax form still needs', () => {
+    mount((s) => <TaxPage store={s} />)
+    expect(
+      screen.getByText('Advance tax must be greater than zero.'),
+    ).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Financial year *'), {
+      target: { value: '2024' },
+    })
+    fireEvent.change(screen.getByLabelText('Amount paid (₹) *'), {
+      target: { value: '200' },
+    })
+    expect(
+      screen.getByText(
+        'Financial year must look like 2025-26 (April to March).',
+      ),
+    ).toBeInTheDocument()
+  })
+
   it('persists manual gains across reloads and drops malformed ones', () => {
     const store = mount((s) => <TaxPage store={s} />)
     act(() => {

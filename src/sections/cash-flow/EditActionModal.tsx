@@ -2,6 +2,7 @@
 // The action type cannot be changed here — delete and re-record for that.
 import { useState } from 'react'
 import { Modal } from '../../ui/Modal'
+import { FormIncomplete } from '../../ui/FormIncomplete'
 import { isValidAmountFor, knownPayees, EXTERNAL_TARGET } from './logic'
 import { PayeeFields } from './PayeeFields'
 import { actionLabel } from '../../shared/labels'
@@ -46,8 +47,70 @@ export const EditActionModal = ({ action, accounts, actions = [], investments = 
   const isLoanRepayment = action.type === 'loanRepayment'
   const hasExternalTarget =
     isPayment || isDonation || isSip || isLoanRepayment
-  // Credit-card bills are negative amounts; other actions must be positive.
-  const hasAmount = isValidAmountFor(action.type, parseFloat(amount))
+  const isSalary =
+    !isTransfer &&
+    !isCreditBill &&
+    !isPayment &&
+    !isDonation &&
+    !isSip &&
+    !isLoanRepayment
+
+  const amt = parseFloat(amount)
+  // The single source of truth for the Save gate and the "Still needed"
+  // hint. Mirrors the store-side rules in validateAddAction that actually
+  // block saving this action (credit-card bills are negative amounts; every
+  // other action must be positive).
+  const editMissing: string[] = []
+  if (!Number.isFinite(amt)) {
+    editMissing.push('Amount must be a number.')
+  } else if (!isValidAmountFor(action.type, amt)) {
+    editMissing.push(
+      action.type === 'creditBill'
+        ? 'A credit card bill must be entered as a negative amount, e.g. -2500.'
+        : 'Amount must be greater than zero.',
+    )
+  }
+  if ((isPayment || isDonation) && !accountIdFrom) {
+    editMissing.push('Choose the account to pay from.')
+  }
+  if (isPayment && !payee.trim()) {
+    editMissing.push('Enter the payee name.')
+  }
+  if (isDonation && !payee.trim()) {
+    editMissing.push('Name the cause of the donation.')
+  }
+  if (isCreditBill && !accountIdTo) {
+    editMissing.push('Choose the credit card the bill belongs to.')
+  }
+  if (isSip && !accountIdFrom) {
+    editMissing.push('Choose the bank account the SIP is paid from.')
+  }
+  if (isSip && !investmentId) {
+    editMissing.push('Choose the mutual fund the SIP invests in.')
+  }
+  if (isLoanRepayment && !accountIdFrom) {
+    editMissing.push('Choose the bank account the repayment is paid from.')
+  }
+  if (isLoanRepayment && !debtId) {
+    editMissing.push('Choose the debt being repaid.')
+  }
+  if (isSalary && !accountIdTo) {
+    editMissing.push('Choose the bank account to deposit the salary into.')
+  }
+  if (isTransfer && !accountIdFrom) {
+    editMissing.push('Choose the account to transfer from.')
+  }
+  if (isTransfer && !accountIdTo) {
+    editMissing.push('Choose the account to transfer to.')
+  }
+  if (
+    isTransfer &&
+    accountIdFrom &&
+    accountIdTo &&
+    accountIdFrom === accountIdTo
+  ) {
+    editMissing.push('A transfer needs two different accounts.')
+  }
 
   const save = () => {
     if (!date) {
@@ -315,6 +378,8 @@ export const EditActionModal = ({ action, accounts, actions = [], investments = 
 
       {error && <div className="error-banner">{error}</div>}
 
+      <FormIncomplete reasons={editMissing} />
+
       <div className="modal-actions">
         <button className="btn ghost" onClick={onClose}>
           Cancel
@@ -322,16 +387,7 @@ export const EditActionModal = ({ action, accounts, actions = [], investments = 
         <button
           className="btn primary"
           onClick={save}
-          disabled={
-            !hasAmount ||
-            (isPayment || isDonation
-              ? !accountIdFrom || !payee.trim()
-              : isSip
-                ? !accountIdFrom || !investmentId
-                : isLoanRepayment
-                  ? !accountIdFrom || !debtId
-                  : !accountIdTo)
-          }
+          disabled={editMissing.length > 0}
         >
           Save changes
         </button>

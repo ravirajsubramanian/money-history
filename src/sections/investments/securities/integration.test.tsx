@@ -10,6 +10,7 @@ import {
   accountBalance,
 } from '../../../sections/accounts/logic'
 import  { InvestmentsPage } from '../../../sections/investments/InvestmentsPage'
+import { EXTERNAL_TARGET } from '../../../sections/cash-flow/logic'
 import type { StoreApi } from '../../../core/useStore'
 import type { ReactNode } from 'react'
 
@@ -374,5 +375,144 @@ describe('security rename flow', () => {
     expect(inv.id).toBe(invId)
     expect(inv.name).toBe('Reliance Industries')
     expect(screen.getByText('Reliance Industries')).toBeInTheDocument()
+  })
+})
+
+describe('transaction and SIP NAV gates', () => {
+  beforeEach(() => localStorage.clear())
+
+  it('gates the transaction form and explains what is still needed', async () => {
+    const store = mount()
+    seedBank(store)
+    act(() => {
+      store.addSecurity({ type: 'stock', name: 'Reliance', currency: 'INR' })
+    })
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Record transaction for Reliance' }),
+    )
+    // A fresh buy form misses the units and the price; each reason is
+    // named and the save stays gated.
+    const recordBtn = screen.getByRole('button', { name: 'Record buy' })
+    expect(recordBtn).toBeDisabled()
+    expect(screen.getByText('Still needed:')).toBeInTheDocument()
+    expect(
+      screen.getByText('Enter the units as a number.'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Enter the Price per unit as a number.'),
+    ).toBeInTheDocument()
+
+    // The units are filled; only the price reason is left.
+    fireEvent.change(screen.getByLabelText('Units *'), {
+      target: { value: '10' },
+    })
+    expect(
+      screen.queryByText('Enter the units as a number.'),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByText('Enter the Price per unit as a number.'),
+    ).toBeInTheDocument()
+
+    // The price completes the form: the hint clears and the gate opens.
+    fireEvent.change(screen.getByLabelText('Price per unit *'), {
+      target: { value: '2500' },
+    })
+    expect(screen.queryByText('Still needed:')).not.toBeInTheDocument()
+    expect(recordBtn).toBeEnabled()
+
+    // A redeem additionally needs the account the money lands in.
+    fireEvent.click(screen.getByRole('button', { name: 'Redeem' }))
+    expect(
+      screen.getByText('Choose the account the money is redeemed into.'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Record redeem' }),
+    ).toBeDisabled()
+
+    // Naming the account clears the hint again.
+    fireEvent.change(screen.getByLabelText('Redeemed into *'), {
+      target: { value: store.accounts[0].id },
+    })
+    expect(screen.queryByText('Still needed:')).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Record redeem' }),
+    ).toBeEnabled()
+  })
+
+  it('gates the SIP NAV modal and explains what is still needed', async () => {
+    // Seed a bank and a fund with a SIP template due on the 1st — the
+    // sweep on the next mount records the SIP, leaving the to-do open.
+    const first = mount()
+    seedBank(first)
+    act(() => {
+      first.addSecurity({
+        type: 'mutual_fund',
+        name: 'Nifty 50 Index Fund',
+        currency: 'INR',
+      })
+    })
+    const account = first.accounts.find((a) => a.accountType === 'savings')!
+    const fund = first.investments.find(
+      (i) => i.type === 'mutual_fund',
+    )!
+    act(() => {
+      first.createTemplate({
+        type: 'sip',
+        dayOfMonth: 1,
+        amount: 5000,
+        currency: 'INR',
+        accountIdFrom: account.id,
+        accountIdTo: EXTERNAL_TARGET,
+        sourceLabel: '',
+        investmentId: fund.id,
+        notes: '',
+      })
+    })
+
+    mount()
+    await waitFor(() =>
+      expect(
+        screen.getByText('SIPs awaiting purchase entry'),
+      ).toBeInTheDocument(),
+    )
+    fireEvent.click(screen.getByRole('button', { name: /Enter NAV/ }))
+
+    // A fresh modal misses the NAV entirely.
+    const recordBtn = screen.getByRole('button', { name: 'Record purchase' })
+    expect(recordBtn).toBeDisabled()
+    expect(screen.getByText('Still needed:')).toBeInTheDocument()
+    expect(
+      screen.getByText('Enter the NAV as a number.'),
+    ).toBeInTheDocument()
+
+    // A zero NAV is wrong rather than missing.
+    fireEvent.change(screen.getByLabelText('NAV per unit *'), {
+      target: { value: '0' },
+    })
+    expect(
+      screen.queryByText('Enter the NAV as a number.'),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByText('The NAV must be greater than zero.'),
+    ).toBeInTheDocument()
+
+    // A pathological NAV overflows the derived units and stays gated.
+    fireEvent.change(screen.getByLabelText('NAV per unit *'), {
+      target: { value: '1e-320' },
+    })
+    expect(
+      screen.getByText(
+        'The NAV makes the derived units overflow — enter a larger NAV.',
+      ),
+    ).toBeInTheDocument()
+    expect(recordBtn).toBeDisabled()
+
+    // A valid NAV clears the hint and re-enables the save.
+    fireEvent.change(screen.getByLabelText('NAV per unit *'), {
+      target: { value: '50' },
+    })
+    expect(screen.queryByText('Still needed:')).not.toBeInTheDocument()
+    expect(recordBtn).toBeEnabled()
   })
 })

@@ -13,16 +13,28 @@ interface Props {
 
 // An RSU or foreign investment is valued by a manually entered amount in
 // the holding's own currency.
+// One short reason per missing or wrong field — the single source of truth
+// for the save gate; canSaveForeignHolding is derived from it.
+export const missingForeignHolding = (
+  values: InvestmentFormValues,
+): string[] => {
+  const missing: string[] = []
+  if (values.name.trim().length === 0) {
+    missing.push('The holding name is required.')
+  }
+  const amount = parseFloat(values.value)
+  if (!Number.isFinite(amount)) {
+    missing.push('Enter the current value as a number.')
+  } else if (amount <= 0) {
+    missing.push('The current value must be greater than zero.')
+  }
+  return missing
+}
+
+// The form is ready to save when nothing is missing.
 export const canSaveForeignHolding = (
   values: InvestmentFormValues,
-): boolean => {
-  const amount = parseFloat(values.value)
-  return (
-    values.name.trim().length > 0 &&
-    Number.isFinite(amount) &&
-    amount > 0
-  )
-}
+): boolean => missingForeignHolding(values).length === 0
 
 export const foreignHoldingPayload = (
   kind: 'rsu' | 'foreign_investment',

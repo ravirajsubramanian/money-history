@@ -3,6 +3,7 @@
 // user; nothing is generated automatically.
 import { useState } from 'react'
 import { Modal } from '../../../ui/Modal'
+import { FormIncomplete } from '../../../ui/FormIncomplete'
 import { bankAccounts } from '../../accounts/logic'
 import { bondUnits, suggestedCouponAmount } from './logic'
 import { BOND_KIND_LABEL } from '../../../shared/labels'
@@ -30,19 +31,41 @@ export const BondTransactionModal = ({ bond, store, onClose }: Props) => {
   const parsedUnits = parseFloat(units)
   const parsedPrice = parseFloat(unitPrice)
   const parsedAmount = parseFloat(amount)
-  // Every kind needs a bank account: buys leave one, redeems and coupons
-  // land in one.
-  const canSave =
-    date !== '' &&
-    accountIdTo !== '' &&
-    (kind === 'buy'
-      ? Number.isFinite(parsedUnits) &&
-        parsedUnits > 0 &&
-        Number.isFinite(parsedPrice) &&
-        parsedPrice >= 0
-      : kind === 'redeem'
-        ? Number.isFinite(parsedUnits) && parsedUnits > 0
-        : Number.isFinite(parsedAmount) && parsedAmount > 0)
+  // One short reason per missing or wrong field — the single source of
+  // truth for the save gate. Every kind needs a bank account: buys leave
+  // one, redeems and coupons land in one.
+  const missing: string[] = []
+  if (date === '') {
+    missing.push('The date is required.')
+  }
+  if (accountIdTo === '') {
+    missing.push(
+      kind === 'buy'
+        ? 'Choose the bank account the purchase is paid from.'
+        : 'Choose the bank account the payment lands in.',
+    )
+  }
+  if (kind !== 'coupon') {
+    if (!Number.isFinite(parsedUnits)) {
+      missing.push('Enter the units as a number.')
+    } else if (parsedUnits <= 0) {
+      missing.push('The units must be greater than zero.')
+    }
+  }
+  if (kind === 'buy') {
+    if (!Number.isFinite(parsedPrice)) {
+      missing.push('Enter the buy price per unit as a number.')
+    } else if (parsedPrice < 0) {
+      missing.push('The buy price per unit must be zero or greater.')
+    }
+  }
+  if (kind === 'coupon') {
+    if (!Number.isFinite(parsedAmount)) {
+      missing.push('Enter the coupon amount as a number.')
+    } else if (parsedAmount <= 0) {
+      missing.push('The coupon amount must be greater than zero.')
+    }
+  }
 
   const suggested = suggestedCouponAmount(bond)
 
@@ -173,11 +196,17 @@ export const BondTransactionModal = ({ bond, store, onClose }: Props) => {
 
       {error && <div className="error-banner">{error}</div>}
 
+      <FormIncomplete reasons={missing} />
+
       <div className="modal-actions">
         <button className="btn ghost" onClick={onClose}>
           Cancel
         </button>
-        <button className="btn primary" onClick={save} disabled={!canSave}>
+        <button
+          className="btn primary"
+          onClick={save}
+          disabled={missing.length > 0}
+        >
           Record transaction
         </button>
       </div>

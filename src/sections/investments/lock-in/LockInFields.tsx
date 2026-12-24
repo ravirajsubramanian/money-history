@@ -17,24 +17,40 @@ interface Props {
   bankAccounts: Account[]
 }
 
-// The form is ready to save when the name, a positive principal, a funding
-// account and the start date are filled in.
-export const canSaveLockIn = (values: InvestmentFormValues): boolean => {
+// One short reason per missing or wrong field — the single source of
+// truth for the save gate; canSaveLockIn is derived from it.
+export const missingLockIn = (values: InvestmentFormValues): string[] => {
+  const missing: string[] = []
+  if (values.name.trim().length === 0) {
+    missing.push('The scheme name is required.')
+  }
   const amt = parseFloat(values.principal)
+  if (!Number.isFinite(amt)) {
+    missing.push('Enter the principal as a number.')
+  } else if (amt <= 0) {
+    missing.push('The principal must be greater than zero.')
+  }
+  if (values.fundingAccountId === '') {
+    missing.push('Choose the bank account that funds the scheme.')
+  }
   const rate =
     values.interestRatePct.trim() === ''
       ? NaN
       : parseFloat(values.interestRatePct)
-  return (
-    values.name.trim().length > 0 &&
-    Number.isFinite(amt) &&
-    amt > 0 &&
-    values.fundingAccountId !== '' &&
-    Number.isFinite(rate) &&
-    rate >= 0 &&
-    values.startDate !== ''
-  )
+  if (!Number.isFinite(rate)) {
+    missing.push('Enter the interest rate as a number.')
+  } else if (rate < 0) {
+    missing.push('The interest rate must be zero or greater.')
+  }
+  if (values.startDate === '') {
+    missing.push('The start date is required.')
+  }
+  return missing
 }
+
+// The form is ready to save when nothing is missing.
+export const canSaveLockIn = (values: InvestmentFormValues): boolean =>
+  missingLockIn(values).length === 0
 
 export const lockInPayload = (
   kind: 'ppf' | 'ssy',

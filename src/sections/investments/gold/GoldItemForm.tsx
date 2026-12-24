@@ -5,6 +5,7 @@
 // karat.
 import { useState } from 'react'
 import { Modal } from '../../../ui/Modal'
+import { FormIncomplete } from '../../../ui/FormIncomplete'
 import { GOLD_RATES_PER_GRAM } from '../../../config'
 import {
   GOLD_COLOR_LABEL,
@@ -80,11 +81,23 @@ export const GoldItemForm = ({
 
   const grams = parseFloat(weight)
   const price = purchasePrice.trim() === '' ? null : parseFloat(purchasePrice)
-  const canSave =
-    Number.isFinite(grams) &&
-    grams > 0 &&
-    color !== '' &&
-    (price === null || (Number.isFinite(price) && price >= 0))
+  // One short reason per missing or wrong field — the single source of
+  // truth for the save gate. Weight, karat and colour are mandatory;
+  // the purchase price is optional but must be a non-negative number.
+  const missing: string[] = []
+  if (!Number.isFinite(grams)) {
+    missing.push('Enter the weight as a number.')
+  } else if (grams <= 0) {
+    missing.push('The weight must be greater than zero.')
+  }
+  if (color === '') {
+    missing.push('Choose the gold colour.')
+  }
+  if (price !== null && !Number.isFinite(price)) {
+    missing.push('Enter the purchase price as a number.')
+  } else if (price !== null && price < 0) {
+    missing.push('The purchase price must be zero or greater.')
+  }
 
   // Live preview of what this item is worth at the current rates.
   const preview =
@@ -285,6 +298,8 @@ export const GoldItemForm = ({
 
       {error && <div className="error-banner">{error}</div>}
 
+      <FormIncomplete reasons={missing} />
+
       <div className="modal-actions">
         <button className="btn ghost" onClick={onClose}>
           Cancel
@@ -292,7 +307,7 @@ export const GoldItemForm = ({
         <button
           className="btn primary"
           onClick={save}
-          disabled={!canSave}
+          disabled={missing.length > 0}
         >
           {item ? 'Save changes' : 'Add item'}
         </button>

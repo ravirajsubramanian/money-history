@@ -262,6 +262,75 @@ describe('recurring deposit store flow', () => {
 describe('recurring deposit UI flow', () => {
   beforeEach(() => localStorage.clear())
 
+  it('gates the add form with a Still needed hint that clears when filled', () => {
+    const store = mount((s) => <InvestmentsPage store={s} />, { router: true })
+    seedBank(store)
+
+    fireEvent.click(screen.getByRole('button', { name: '+ Add Investment' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Fixed income' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Recurring deposit' }))
+    const addBtn = screen.getByRole('button', { name: 'Add investment' })
+    expect(addBtn).toBeDisabled()
+    expect(screen.getByText('Still needed:')).toBeInTheDocument()
+    expect(screen.getByText('The deposit name is required.')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'The term must be a whole number of months greater than zero.',
+      ),
+    ).toBeInTheDocument()
+
+    const bankId = store.accounts.find((a) => a.accountType === 'savings')!.id
+    fireEvent.change(screen.getByLabelText('Name *'), {
+      target: { value: 'My RD' },
+    })
+    fireEvent.change(screen.getByLabelText('Monthly amount *'), {
+      target: { value: '5000' },
+    })
+    fireEvent.change(screen.getByLabelText('Term (months) *'), {
+      target: { value: '12' },
+    })
+    fireEvent.change(screen.getByLabelText('Funded from (bank account) *'), {
+      target: { value: bankId },
+    })
+    fireEvent.change(screen.getByLabelText('Interest rate % p.a. *'), {
+      target: { value: '6.8' },
+    })
+
+    expect(screen.queryByText('Still needed:')).not.toBeInTheDocument()
+    expect(addBtn).toBeEnabled()
+  })
+
+  it('gates the deposit form until the amount paid is a positive number', async () => {
+    const store = mount((s) => <InvestmentsPage store={s} />, { router: true })
+    seedBank(store)
+    openAndFillRD(store)
+    fireEvent.click(screen.getByRole('button', { name: 'Add investment' }))
+    await waitFor(() => expect(store.investments).toHaveLength(1))
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Record deposit for My RD' }),
+    )
+    const recordBtn = screen.getByRole('button', { name: 'Record deposit' })
+    expect(recordBtn).toBeDisabled()
+    expect(screen.getByText('Still needed:')).toBeInTheDocument()
+    expect(
+      screen.getByText('Enter the amount paid as a number.'),
+    ).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText(/Amount paid \*/), {
+      target: { value: '0' },
+    })
+    expect(
+      screen.getByText('The amount paid must be greater than zero.'),
+    ).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText(/Amount paid \*/), {
+      target: { value: '5000' },
+    })
+    expect(screen.queryByText('Still needed:')).not.toBeInTheDocument()
+    expect(recordBtn).toBeEnabled()
+  })
+
   it('adds an RD from the InvestmentForm', async () => {
     const store = mount((s) => <InvestmentsPage store={s} />, { router: true })
     const bankId = seedBank(store)

@@ -2,6 +2,7 @@
 // with the outstanding balance, so confirming as-is clears the debt.
 import { useState } from 'react'
 import { Modal } from '../../ui/Modal'
+import { FormIncomplete } from '../../ui/FormIncomplete'
 import { debtBalance } from './logic'
 import { formatCurrency, todayISO } from '../../shared/format'
 import type { Debt } from './types'
@@ -20,8 +21,22 @@ export const DebtPayModal = ({ debt, onClose, onConfirm }: Props) => {
   const [error, setError] = useState<string | null>(null)
 
   const amount = parseFloat(value)
-  const canConfirm =
-    Number.isFinite(amount) && amount > 0 && amount <= balance && date !== ''
+  // The single source of truth for the confirm gate; canConfirm keeps the
+  // exact same conditions it always had.
+  const missing: string[] = []
+  if (!Number.isFinite(amount)) {
+    missing.push('Enter the payment amount as a number.')
+  } else if (amount <= 0) {
+    missing.push('The payment amount must be greater than zero.')
+  } else if (amount > balance) {
+    missing.push(
+      'The payment amount cannot be more than the outstanding balance.',
+    )
+  }
+  if (date === '') {
+    missing.push('The payment date is required.')
+  }
+  const canConfirm = missing.length === 0
   const isFull = canConfirm && amount >= balance
 
   return (
@@ -68,13 +83,14 @@ export const DebtPayModal = ({ debt, onClose, onConfirm }: Props) => {
         />
       </div>
       {error && <div className="error-banner">{error}</div>}
+      <FormIncomplete reasons={missing} />
       <div className="modal-actions">
         <button className="btn ghost" onClick={onClose}>
           Cancel
         </button>
         <button
           className="btn primary"
-          disabled={!canConfirm}
+          disabled={missing.length > 0}
           onClick={() => {
             // Validation failures (e.g. an overpayment recorded against a
             // backdated balance) surface in the modal instead of throwing.

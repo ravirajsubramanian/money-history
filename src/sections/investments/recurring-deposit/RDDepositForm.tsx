@@ -3,6 +3,7 @@
 // the date and the amount paid.
 import { useState } from 'react'
 import { Modal } from '../../../ui/Modal'
+import { FormIncomplete } from '../../../ui/FormIncomplete'
 import { validateRDDeposit } from './logic'
 import type { StoreApi } from '../../../core/useStore'
 import { useReopen } from '../../../core/reopen'
@@ -41,7 +42,16 @@ export const RDDepositForm = ({ store, investment }: Props) => {
   }
 
   const amt = parseFloat(amount)
-  const canSave = date !== '' && Number.isFinite(amt) && amt > 0
+  // The single source of truth for the save gate.
+  const missing: string[] = []
+  if (date === '') {
+    missing.push('The deposit date is required.')
+  }
+  if (!Number.isFinite(amt)) {
+    missing.push('Enter the amount paid as a number.')
+  } else if (amt <= 0) {
+    missing.push('The amount paid must be greater than zero.')
+  }
 
   const routePath = useRoutePath()
   // One form per deposit: the reopen id carries the investment, so an undo
@@ -128,11 +138,17 @@ export const RDDepositForm = ({ store, investment }: Props) => {
 
         {error && <div className="error-banner">{error}</div>}
 
+        <FormIncomplete reasons={missing} />
+
         <div className="modal-actions">
           <button className="btn ghost" onClick={() => setOpen(false)}>
             Cancel
           </button>
-          <button className="btn primary" onClick={save} disabled={!canSave}>
+          <button
+            className="btn primary"
+            onClick={save}
+            disabled={missing.length > 0}
+          >
             Record deposit
           </button>
         </div>

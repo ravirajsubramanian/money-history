@@ -290,6 +290,82 @@ describe('gold UI flow', () => {
     ).not.toBeInTheDocument()
   })
 
+  it('gates the item form and explains what is still needed', async () => {
+    const store = mount((s) => <InvestmentsPage store={s} />, { router: true })
+    seedBank(store)
+    seedGold(store)
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Add gold item to Family Gold' }),
+    )
+    // A fresh add-form misses the weight and the colour; each reason is
+    // named and the save stays gated.
+    const addBtn = screen.getByRole('button', { name: 'Add item' })
+    expect(addBtn).toBeDisabled()
+    expect(screen.getByText('Still needed:')).toBeInTheDocument()
+    expect(
+      screen.getByText('Enter the weight as a number.'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Choose the gold colour.')).toBeInTheDocument()
+
+    // The weight is filled; only the colour reason is left.
+    fireEvent.change(screen.getByLabelText('Weight (grams) *'), {
+      target: { value: '10' },
+    })
+    expect(
+      screen.queryByText('Enter the weight as a number.'),
+    ).not.toBeInTheDocument()
+    expect(screen.getByText('Choose the gold colour.')).toBeInTheDocument()
+
+    // The colour completes the form: the hint clears and the gate opens.
+    fireEvent.change(screen.getByLabelText('Gold colour *'), {
+      target: { value: 'yellow' },
+    })
+    expect(screen.queryByText('Still needed:')).not.toBeInTheDocument()
+    expect(addBtn).toBeEnabled()
+  })
+
+  it('gates the sale modal and explains what is still needed', async () => {
+    const store = mount((s) => <InvestmentsPage store={s} />, { router: true })
+    seedBank(store)
+    seedGold(store)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sell Bridal necklace' }))
+    // The date defaults to today; the account and the amount are missing.
+    const saleBtn = screen.getByRole('button', { name: 'Record sale' })
+    expect(saleBtn).toBeDisabled()
+    expect(screen.getByText('Still needed:')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Choose the bank account the proceeds are paid to.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Enter the amount received as a number.'),
+    ).toBeInTheDocument()
+
+    // Naming the account leaves only the amount reason.
+    fireEvent.change(
+      screen.getByLabelText('Proceeds paid to (bank account) *'),
+      { target: { value: store.accounts[0].id } },
+    )
+    expect(
+      screen.queryByText(
+        'Choose the bank account the proceeds are paid to.',
+      ),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByText('Enter the amount received as a number.'),
+    ).toBeInTheDocument()
+
+    // The amount completes the form: the hint clears and the gate opens.
+    fireEvent.change(screen.getByLabelText('Amount received *'), {
+      target: { value: '150000' },
+    })
+    expect(screen.queryByText('Still needed:')).not.toBeInTheDocument()
+    expect(saleBtn).toBeEnabled()
+  })
+
   it('deletes an item with undo', async () => {
     const store = mount((s) => <InvestmentsPage store={s} />, { router: true })
     seedBank(store)

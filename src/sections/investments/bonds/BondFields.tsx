@@ -35,25 +35,49 @@ export const emptyBondValues = (): BondFormValues => ({
   initialUnitPrice: '',
 })
 
-export const canSaveBond = (values: BondFormValues): boolean => {
+// One short reason per missing or wrong field — the single source of
+// truth for the save gate; canSaveBond is derived from it.
+export const missingBond = (values: BondFormValues): string[] => {
+  const missing: string[] = []
+  if (values.name.trim().length === 0) {
+    missing.push('The bond name is required.')
+  }
   const face = parseFloat(values.faceValuePerUnit)
+  if (!Number.isFinite(face)) {
+    missing.push('Enter the face value per unit as a number.')
+  } else if (face <= 0) {
+    missing.push('The face value per unit must be greater than zero.')
+  }
   const coupon = parseFloat(values.couponRatePct)
+  if (!Number.isFinite(coupon)) {
+    missing.push('Enter the coupon rate as a number.')
+  } else if (coupon < 0) {
+    missing.push('The coupon rate must be zero or greater.')
+  }
+  if (values.maturityDate === '') {
+    missing.push('The maturity date is required.')
+  }
+  if (values.fundingAccountId === '') {
+    missing.push('Choose the bank account that pays for the bond.')
+  }
   const units = parseFloat(values.initialUnits)
+  if (!Number.isFinite(units)) {
+    missing.push('Enter the initial units as a number.')
+  } else if (units <= 0) {
+    missing.push('The initial units must be greater than zero.')
+  }
   const price = parseFloat(values.initialUnitPrice)
-  return (
-    values.name.trim().length > 0 &&
-    Number.isFinite(face) &&
-    face > 0 &&
-    Number.isFinite(coupon) &&
-    coupon >= 0 &&
-    values.maturityDate !== '' &&
-    values.fundingAccountId !== '' &&
-    Number.isFinite(units) &&
-    units > 0 &&
-    Number.isFinite(price) &&
-    price >= 0
-  )
+  if (!Number.isFinite(price)) {
+    missing.push('Enter the buy price per unit as a number.')
+  } else if (price < 0) {
+    missing.push('The buy price per unit must be zero or greater.')
+  }
+  return missing
 }
+
+// The form is ready to save when nothing is missing.
+export const canSaveBond = (values: BondFormValues): boolean =>
+  missingBond(values).length === 0
 
 // The store payload for a new bond: the string bag parsed at save time.
 // Callers gate on canSaveBond first.
