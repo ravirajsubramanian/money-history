@@ -48,6 +48,12 @@ const SipNavModal = ({
     missing.push('Enter the NAV as a number.')
   } else if (parsed <= 0) {
     missing.push('The NAV must be greater than zero.')
+  } else if (parsedUnits === 0) {
+    // A huge NAV underflows the division to zero units — the fix is a
+    // smaller NAV, not a larger one.
+    missing.push(
+      'The NAV is so large the derived units round to zero — enter a smaller NAV.',
+    )
   } else if (!(Number.isFinite(parsedUnits) && parsedUnits > 0)) {
     missing.push('The NAV makes the derived units overflow — enter a larger NAV.')
   }

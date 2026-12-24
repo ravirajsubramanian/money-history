@@ -101,6 +101,15 @@ export const missingReasonsForTemplate = (
   values: TemplateFormValues,
 ): string[] => {
   const reasons: string[] = []
+  const day = Number(values.dayOfMonth)
+  if (
+    values.dayOfMonth.trim() === '' ||
+    !Number.isInteger(day) ||
+    day < 1 ||
+    day > 31
+  ) {
+    reasons.push('Enter the recurring day of month as a whole number from 1 to 31.')
+  }
   if (!values.amount) {
     reasons.push('Enter an amount.')
   } else if (!hasValidAmount(values)) {
