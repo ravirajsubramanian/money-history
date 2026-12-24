@@ -7,15 +7,18 @@ import type { PendingRepeat } from './types'
 
 interface Props {
   repeat: PendingRepeat
+  // A refusal from the failed confirm attempt (store.error), shown inside
+  // the dialog so the user can see why the payment was not recorded and
+  // fix the amount without closing. The app-level banner in Layout also
+  // covers operations with no open dialog.
+  error?: string | null
   onClose: () => void
   onConfirm: (amount: number) => void
 }
 
 // Confirm a pending repeat as paid, with an optional amount adjustment that
-// applies to this month only (the template is left unchanged). A refused
-// confirm is explained by the app-level error banner in Layout, which
-// renders store.error on every page.
-export const MarkPaidModal = ({ repeat, onClose, onConfirm }: Props) => {
+// applies to this month only (the template is left unchanged).
+export const MarkPaidModal = ({ repeat, error, onClose, onConfirm }: Props) => {
   const [value, setValue] = useState<string>(() => repeat.amount.toString())
   // A credit-card bill repeat is paid as a negative amount; others positive.
   const isCreditBill = repeat.type === 'creditBill'
@@ -51,6 +54,8 @@ export const MarkPaidModal = ({ repeat, onClose, onConfirm }: Props) => {
           Only this month&apos;s payment is affected. The template stays unchanged.
         </p>
       </div>
+
+      {error && <div className="error-banner">{error}</div>}
 
       <FormIncomplete reasons={missing} />
 
