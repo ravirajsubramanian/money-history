@@ -6,6 +6,7 @@
 // items one at a time on the holding card).
 import { useEffect, useRef, useState } from 'react'
 import { Modal } from '../../ui/Modal'
+import { FormIncomplete } from '../../ui/FormIncomplete'
 import type { StoreApi } from '../../core/useStore'
 import { useReopen } from '../../core/reopen'
 import { useRoutePath } from '../../core/routePath'
@@ -21,39 +22,39 @@ import type { InvestmentFormValues } from './types'
 import type { FundCategory } from './securities/types'
 import {
   FixedDepositFields,
-  canSaveFixedDeposit,
+  missingFixedDeposit,
   fixedDepositPayload,
 } from './fixed-deposit/FixedDepositFields'
 import {
   RecurringDepositFields,
-  canSaveRecurringDeposit,
+  missingRecurringDeposit,
   recurringDepositPayload,
 } from './recurring-deposit/RecurringDepositFields'
 import {
   LockInFields,
-  canSaveLockIn,
+  missingLockIn,
   lockInPayload,
 } from './lock-in/LockInFields'
 import {
   RetirementFields,
-  canSaveRetirement,
+  missingRetirement,
   retirementPayload,
 } from './retirement/RetirementFields'
 import {
   ForeignHoldingFields,
-  canSaveForeignHolding,
+  missingForeignHolding,
   foreignHoldingPayload,
 } from './foreign/ForeignHoldingFields'
 import {
   BondFields,
   bondPayload,
-  canSaveBond,
+  missingBond,
   emptyBondValues,
   type BondFormValues,
 } from './bonds/BondFields'
 import {
   RealEstateFields,
-  canSaveRealEstate,
+  missingRealEstate,
   emptyRealEstateValues,
   realEstatePayload,
   type RealEstateFormValues,
@@ -220,25 +221,27 @@ export const InvestmentForm = ({ store }: Props) => {
   const isForeign = kind === 'rsu' || kind === 'foreign_investment'
   const isSecurity = kind === 'stock' || kind === 'mutual_fund'
 
-  const canSave =
+  // The single source of truth for the save gate: the reasons the form
+  // still needs, from the chosen kind's own missing* check. Gold and
+  // securities need nothing beyond the shared name.
+  const missing: string[] =
     kind === 'fixed_deposit'
-      ? canSaveFixedDeposit(values)
+      ? missingFixedDeposit(values)
       : kind === 'recurring_deposit'
-        ? canSaveRecurringDeposit(values)
+        ? missingRecurringDeposit(values)
         : kind === 'bond'
-          ? canSaveBond(bondValues)
-          : kind === 'gold'
-            ? values.name.trim().length > 0
-            : kind === 'real_estate'
-              ? canSaveRealEstate(realEstateValues)
-              : isLockIn
-                ? canSaveLockIn(values)
-                : isRetirement
-                  ? canSaveRetirement(values)
-                  : isForeign
-                    ? canSaveForeignHolding(values)
-                    : // Securities create an empty holding: the name is all it needs.
-                      values.name.trim().length > 0
+          ? missingBond(bondValues)
+          : kind === 'real_estate'
+            ? missingRealEstate(realEstateValues)
+            : isLockIn
+              ? missingLockIn(values)
+              : isRetirement
+                ? missingRetirement(values)
+                : isForeign
+                  ? missingForeignHolding(values)
+                  : values.name.trim().length === 0
+                    ? ['The holding name is required.']
+                    : []
 
   // The toast message and the undo-reopen behaviour per kind. Undoing rolls
   // the store back to before the save and reopens this form with the draft
@@ -488,6 +491,8 @@ export const InvestmentForm = ({ store }: Props) => {
 
             {error && <div className="error-banner">{error}</div>}
 
+            <FormIncomplete reasons={missing} />
+
             <div className="modal-actions">
               <button className="btn ghost" onClick={() => setOpen(false)}>
                 Cancel
@@ -495,7 +500,7 @@ export const InvestmentForm = ({ store }: Props) => {
               <button
                 className="btn primary"
                 onClick={save}
-                disabled={!canSave}
+                disabled={missing.length > 0}
               >
                 {kind === 'bond'
                   ? 'Add bond'

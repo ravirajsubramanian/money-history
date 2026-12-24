@@ -197,6 +197,76 @@ describe('investment store flow', () => {
 describe('investments UI flow', () => {
   beforeEach(() => localStorage.clear())
 
+  it('gates the add form with a Still needed hint that clears when filled', () => {
+    const store = mount((s) => <InvestmentsPage store={s} />, { router: true })
+    seedBank(store)
+
+    fireEvent.click(screen.getByRole('button', { name: '+ Add Investment' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Fixed income' }))
+    const addBtn = screen.getByRole('button', { name: 'Add investment' })
+    expect(addBtn).toBeDisabled()
+    expect(screen.getByText('Still needed:')).toBeInTheDocument()
+    expect(screen.getByText('The deposit name is required.')).toBeInTheDocument()
+    expect(screen.getByText('The maturity date is required.')).toBeInTheDocument()
+
+    const bankId = store.accounts.find((a) => a.accountType === 'savings')!.id
+    fireEvent.change(screen.getByLabelText('Name *'), {
+      target: { value: 'Emergency Fund FD' },
+    })
+    fireEvent.change(screen.getByLabelText('Principal *'), {
+      target: { value: '5000' },
+    })
+    fireEvent.change(screen.getByLabelText('Funded from (bank account) *'), {
+      target: { value: bankId },
+    })
+    fireEvent.change(screen.getByLabelText('Interest rate % p.a. *'), {
+      target: { value: '7.1' },
+    })
+    fireEvent.change(screen.getByLabelText('Maturity date *'), {
+      target: { value: '2029-01-15' },
+    })
+
+    expect(screen.queryByText('Still needed:')).not.toBeInTheDocument()
+    expect(addBtn).toBeEnabled()
+  })
+
+  it('gates the edit modal until the maturity date is filled again', () => {
+    const store = mount((s) => <InvestmentsPage store={s} />, { router: true })
+    seedBank(store)
+    act(() => {
+      store.addInvestment({
+        type: 'fixed_deposit',
+        name: 'Emergency Fund FD',
+        currency: 'INR',
+        principal: 5000,
+        fundingAccountId: store.accounts[0].id,
+        brokerAccountId: null,
+        startDate: '2024-01-15',
+        maturityDate: '2029-01-15',
+        interestRatePct: 7.1,
+        interestPayout: 'on_maturity',
+        maturityHandling: 'reinvest_all',
+      })
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Emergency Fund FD' }))
+    const saveBtn = screen.getByRole('button', { name: 'Save changes' })
+    expect(saveBtn).toBeEnabled()
+
+    fireEvent.change(screen.getByLabelText('Maturity date *'), {
+      target: { value: '' },
+    })
+    expect(saveBtn).toBeDisabled()
+    expect(screen.getByText('Still needed:')).toBeInTheDocument()
+    expect(screen.getByText('The maturity date is required.')).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Maturity date *'), {
+      target: { value: '2030-01-15' },
+    })
+    expect(screen.queryByText('Still needed:')).not.toBeInTheDocument()
+    expect(saveBtn).toBeEnabled()
+  })
+
   it('adds a fixed deposit from the InvestmentForm', async () => {
     const store = mount((s) => <InvestmentsPage store={s} />, { router: true })
     const bankId = seedBank(store)

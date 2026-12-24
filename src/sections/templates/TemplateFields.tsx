@@ -92,24 +92,62 @@ export const hasValidAmount = (values: TemplateFormValues): boolean => {
   return isValidAmountFor(values.type, parseFloat(values.amount))
 }
 
-// Whether a template can be saved: a valid amount for its type, and — for a
-// payment or donation — the paying account and a payee name; for a SIP — the
-// funding account and the mutual fund; for a loan repayment — the funding
-// account and the debt. Gates the create/edit buttons the same way the
-// record form gates its Record button.
-export const canSaveTemplate = (values: TemplateFormValues): boolean => {
-  if (!hasValidAmount(values)) return false
+// The user-facing reasons the create/edit template buttons are gated off —
+// one short sentence per missing or wrong field, mirroring the validation
+// rules in cash-flow/logic.ts (isValidAmountFor / validateAddAction). This
+// is the single source of truth: the buttons gate on its length, and
+// FormIncomplete renders it as the "Still needed" checklist.
+export const missingReasonsForTemplate = (
+  values: TemplateFormValues,
+): string[] => {
+  const reasons: string[] = []
+  if (!values.amount) {
+    reasons.push('Enter an amount.')
+  } else if (!hasValidAmount(values)) {
+    reasons.push(
+      values.type === 'creditBill'
+        ? 'Enter the bill as a negative amount (e.g. -2500).'
+        : 'The amount must be greater than zero.',
+    )
+  }
+  if (values.type === 'creditBill' && !values.accountIdTo) {
+    reasons.push('Choose the credit card the bill is for.')
+  }
   if (values.type === 'payment' || values.type === 'donation') {
-    return !!values.accountIdFrom && !!values.payee.trim()
+    if (!values.accountIdFrom) {
+      reasons.push('Choose the account to pay from.')
+    }
+    if (!values.payee.trim()) {
+      reasons.push(
+        values.type === 'donation'
+          ? 'Enter the cause the donation pays.'
+          : 'Enter the payee name.',
+      )
+    }
   }
   if (values.type === 'sip') {
-    return !!values.accountIdFrom && !!values.investmentId
+    if (!values.accountIdFrom) {
+      reasons.push('Choose the bank account the SIP is paid from.')
+    }
+    if (!values.investmentId) {
+      reasons.push('Choose the mutual fund the SIP invests in.')
+    }
   }
   if (values.type === 'loanRepayment') {
-    return !!values.accountIdFrom && !!values.debtId
+    if (!values.debtId) {
+      reasons.push('Choose the debt being repaid.')
+    }
+    if (!values.accountIdFrom) {
+      reasons.push('Choose the bank account the repayment is paid from.')
+    }
   }
-  return true
+  return reasons
 }
+
+// Whether a template can be saved — derived from the reasons list so the
+// gate and the "Still needed" checklist can never drift apart.
+export const canSaveTemplate = (values: TemplateFormValues): boolean =>
+  missingReasonsForTemplate(values).length === 0
 
 interface Props {
   values: TemplateFormValues

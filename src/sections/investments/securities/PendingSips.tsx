@@ -5,6 +5,7 @@
 // Investments page and the Dashboard, per issue #3.
 import { useState } from 'react'
 import { Modal } from '../../../ui/Modal'
+import { FormIncomplete } from '../../../ui/FormIncomplete'
 import { pendingSipActions } from './logic'
 import type { StoreApi } from '../../../core/useStore'
 import { useReopen } from '../../../core/reopen'
@@ -38,13 +39,21 @@ const SipNavModal = ({
   const parsed = parseFloat(nav)
   // The derived units must be a finite positive number: a pathological NAV
   // could overflow the division, and an invalid purchase must not clear the
-  // to-do.
+  // to-do. One short reason per missing or wrong field — the single source
+  // of truth for the save gate; it mirrors the same units check.
   const parsedUnits =
     Number.isFinite(parsed) && parsed > 0 ? action.amount / parsed : NaN
-  const canSave = Number.isFinite(parsedUnits) && parsedUnits > 0
+  const missing: string[] = []
+  if (!Number.isFinite(parsed)) {
+    missing.push('Enter the NAV as a number.')
+  } else if (parsed <= 0) {
+    missing.push('The NAV must be greater than zero.')
+  } else if (!(Number.isFinite(parsedUnits) && parsedUnits > 0)) {
+    missing.push('The NAV makes the derived units overflow — enter a larger NAV.')
+  }
 
   const save = () => {
-    if (!canSave) {
+    if (missing.length > 0) {
       setError('NAV must be greater than zero.')
       return
     }
@@ -72,18 +81,23 @@ const SipNavModal = ({
           onChange={(e) => setNav(e.target.value)}
           placeholder="NAV"
         />
-        {canSave && (
+        {missing.length === 0 && (
           <p className="muted small">
             Units purchased: {parsedUnits.toFixed(4)}
           </p>
         )}
       </div>
       {error && <div className="error-banner">{error}</div>}
+      <FormIncomplete reasons={missing} />
       <div className="modal-actions">
         <button className="btn ghost" onClick={onClose}>
           Cancel
         </button>
-        <button className="btn primary" onClick={save} disabled={!canSave}>
+        <button
+          className="btn primary"
+          onClick={save}
+          disabled={missing.length > 0}
+        >
           Record purchase
         </button>
       </div>

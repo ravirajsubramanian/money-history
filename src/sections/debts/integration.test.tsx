@@ -300,7 +300,7 @@ describe('debts UI flow', () => {
     expect(store.debts[0].currency).toBe('INR')
   })
 
-  it('refuses an edit that would strand a recorded payment', async () => {
+  it('gates the edit save with a hint when a payment would be stranded', async () => {
     const store = mount((s) => <InvestmentsPage store={s} />, { router: true })
     seedBank(store)
     const debtId = addDebtViaStore(store)
@@ -313,19 +313,30 @@ describe('debts UI flow', () => {
     })
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit Home mortgage' }))
+    // Valid as opened: the hint is gone and the save button is enabled.
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled()
+    expect(screen.queryByText('Still needed:')).not.toBeInTheDocument()
+
+    // Moving the start date past the recorded payment is refused before
+    // the click: the button is gated and the hint names the rule.
     fireEvent.change(screen.getByLabelText('Start date'), {
       target: { value: '2024-03-01' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
-
-    await waitFor(() => {
-      expect(screen.getByText(/start date cannot move past them/)).toBeInTheDocument()
-    })
-    // The debt is unchanged and the modal stays open.
-    expect(store.debts[0].startDate).toBe('2024-01-01')
+    expect(
+      screen.getByText(/start date cannot move past them/),
+    ).toBeInTheDocument()
     expect(
       screen.getByRole('button', { name: 'Save changes' }),
-    ).toBeInTheDocument()
+    ).toBeDisabled()
+
+    // Moving it back clears the hint and re-enables the save.
+    fireEvent.change(screen.getByLabelText('Start date'), {
+      target: { value: '2024-01-01' },
+    })
+    expect(screen.queryByText('Still needed:')).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Save changes' }),
+    ).toBeEnabled()
   })
 
   it('deletes a debt and undoes the deletion', async () => {
@@ -349,6 +360,82 @@ describe('debts UI flow', () => {
 
     expect(store.netWorth).toBe(10_000 - 100_000)
     expect(screen.getByText(/1 debt/)).toBeInTheDocument()
+  })
+})
+
+describe('form validation hints', () => {
+  beforeEach(() => localStorage.clear())
+
+  it('lists what the gated Add Debt button is still waiting for', () => {
+    mount((s) => <InvestmentsPage store={s} />, { router: true })
+
+    fireEvent.click(screen.getByRole('button', { name: '+ Add Debt' }))
+    const addBtn = screen.getByRole('button', { name: 'Add debt' })
+    expect(addBtn).toBeDisabled()
+    expect(screen.getByText('Still needed:')).toBeInTheDocument()
+    expect(screen.getByText('The debt name is required.')).toBeInTheDocument()
+    expect(
+      screen.getByText('Enter the original amount as a number.'),
+    ).toBeInTheDocument()
+
+    // The name is filled; only the amount reason is left.
+    fireEvent.change(screen.getByLabelText('Name *'), {
+      target: { value: 'Home mortgage' },
+    })
+    expect(
+      screen.queryByText('The debt name is required.'),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByText('Enter the original amount as a number.'),
+    ).toBeInTheDocument()
+
+    // A non-positive amount gets its own reason.
+    fireEvent.change(screen.getByLabelText('Original amount *'), {
+      target: { value: '0' },
+    })
+    expect(
+      screen.getByText('The original amount must be greater than zero.'),
+    ).toBeInTheDocument()
+
+    // Once valid, the hint is gone and the button is enabled.
+    fireEvent.change(screen.getByLabelText('Original amount *'), {
+      target: { value: '100000' },
+    })
+    expect(screen.queryByText('Still needed:')).not.toBeInTheDocument()
+    expect(addBtn).toBeEnabled()
+  })
+
+  it('explains why the Pay button is gated on an overpayment', () => {
+    const store = mount((s) => <InvestmentsPage store={s} />, {
+      router: true,
+    })
+    seedBank(store)
+    addDebtViaStore(store)
+
+    // Pre-filled with the balance: valid as opened, no hint.
+    fireEvent.click(screen.getByRole('button', { name: 'Pay Home mortgage' }))
+    expect(screen.queryByText('Still needed:')).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Pay in full' }),
+    ).toBeEnabled()
+
+    // Above the balance: the hint names the rule and the button is gated.
+    fireEvent.change(screen.getByLabelText(/Payment amount/), {
+      target: { value: '150000' },
+    })
+    expect(
+      screen.getByText(
+        'The payment amount cannot be more than the outstanding balance.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Pay part' })).toBeDisabled()
+
+    // Back to a part payment: the hint is gone.
+    fireEvent.change(screen.getByLabelText(/Payment amount/), {
+      target: { value: '20000' },
+    })
+    expect(screen.queryByText('Still needed:')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Pay part' })).toBeEnabled()
   })
 })
 

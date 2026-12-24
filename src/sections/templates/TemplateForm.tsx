@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { Modal } from '../../ui/Modal'
+import { FormIncomplete } from '../../ui/FormIncomplete'
 import { useReopen } from '../../core/reopen'
 import { useRoutePath } from '../../core/routePath'
 import {
   TemplateFields,
   emptyTemplateValues,
   toPayload,
-  canSaveTemplate,
+  missingReasonsForTemplate,
   type TemplateFormValues,
 } from './TemplateFields'
 import { StoreApi } from '../../core/useStore'
@@ -21,6 +22,7 @@ export const TemplateForm = ({ store }: Props) => {
   const [values, setValues] = useState<TemplateFormValues>(emptyTemplateValues)
   const [error, setError] = useState<string | null>(null)
   const routePath = useRoutePath()
+  const missing = missingReasonsForTemplate(values)
 
   const openAdd = () => {
     setValues(emptyTemplateValues)
@@ -74,6 +76,8 @@ export const TemplateForm = ({ store }: Props) => {
 
         {error && <div className="error-banner">{error}</div>}
 
+        <FormIncomplete reasons={missing} />
+
         <div className="modal-actions">
           <button className="btn ghost" onClick={() => setOpen(false)}>
             Cancel
@@ -81,7 +85,7 @@ export const TemplateForm = ({ store }: Props) => {
           <button
             className="btn primary"
             onClick={save}
-            disabled={!canSaveTemplate(values)}
+            disabled={missing.length > 0}
           >
             Create template
           </button>

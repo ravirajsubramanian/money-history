@@ -226,6 +226,31 @@ describe('real-estate store flow', () => {
 describe('real-estate UI flow', () => {
   beforeEach(() => localStorage.clear())
 
+  it('gates the add form with a Still needed hint that clears when filled', () => {
+    const store = mount((s) => <InvestmentsPage store={s} />, { router: true })
+    seedBank(store)
+
+    fireEvent.click(screen.getByRole('button', { name: '+ Add Investment' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Real estate' }))
+    const addBtn = screen.getByRole('button', { name: 'Add property' })
+    expect(addBtn).toBeDisabled()
+    expect(screen.getByText('Still needed:')).toBeInTheDocument()
+    expect(screen.getByText('The property name is required.')).toBeInTheDocument()
+    expect(
+      screen.getByText('Enter the purchase price as a number.'),
+    ).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Name *'), {
+      target: { value: 'Apartment at Whitefield' },
+    })
+    fireEvent.change(screen.getByLabelText('Purchase price *'), {
+      target: { value: '4500000' },
+    })
+
+    expect(screen.queryByText('Still needed:')).not.toBeInTheDocument()
+    expect(addBtn).toBeEnabled()
+  })
+
   it('adds a property from the add-investment flow', async () => {
     const store = mount((s) => <InvestmentsPage store={s} />, { router: true })
     seedBank(store)
@@ -274,6 +299,44 @@ describe('real-estate UI flow', () => {
       const inv = store.investments[0]
       expect(inv.type === 'real_estate' && inv.currentValue).toBe(5_200_000)
     })
+  })
+
+  it('gates the Update value modal and explains what is still needed', async () => {
+    const store = mount((s) => <InvestmentsPage store={s} />, { router: true })
+    seedBank(store)
+    openAndFill(store)
+    fireEvent.click(screen.getByRole('button', { name: 'Add property' }))
+    await waitFor(() => expect(store.investments).toHaveLength(1))
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Update value of Apartment at Whitefield' }),
+    )
+    // A negative value is wrong: the reason names the rule and the save
+    // stays gated.
+    const updateBtn = screen.getByRole('button', { name: 'Update value' })
+    fireEvent.change(screen.getByLabelText('Current value *'), {
+      target: { value: '-1' },
+    })
+    expect(updateBtn).toBeDisabled()
+    expect(screen.getByText('Still needed:')).toBeInTheDocument()
+    expect(
+      screen.getByText('The current value must be zero or greater.'),
+    ).toBeInTheDocument()
+
+    // A non-numeric entry is missing instead.
+    fireEvent.change(screen.getByLabelText('Current value *'), {
+      target: { value: '' },
+    })
+    expect(
+      screen.getByText('Enter the current value as a number.'),
+    ).toBeInTheDocument()
+
+    // A valid value clears the hint and re-enables the save.
+    fireEvent.change(screen.getByLabelText('Current value *'), {
+      target: { value: '5200000' },
+    })
+    expect(screen.queryByText('Still needed:')).not.toBeInTheDocument()
+    expect(updateBtn).toBeEnabled()
   })
 
   it('deletes a property and undoes the deletion', async () => {

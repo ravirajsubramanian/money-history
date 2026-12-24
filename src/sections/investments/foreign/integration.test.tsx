@@ -131,6 +131,31 @@ describe('foreign-holding store flow', () => {
 describe('foreign-holding UI flow', () => {
   beforeEach(() => localStorage.clear())
 
+  it('gates the add form with a Still needed hint that clears when filled', () => {
+    mount((s) => <InvestmentsPage store={s} />)
+
+    fireEvent.click(screen.getByRole('button', { name: '+ Add Investment' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Equity' }))
+    fireEvent.click(screen.getByRole('button', { name: 'RSU' }))
+    const addBtn = screen.getByRole('button', { name: 'Add investment' })
+    expect(addBtn).toBeDisabled()
+    expect(screen.getByText('Still needed:')).toBeInTheDocument()
+    expect(screen.getByText('The holding name is required.')).toBeInTheDocument()
+    expect(
+      screen.getByText('Enter the current value as a number.'),
+    ).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Name *'), {
+      target: { value: 'Acme RSUs' },
+    })
+    fireEvent.change(screen.getByLabelText('Current value *'), {
+      target: { value: '12500' },
+    })
+
+    expect(screen.queryByText('Still needed:')).not.toBeInTheDocument()
+    expect(addBtn).toBeEnabled()
+  })
+
   it('adds an RSU holding from the InvestmentForm', async () => {
     const store = mount((s) => <InvestmentsPage store={s} />)
 
@@ -186,6 +211,44 @@ describe('foreign-holding UI flow', () => {
       const inv = store.investments[0]
       expect(inv.type === 'rsu' && inv.currentValue).toBe(20_000)
     })
+  })
+
+  it('gates the Update value modal and explains what is still needed', async () => {
+    const store = mount((s) => <InvestmentsPage store={s} />)
+
+    openAndFill()
+    fireEvent.click(screen.getByRole('button', { name: 'Add investment' }))
+    await waitFor(() => expect(store.investments).toHaveLength(1))
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Update value of Acme RSUs' }),
+    )
+    // A negative value is wrong: the reason names the rule and the save
+    // stays gated.
+    const updateBtn = screen.getByRole('button', { name: 'Update value' })
+    fireEvent.change(screen.getByLabelText('Current value *'), {
+      target: { value: '-1' },
+    })
+    expect(updateBtn).toBeDisabled()
+    expect(screen.getByText('Still needed:')).toBeInTheDocument()
+    expect(
+      screen.getByText('The current value must be zero or greater.'),
+    ).toBeInTheDocument()
+
+    // A non-numeric entry is missing instead.
+    fireEvent.change(screen.getByLabelText('Current value *'), {
+      target: { value: '' },
+    })
+    expect(
+      screen.getByText('Enter the current value as a number.'),
+    ).toBeInTheDocument()
+
+    // A valid value clears the hint and re-enables the save.
+    fireEvent.change(screen.getByLabelText('Current value *'), {
+      target: { value: '20000' },
+    })
+    expect(screen.queryByText('Still needed:')).not.toBeInTheDocument()
+    expect(updateBtn).toBeEnabled()
   })
 
   it('deletes a holding and undoes the deletion', async () => {

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Modal } from '../../ui/Modal'
+import { FormIncomplete } from '../../ui/FormIncomplete'
 import { StoreApi } from '../../core/useStore'
 import { useReopen } from '../../core/reopen'
 import { useRoutePath } from '../../core/routePath'
@@ -43,12 +44,15 @@ export const AccountForm = ({ store }: Props) => {
     setOpen(true)
   }
 
-  const canSave = name.trim().length > 0
+  // The single source of truth for the save gate; the form only requires
+  // the name, so that is the only reason ever listed.
+  const missing: string[] =
+    name.trim().length === 0 ? ['Account name is required.'] : []
 
   const routePath = useRoutePath()
 
   const save = () => {
-    if (!canSave) {
+    if (missing.length > 0) {
       setError('Account name is required.')
       return
     }
@@ -162,11 +166,16 @@ export const AccountForm = ({ store }: Props) => {
           />
         </div>
         {error && <div className="error-banner">{error}</div>}
+        <FormIncomplete reasons={missing} />
         <div className="modal-actions">
           <button className="btn ghost" onClick={() => setOpen(false)}>
             Cancel
           </button>
-          <button className="btn primary" onClick={save} disabled={!canSave}>
+          <button
+            className="btn primary"
+            onClick={save}
+            disabled={missing.length > 0}
+          >
             Add account
           </button>
         </div>

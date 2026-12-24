@@ -27,30 +27,50 @@ interface Props {
 
 // A recurring deposit pays a monthly amount over a whole number of months;
 // the maturity date is derived, like the lock-ins'.
-export const canSaveRecurringDeposit = (
+// One short reason per missing or wrong field — the single source of truth
+// for the save gate; canSaveRecurringDeposit is derived from it.
+export const missingRecurringDeposit = (
   values: InvestmentFormValues,
-): boolean => {
+): string[] => {
+  const missing: string[] = []
+  if (values.name.trim().length === 0) {
+    missing.push('The deposit name is required.')
+  }
   const monthly = parseFloat(values.monthlyAmount)
-  // Number() keeps '1.5' as 1.5 so the Number.isInteger check rejects a
-  // fractional term instead of parseInt silently truncating it to 1.
+  if (!Number.isFinite(monthly)) {
+    missing.push('Enter the monthly amount as a number.')
+  } else if (monthly <= 0) {
+    missing.push('The monthly amount must be greater than zero.')
+  }
+  // Number() keeps '1.5' as 1.5 so a fractional term is named instead of
+  // parseInt silently truncating it to 1.
   const months =
     values.termMonths.trim() === '' ? NaN : Number(values.termMonths)
+  if (!Number.isInteger(months) || months <= 0) {
+    missing.push('The term must be a whole number of months greater than zero.')
+  }
+  if (values.fundingAccountId === '') {
+    missing.push('Choose the bank account that funds the deposit.')
+  }
   const rate =
     values.interestRatePct.trim() === ''
       ? NaN
       : parseFloat(values.interestRatePct)
-  return (
-    values.name.trim().length > 0 &&
-    Number.isFinite(monthly) &&
-    monthly > 0 &&
-    Number.isInteger(months) &&
-    months > 0 &&
-    values.fundingAccountId !== '' &&
-    Number.isFinite(rate) &&
-    rate >= 0 &&
-    values.startDate !== ''
-  )
+  if (!Number.isFinite(rate)) {
+    missing.push('Enter the interest rate as a number.')
+  } else if (rate < 0) {
+    missing.push('The interest rate must be zero or greater.')
+  }
+  if (values.startDate === '') {
+    missing.push('The start date is required.')
+  }
+  return missing
 }
+
+// The form is ready to save when nothing is missing.
+export const canSaveRecurringDeposit = (
+  values: InvestmentFormValues,
+): boolean => missingRecurringDeposit(values).length === 0
 
 export const recurringDepositPayload = (
   values: InvestmentFormValues,

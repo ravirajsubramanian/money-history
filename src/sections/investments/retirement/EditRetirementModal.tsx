@@ -3,11 +3,12 @@
 // fields (validated by the store); the id, type and currency never change.
 import { useState } from 'react'
 import { Modal } from '../../../ui/Modal'
+import { FormIncomplete } from '../../../ui/FormIncomplete'
 import type { StoreApi } from '../../../core/useStore'
 import type { InvestmentFormValues } from '../types'
 import {
   RetirementFields,
-  canSaveRetirement,
+  missingRetirement,
   retirementPayload,
   formValuesFromInvestment,
 } from './RetirementFields'
@@ -31,6 +32,9 @@ export const EditRetirementModal = ({ store, inv, onClose }: Props) => {
   const bankAccounts = store.accounts.filter(
     (a) => a.accountType === 'savings',
   )
+
+  // The single source of truth for the save gate.
+  const missing = missingRetirement(values)
 
   const save = () => {
     try {
@@ -62,6 +66,8 @@ export const EditRetirementModal = ({ store, inv, onClose }: Props) => {
 
       {error && <div className="error-banner">{error}</div>}
 
+      <FormIncomplete reasons={missing} />
+
       <div className="modal-actions">
         <button className="btn ghost" onClick={onClose}>
           Cancel
@@ -69,7 +75,7 @@ export const EditRetirementModal = ({ store, inv, onClose }: Props) => {
         <button
           className="btn primary"
           onClick={save}
-          disabled={!canSaveRetirement(values)}
+          disabled={missing.length > 0}
         >
           Save changes
         </button>

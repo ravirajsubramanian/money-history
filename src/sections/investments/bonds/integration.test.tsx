@@ -312,6 +312,48 @@ describe('bond store flow', () => {
 describe('bonds UI flow', () => {
   beforeEach(() => localStorage.clear())
 
+  it('gates the add form with a Still needed hint that clears when filled', () => {
+    const store = mount((s) => <InvestmentsPage store={s} />, { router: true })
+    seedBank(store)
+
+    fireEvent.click(screen.getByRole('button', { name: '+ Add Investment' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Fixed income' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Bond' }))
+    const addBtn = screen.getByRole('button', { name: 'Add bond' })
+    expect(addBtn).toBeDisabled()
+    expect(screen.getByText('Still needed:')).toBeInTheDocument()
+    expect(screen.getByText('The bond name is required.')).toBeInTheDocument()
+    expect(
+      screen.getByText('The maturity date is required.'),
+    ).toBeInTheDocument()
+
+    const bankId = store.accounts.find((a) => a.accountType === 'savings')!.id
+    fireEvent.change(screen.getByLabelText('Name *'), {
+      target: { value: 'Govt Bond 2029' },
+    })
+    fireEvent.change(screen.getByLabelText('Face value / unit *'), {
+      target: { value: '1000' },
+    })
+    fireEvent.change(screen.getByLabelText('Coupon rate % p.a. *'), {
+      target: { value: '7.5' },
+    })
+    fireEvent.change(screen.getByLabelText('Maturity date *'), {
+      target: { value: '2029-01-15' },
+    })
+    fireEvent.change(screen.getByLabelText('Funded from (bank account) *'), {
+      target: { value: bankId },
+    })
+    fireEvent.change(screen.getByLabelText('Initial units *'), {
+      target: { value: '10' },
+    })
+    fireEvent.change(screen.getByLabelText('Buy price / unit *'), {
+      target: { value: '1000' },
+    })
+
+    expect(screen.queryByText('Still needed:')).not.toBeInTheDocument()
+    expect(addBtn).toBeEnabled()
+  })
+
   it('adds a bond from the add-investment flow', async () => {
     const store = mount((s) => <InvestmentsPage store={s} />, { router: true })
     const bankId = seedBank(store)
@@ -412,6 +454,53 @@ describe('bonds UI flow', () => {
     const suggested = screen.getByRole('button', { name: /₹750/ })
     fireEvent.click(suggested)
     expect(screen.getByLabelText('Coupon amount *')).toHaveValue(750)
+  })
+
+  it('gates the transaction modal and explains what is still needed', async () => {
+    const store = mount((s) => <InvestmentsPage store={s} />, { router: true })
+    seedBank(store)
+    openAndFillBond(store)
+    fireEvent.click(screen.getByRole('button', { name: 'Add bond' }))
+    await waitFor(() => expect(store.investments).toHaveLength(1))
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Record transaction for Govt Bond 2029' }),
+    )
+    // Opened on the Coupon kind: the amount and the bank account are
+    // missing, and each shows as its own reason.
+    const recordBtn = screen.getByRole('button', {
+      name: 'Record transaction',
+    })
+    expect(recordBtn).toBeDisabled()
+    expect(screen.getByText('Still needed:')).toBeInTheDocument()
+    expect(
+      screen.getByText('Enter the coupon amount as a number.'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Choose the bank account the payment lands in.',
+      ),
+    ).toBeInTheDocument()
+
+    // Naming the account leaves only the amount reason.
+    fireEvent.change(screen.getByLabelText('Paid to (bank account) *'), {
+      target: { value: store.accounts[0].id },
+    })
+    expect(
+      screen.queryByText(
+        'Choose the bank account the payment lands in.',
+      ),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByText('Enter the coupon amount as a number.'),
+    ).toBeInTheDocument()
+
+    // The amount completes the form: the hint clears and the gate opens.
+    fireEvent.change(screen.getByLabelText('Coupon amount *'), {
+      target: { value: '750' },
+    })
+    expect(screen.queryByText('Still needed:')).not.toBeInTheDocument()
+    expect(recordBtn).toBeEnabled()
   })
 
   it('deletes a bond transaction with undo', async () => {

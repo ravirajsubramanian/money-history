@@ -3,6 +3,7 @@
 // own; this is the only way it moves after creation.
 import { useState } from 'react'
 import { Modal } from '../../../ui/Modal'
+import { FormIncomplete } from '../../../ui/FormIncomplete'
 import { formatCurrency } from '../../../shared/format'
 import type { ForeignHoldingInvestment } from './types'
 
@@ -21,7 +22,14 @@ export const ForeignValueModal = ({
   const [error, setError] = useState<string | null>(null)
 
   const amount = parseFloat(value)
-  const canSave = Number.isFinite(amount) && amount >= 0
+  // One short reason per missing or wrong field — the single source of
+  // truth for the save gate.
+  const missing: string[] = []
+  if (!Number.isFinite(amount)) {
+    missing.push('Enter the current value as a number.')
+  } else if (amount < 0) {
+    missing.push('The current value must be zero or greater.')
+  }
 
   const save = () => {
     if (!Number.isFinite(amount) || amount < 0) {
@@ -55,11 +63,16 @@ export const ForeignValueModal = ({
         />
       </div>
       {error && <div className="error-banner">{error}</div>}
+      <FormIncomplete reasons={missing} />
       <div className="modal-actions">
         <button className="btn ghost" onClick={onClose}>
           Cancel
         </button>
-        <button className="btn primary" onClick={save} disabled={!canSave}>
+        <button
+          className="btn primary"
+          onClick={save}
+          disabled={missing.length > 0}
+        >
           Update value
         </button>
       </div>

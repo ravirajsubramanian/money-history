@@ -327,6 +327,17 @@ need that section's folder plus `shared/` and `core/types.ts`.
   classified — equity funds use the 12-month short-term cut-off, debt and
   gold funds the 36-month one.
 
+## Form Validation
+
+- Every form's primary button is gated off until the form is valid, and a
+  disabled button alone reads as broken. A gated button is therefore paired
+  with a **"Still needed" hint** (`src/ui/FormIncomplete.tsx`) rendered just
+  above the actions: a live list of exactly which fields are missing or wrong
+  (e.g. a credit-card bill needs a negative amount). The reasons list is the
+  single source of truth — the button's `disabled` state is derived from it.
+  Disabled buttons are also styled distinctly (`opacity`, `not-allowed`
+  cursor) in `src/styles.css`.
+
 ## Working Notes
 
 - This is a personal, single-user tool. Keep it simple.

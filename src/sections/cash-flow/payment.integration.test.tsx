@@ -459,4 +459,90 @@ describe('external payee payments', () => {
       ])
     })
   })
+
+  it('gates the Record button with a "Still needed" hint that clears when the form is valid', async () => {
+    const store = mount((s) => <CashFlowPage store={s} />, { router: true })
+    seedAccounts(store)
+
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: /\+ Record Action/ }))
+    })
+    act(() => {
+      fireEvent.click(
+        screen.getByRole('button', { name: /Pay external payee/ }),
+      )
+    })
+
+    const record = () => screen.getByRole('button', { name: /^Record$/ })
+    expect(record()).toBeDisabled()
+    expect(screen.getByText('Still needed:')).toBeInTheDocument()
+    expect(
+      screen.getByText('Amount must be a number.'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Choose the account to pay from.'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Enter the payee name.')).toBeInTheDocument()
+
+    // Filling the missing fields removes exactly those reasons and enables
+    // the button.
+    act(() => {
+      fireEvent.change(screen.getByLabelText(/Amount \*/), {
+        target: { value: '15000' },
+      })
+      const from = screen.getByLabelText('Paid from') as HTMLSelectElement
+      fireEvent.change(from, {
+        target: {
+          value:
+            [...from.options].find((o) => o.textContent?.trim() === 'Bank Account 2')
+              ?.value ?? '',
+        },
+      })
+      fireEvent.change(screen.getByLabelText(/Payee \*/), {
+        target: { value: 'Landlord' },
+      })
+    })
+
+    expect(record()).not.toBeDisabled()
+    expect(screen.queryByText('Still needed:')).toBeNull()
+  })
+
+  it('gates the edit modal Save button with the reason list and clears it on fix', async () => {
+    const store = mount((s) => <CashFlowPage store={s} />, { router: true })
+    seedAccounts(store)
+
+    await recordPayment(store, { amount: '15000', payee: 'Landlord' })
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: 'Edit Paid Landlord' }),
+      ).toBeInTheDocument()
+    })
+    act(() => {
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Edit Paid Landlord' }),
+      )
+    })
+
+    const save = () =>
+      screen.getByRole('button', { name: /Save changes/ })
+    expect(save()).not.toBeDisabled()
+
+    // Clearing the payee gates Save and explains why.
+    act(() => {
+      fireEvent.change(screen.getByLabelText(/Payee \*/), {
+        target: { value: '' },
+      })
+    })
+    expect(save()).toBeDisabled()
+    expect(screen.getByText('Still needed:')).toBeInTheDocument()
+    expect(screen.getByText('Enter the payee name.')).toBeInTheDocument()
+
+    act(() => {
+      fireEvent.change(screen.getByLabelText(/Payee \*/), {
+        target: { value: 'Landlord' },
+      })
+    })
+    expect(save()).not.toBeDisabled()
+    expect(screen.queryByText('Still needed:')).toBeNull()
+  })
 })

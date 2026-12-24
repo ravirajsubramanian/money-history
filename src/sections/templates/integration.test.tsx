@@ -7,6 +7,7 @@ import {
   waitFor,
   act,
   cleanup,
+  within,
 } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import  { CashFlowPage } from '../../sections/cash-flow/CashFlowPage'
@@ -567,5 +568,74 @@ describe('CashFlowPage recurring template flow', () => {
     await waitFor(() => {
       expect(screen.getByText('Monthly on the 15 · ₹3,000.00')).toBeInTheDocument()
     })
+  })
+
+  it('gates the credit-card-bill template on a negative amount and a selected card', async () => {
+    const store = await mount((s) => <CashFlowPage store={s} />)
+    let cardId = ''
+    act(() => {
+      cardId = store.addAccount({
+        name: 'Amazon Pay ICICI',
+        bank: 'ICICI',
+        currency: 'INR',
+        openingBalance: 0,
+        accountType: 'credit_card',
+      }).id
+    })
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Recurring template/i }))
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Credit card bill' }))
+    })
+
+    // A positive bill amount (the natural instinct for a "payment") keeps the
+    // Create button disabled — and visibly so: the "Still needed" hint says
+    // the amount must be negative and the card is still missing.
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText(/Amount/), {
+        target: { value: '2500' },
+      })
+    })
+    expect(screen.getByRole('button', { name: 'Create template' })).toBeDisabled()
+    // Scope to the "Still needed" hint (role=status) — the field itself also
+    // carries a muted note about the negative amount.
+    let hint = screen.getByRole('status')
+    expect(
+      within(hint).getByText(/Enter the bill as a negative amount/),
+    ).toBeInTheDocument()
+    expect(
+      within(hint).getByText(/Choose the credit card the bill is for/),
+    ).toBeInTheDocument()
+
+    // A negative amount is not enough either: the hint drops the amount
+    // reason and keeps asking for the card.
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText(/Amount/), {
+        target: { value: '-2500' },
+      })
+    })
+    expect(screen.getByRole('button', { name: 'Create template' })).toBeDisabled()
+    hint = screen.getByRole('status')
+    expect(
+      within(hint).queryByText(/Enter the bill as a negative amount/),
+    ).not.toBeInTheDocument()
+    expect(
+      within(hint).getByText(/Choose the credit card the bill is for/),
+    ).toBeInTheDocument()
+
+    // Selecting the card enables the button, the hint clears and the
+    // template saves.
+    await act(async () => {
+      const select = screen.getByLabelText(/Credit card/) as HTMLSelectElement
+      fireEvent.change(select, { target: { value: cardId } })
+    })
+    expect(screen.getByRole('button', { name: 'Create template' })).toBeEnabled()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Create template' }))
+    })
+    expect(store.templates.some((t) => t.type === 'creditBill' && t.amount === -2500)).toBe(true)
   })
 })

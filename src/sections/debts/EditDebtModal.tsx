@@ -3,6 +3,8 @@
 // by the store); the id, currency and payment history never change.
 import { useState } from 'react'
 import { Modal } from '../../ui/Modal'
+import { FormIncomplete } from '../../ui/FormIncomplete'
+import { debtPaid } from './logic'
 import type { StoreApi } from '../../core/useStore'
 import { debtCategoryLabel } from '../../shared/labels'
 import type { AddDebtPayload, Debt, DebtCategory } from './types'
@@ -37,8 +39,45 @@ export const EditDebtModal = ({ store, debt, onClose }: Props) => {
   const [error, setError] = useState<string | null>(null)
 
   const amt = parseFloat(amount)
-  const canSave =
-    name.trim().length > 0 && Number.isFinite(amt) && amt > 0 && startDate !== ''
+  // The single source of truth for the save gate: mirrors the rules
+  // validateUpdateDebt enforces (via validateAddDebt plus the payment-
+  // history checks), so a refused edit is explained before the click.
+  const missing: string[] = []
+  if (name.trim().length === 0) {
+    missing.push('The debt name is required.')
+  }
+  if (!Number.isFinite(amt)) {
+    missing.push('Enter the original amount as a number.')
+  } else if (amt <= 0) {
+    missing.push('The original amount must be greater than zero.')
+  }
+  if (startDate === '') {
+    missing.push('The start date is required.')
+  }
+  const emi = parseFloat(emiAmount)
+  if (
+    emiAmount.trim() !== '' &&
+    (!Number.isFinite(emi) || emi <= 0)
+  ) {
+    missing.push(
+      'The EMI amount must be greater than zero, or leave it empty for no EMI.',
+    )
+  }
+  if (completionDate && completionDate < startDate) {
+    missing.push(
+      'The loan completion date cannot be before the start date.',
+    )
+  }
+  if (debt.payments.some((p) => p.date < startDate)) {
+    missing.push(
+      'Payments were recorded before this date — the start date cannot move past them.',
+    )
+  }
+  if (Number.isFinite(amt) && amt > 0 && amt < debtPaid(debt)) {
+    missing.push(
+      'The original amount cannot be less than what has already been repaid.',
+    )
+  }
 
   const save = () => {
     try {
@@ -181,6 +220,8 @@ export const EditDebtModal = ({ store, debt, onClose }: Props) => {
 
       {error && <div className="error-banner">{error}</div>}
 
+      <FormIncomplete reasons={missing} />
+
       <div className="modal-actions">
         <button className="btn ghost" onClick={onClose}>
           Cancel
@@ -188,7 +229,7 @@ export const EditDebtModal = ({ store, debt, onClose }: Props) => {
         <button
           className="btn primary"
           onClick={save}
-          disabled={!canSave}
+          disabled={missing.length > 0}
         >
           Save changes
         </button>

@@ -22,22 +22,40 @@ interface Props {
   brokerAccounts: Account[]
 }
 
-// The form is ready to save when the name, a positive principal, a funding
-// account, the interest rate and both dates are filled in.
-export const canSaveFixedDeposit = (values: InvestmentFormValues): boolean => {
+// One short reason per missing or wrong field — the single source of
+// truth for the save gate; canSaveFixedDeposit is derived from it.
+export const missingFixedDeposit = (
+  values: InvestmentFormValues,
+): string[] => {
+  const missing: string[] = []
+  if (values.name.trim().length === 0) {
+    missing.push('The deposit name is required.')
+  }
   const amt = parseFloat(values.principal)
+  if (!Number.isFinite(amt)) {
+    missing.push('Enter the principal as a number.')
+  } else if (amt <= 0) {
+    missing.push('The principal must be greater than zero.')
+  }
+  if (values.fundingAccountId === '') {
+    missing.push('Choose the bank account that funds the deposit.')
+  }
   const rate =
     values.interestRatePct.trim() === '' ? NaN : parseFloat(values.interestRatePct)
-  return (
-    values.name.trim().length > 0 &&
-    Number.isFinite(amt) &&
-    amt > 0 &&
-    values.fundingAccountId !== '' &&
-    Number.isFinite(rate) &&
-    rate >= 0 &&
-    values.maturityDate !== ''
-  )
+  if (!Number.isFinite(rate)) {
+    missing.push('Enter the interest rate as a number.')
+  } else if (rate < 0) {
+    missing.push('The interest rate must be zero or greater.')
+  }
+  if (values.maturityDate === '') {
+    missing.push('The maturity date is required.')
+  }
+  return missing
 }
+
+// The form is ready to save when nothing is missing.
+export const canSaveFixedDeposit = (values: InvestmentFormValues): boolean =>
+  missingFixedDeposit(values).length === 0
 
 export const fixedDepositPayload = (
   values: InvestmentFormValues,

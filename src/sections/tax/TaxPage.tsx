@@ -17,6 +17,7 @@ import type {
   AdvanceTaxPayment,
 } from './types'
 import { Modal } from '../../ui/Modal'
+import { FormIncomplete } from '../../ui/FormIncomplete'
 import {
   financialYearOf,
   gainsIncludeForeignCurrencies,
@@ -137,8 +138,14 @@ export const TaxPage = ({ store }: { store: StoreApi }) => {
     })
   }
 
-  const canSaveSettings =
-    Number.isFinite(parsedSlab) && parsedSlab >= 0 && parsedSlab <= 100
+  // What the settings form still needs: the single source of truth for the
+  // save gate — the reasons mirror validateUpdateTaxSettings.
+  const settingsMissing: string[] = []
+  if (!Number.isFinite(parsedSlab)) {
+    settingsMissing.push('Enter the current slab rate.')
+  } else if (parsedSlab < 0 || parsedSlab > 100) {
+    settingsMissing.push('Slab rate must be between 0 and 100%.')
+  }
 
   const savePayment = () => {
     const payload = {
@@ -172,32 +179,45 @@ export const TaxPage = ({ store }: { store: StoreApi }) => {
     }
   }
 
-  // Whether the manual-gain form can be submitted: the year is well-formed
-  // and the fields of the chosen kind hold finite numbers.
-  const canSaveGain = (() => {
-    if (!isValidFinancialYear(gainFy.trim())) return false
-    if (gainKind === 'foreign_stock') {
-      const st = parseFloat(gainShortTerm || '0')
-      const lt = parseFloat(gainLongTerm || '0')
-      return (
-        Number.isFinite(st) && Number.isFinite(lt) && (st !== 0 || lt !== 0)
+  // What the manual-gain form still needs: the single source of truth for
+  // the save gate — the reasons mirror validateAddManualGain for the
+  // chosen kind.
+  const gainMissing: string[] = []
+  if (!isValidFinancialYear(gainFy.trim())) {
+    gainMissing.push(
+      'Financial year must look like 2025-26 (April to March).',
+    )
+  }
+  if (gainKind === 'foreign_stock') {
+    const st = parseFloat(gainShortTerm || '0')
+    const lt = parseFloat(gainLongTerm || '0')
+    if (st === 0 && lt === 0) {
+      gainMissing.push(
+        'Enter the short-term or long-term gain amount (at least one, non-zero).',
       )
     }
-    if (gainKind === 'intraday') {
-      const amt = parseFloat(gainAmount)
-      return Number.isFinite(amt) && amt !== 0
+  } else if (gainKind === 'intraday') {
+    const amt = parseFloat(gainAmount)
+    if (!Number.isFinite(amt) || amt === 0) {
+      gainMissing.push(
+        'Enter the intraday gain or loss (a non-zero amount).',
+      )
+    }
+  } else {
+    if (!gainLabel.trim()) {
+      gainMissing.push('Describe what the interest or gain is.')
     }
     const amt = parseFloat(gainAmount)
+    if (!Number.isFinite(amt) || amt === 0) {
+      gainMissing.push(
+        'Enter the interest or gain amount (a non-zero amount).',
+      )
+    }
     const rate = parseFloat(gainTaxRate)
-    return (
-      gainLabel.trim().length > 0 &&
-      Number.isFinite(amt) &&
-      amt !== 0 &&
-      Number.isFinite(rate) &&
-      rate >= 0 &&
-      rate <= 100
-    )
-  })()
+    if (!Number.isFinite(rate) || rate < 0 || rate > 100) {
+      gainMissing.push('Tax rate must be between 0 and 100%.')
+    }
+  }
 
   const saveGain = () => {
     const payload: AddManualGainPayload =
@@ -273,10 +293,17 @@ export const TaxPage = ({ store }: { store: StoreApi }) => {
     setGainTaxRate(d.taxRatePct)
   })
 
-  const canSavePayment =
-    isValidFinancialYear(fy.trim()) &&
-    Number.isFinite(parseFloat(amount)) &&
-    parseFloat(amount) > 0
+  // What the advance-tax form still needs: the single source of truth for
+  // the save gate — the reasons mirror validateAdvanceTax.
+  const paymentMissing: string[] = []
+  if (!isValidFinancialYear(fy.trim())) {
+    paymentMissing.push(
+      'Financial year must look like 2025-26 (April to March).',
+    )
+  }
+  if (!Number.isFinite(parseFloat(amount)) || parseFloat(amount) <= 0) {
+    paymentMissing.push('Advance tax must be greater than zero.')
+  }
 
   return (
     <div className="page">
@@ -325,10 +352,11 @@ export const TaxPage = ({ store }: { store: StoreApi }) => {
           </p>
         </div>
         {settingsError && <div className="error-banner">{settingsError}</div>}
+        <FormIncomplete reasons={settingsMissing} />
         <button
           className="btn primary"
           onClick={saveSettings}
-          disabled={!canSaveSettings}
+          disabled={settingsMissing.length > 0}
         >
           Save settings
         </button>
@@ -582,10 +610,11 @@ export const TaxPage = ({ store }: { store: StoreApi }) => {
           </div>
         )}
         {gainError && <div className="error-banner">{gainError}</div>}
+        <FormIncomplete reasons={gainMissing} />
         <button
           className="btn primary"
           onClick={saveGain}
-          disabled={!canSaveGain}
+          disabled={gainMissing.length > 0}
         >
           Record gain
         </button>
@@ -657,10 +686,11 @@ export const TaxPage = ({ store }: { store: StoreApi }) => {
           />
         </div>
         {paymentError && <div className="error-banner">{paymentError}</div>}
+        <FormIncomplete reasons={paymentMissing} />
         <button
           className="btn primary"
           onClick={savePayment}
-          disabled={!canSavePayment}
+          disabled={paymentMissing.length > 0}
         >
           Record advance tax
         </button>

@@ -2,6 +2,7 @@
 // and the proceeds are paid into a bank account.
 import { useState } from 'react'
 import { Modal } from '../../../ui/Modal'
+import { FormIncomplete } from '../../../ui/FormIncomplete'
 import { goldItemValue } from './logic'
 import { formatCurrency, todayISO } from '../../../shared/format'
 import type { StoreApi } from '../../../core/useStore'
@@ -21,11 +22,20 @@ export const GoldSaleModal = ({ store, investment, item, onClose }: Props) => {
   const [error, setError] = useState<string | null>(null)
 
   const received = parseFloat(amount)
-  const canSave =
-    date !== '' &&
-    accountId !== '' &&
-    Number.isFinite(received) &&
-    received > 0
+  // One short reason per missing or wrong field — the single source of
+  // truth for the save gate.
+  const missing: string[] = []
+  if (date === '') {
+    missing.push('The sale date is required.')
+  }
+  if (accountId === '') {
+    missing.push('Choose the bank account the proceeds are paid to.')
+  }
+  if (!Number.isFinite(received)) {
+    missing.push('Enter the amount received as a number.')
+  } else if (received <= 0) {
+    missing.push('The amount received must be greater than zero.')
+  }
 
   // Only bank accounts in the holding's currency are offered; the store
   // validation still re-checks the account at save time.
@@ -110,11 +120,17 @@ export const GoldSaleModal = ({ store, investment, item, onClose }: Props) => {
         </div>
       )}
 
+      <FormIncomplete reasons={missing} />
+
       <div className="modal-actions">
         <button className="btn ghost" onClick={onClose}>
           Cancel
         </button>
-        <button className="btn primary" onClick={save} disabled={!canSave}>
+        <button
+          className="btn primary"
+          onClick={save}
+          disabled={missing.length > 0}
+        >
           Record sale
         </button>
       </div>

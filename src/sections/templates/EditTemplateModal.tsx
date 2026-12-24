@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { Modal } from '../../ui/Modal'
+import { FormIncomplete } from '../../ui/FormIncomplete'
 import {
   TemplateFields,
   valuesFromTemplate,
   toPayload,
-  canSaveTemplate,
+  missingReasonsForTemplate,
   type TemplateFormValues,
 } from './TemplateFields'
 import { templateName } from '../../shared/labels'
@@ -34,6 +35,7 @@ export const EditTemplateModal = ({ template, accounts, actions = [], investment
     valuesFromTemplate(template),
   )
   const [error, setError] = useState<string | null>(null)
+  const missing = missingReasonsForTemplate(values)
 
   const save = () => {
     try {
@@ -61,6 +63,8 @@ export const EditTemplateModal = ({ template, accounts, actions = [], investment
 
       {error && <div className="error-banner">{error}</div>}
 
+      <FormIncomplete reasons={missing} />
+
       <div className="modal-actions">
         <button className="btn ghost" onClick={onClose}>
           Cancel
@@ -68,7 +72,7 @@ export const EditTemplateModal = ({ template, accounts, actions = [], investment
         <button
           className="btn primary"
           onClick={save}
-          disabled={!canSaveTemplate(values)}
+          disabled={missing.length > 0}
         >
           Save changes
         </button>

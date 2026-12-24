@@ -387,6 +387,15 @@ body {
   border-color: var(--accent-hover);
 }
 
+/* Disabled buttons must look disabled — a silently-dead primary button
+   (e.g. a not-yet-valid template form) reads as broken without this. */
+.btn:disabled,
+.btn:disabled:hover {
+  opacity: 0.5;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
 .btn.ghost {
   background: transparent;
   border-color: transparent;
@@ -840,6 +849,38 @@ body {
   border-radius: var(--radius-control);
   padding: 10px 14px;
   font-size: 14px;
+}
+
+/* Incomplete-form hint: the live checklist of what a gated submit button
+   is still waiting for. */
+.form-incomplete {
+  background: var(--hint-soft, #fdf6e3);
+  border: 1px solid #ecd9a7;
+  border-radius: var(--radius-control);
+  color: #8a6d1a;
+  padding: 8px 12px;
+  font-size: 13px;
+  margin: 8px 0 0;
+}
+
+.form-incomplete-title {
+  font-weight: 600;
+}
+
+.form-incomplete ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+
+.form-incomplete li {
+  margin: 2px 0;
+}
+
+.form-incomplete-ok {
+  color: var(--muted);
+  background: transparent;
+  border: none;
+  padding: 0;
 }
 
 /* ---- This-month strip ---- */

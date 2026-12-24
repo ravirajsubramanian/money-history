@@ -4,6 +4,7 @@
 // bank or broker account.
 import { useState } from 'react'
 import { Modal } from '../../../ui/Modal'
+import { FormIncomplete } from '../../../ui/FormIncomplete'
 import { validateSecurityTransaction } from './logic'
 import type { StoreApi } from '../../../core/useStore'
 import { useReopen } from '../../../core/reopen'
@@ -66,14 +67,26 @@ export const SecurityTxForm = ({ store, investment }: Props) => {
 
   const u = parseFloat(units)
   const p = parseFloat(unitPrice)
-  const canSave =
-    date !== '' &&
-    Number.isFinite(u) &&
-    u > 0 &&
-    Number.isFinite(p) &&
-    p > 0 &&
-    // A redeem must name the account the money lands in; a buy may have none.
-    (kind === 'redeem' ? accountIdTo !== '' : true)
+  // One short reason per missing or wrong field — the single source of
+  // truth for the save gate. A redeem must name the account the money
+  // lands in; a buy may have none.
+  const missing: string[] = []
+  if (date === '') {
+    missing.push('The date is required.')
+  }
+  if (!Number.isFinite(u)) {
+    missing.push('Enter the units as a number.')
+  } else if (u <= 0) {
+    missing.push('The units must be greater than zero.')
+  }
+  if (!Number.isFinite(p)) {
+    missing.push(`Enter the ${priceLabel} per unit as a number.`)
+  } else if (p <= 0) {
+    missing.push(`The ${priceLabel} per unit must be greater than zero.`)
+  }
+  if (kind === 'redeem' && accountIdTo === '') {
+    missing.push('Choose the account the money is redeemed into.')
+  }
 
   const routePath = useRoutePath()
   // One form per holding: the reopen id carries the holding, so an undo
@@ -240,6 +253,8 @@ export const SecurityTxForm = ({ store, investment }: Props) => {
 
         {error && <div className="error-banner">{error}</div>}
 
+        <FormIncomplete reasons={missing} />
+
         <div className="modal-actions">
           <button className="btn ghost" onClick={() => setOpen(false)}>
             Cancel
@@ -247,7 +262,7 @@ export const SecurityTxForm = ({ store, investment }: Props) => {
           <button
             className="btn primary"
             onClick={save}
-            disabled={!canSave}
+            disabled={missing.length > 0}
           >
             Record {KIND_LABEL[kind].toLowerCase()}
           </button>
