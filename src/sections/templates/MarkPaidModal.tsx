@@ -7,8 +7,10 @@ import type { PendingRepeat } from './types'
 
 interface Props {
   repeat: PendingRepeat
-  // A validation error from a failed confirm attempt (set by the store),
-  // shown inside the modal so the user learns why nothing happened.
+  // A refusal from the failed confirm attempt (store.error), shown inside
+  // the dialog so the user can see why the payment was not recorded and
+  // fix the amount without closing. The app-level banner in Layout also
+  // covers operations with no open dialog.
   error?: string | null
   onClose: () => void
   onConfirm: (amount: number) => void

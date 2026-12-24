@@ -32,7 +32,7 @@ export const App = () => {
   return (
     <>
       <Routes>
-        <Route element={<Layout />}>
+        <Route element={<Layout store={store} />}>
           <Route path="/" element={withRoute('/', <HomePage store={store} />)} />
           <Route
             path="/cash-flow"

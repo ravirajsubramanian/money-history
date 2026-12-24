@@ -131,7 +131,8 @@ export const SecurityTxForm = ({ store, investment }: Props) => {
           accountIdTo,
         },
       })
-    } else setError(store.error ?? 'Could not record the transaction.')
+    }
+    // A refusal is explained by the app-level error banner (store.error).
   }
 
   useReopen(store, formId, (draft) => {

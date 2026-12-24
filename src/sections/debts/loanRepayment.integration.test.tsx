@@ -4,7 +4,7 @@
 // validation rules around the repayment amount.
 import { describe, it, expect, beforeEach } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { useStore } from '../../core/useStore'
 import { CashFlowPage } from '../cash-flow/CashFlowPage'
@@ -176,6 +176,37 @@ describe('loan repayment template flow', () => {
     })
     expect(result).toBe(null)
     expect(store.error).toMatch(/outstanding balance/)
+  })
+
+  it('explains a refused repayment inside the open Mark as paid dialog', async () => {
+    const store = mount((s) => <CashFlowPage store={s} />, { router: true })
+    seed(store)
+
+    await waitFor(() => {
+      expect(document.querySelector('.pending-item')).not.toBeNull()
+    })
+    // Open the dialog and enter an amount above the debt's balance — the
+    // confirm button is enabled (the amount is positive), but the store
+    // refuses the payment.
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Mark Loan repayment as paid' }))
+    })
+    const dialog = screen.getByRole('dialog')
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText(/Amount for this month/), {
+        target: { value: '500000' },
+      })
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Mark as paid' }))
+    })
+
+    // The refusal is explained inside the still-open dialog (not only in
+    // the app-level banner behind the backdrop), so the user can correct
+    // the amount without closing.
+    await waitFor(() => {
+      expect(within(dialog).getByText(/outstanding balance/i)).toBeInTheDocument()
+    })
+    expect(document.querySelector('.pending-item')).not.toBeNull()
+    expect(store.pendingRepeats).toHaveLength(1)
   })
 
   it('records the optional debt details on the DebtForm', () => {

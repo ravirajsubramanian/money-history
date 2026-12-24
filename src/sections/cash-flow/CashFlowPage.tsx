@@ -251,7 +251,12 @@ export const CashFlowPage = ({ store }: Props) => {
                 repeat={p}
                 accounts={accounts}
                 onDelete={() => setDismissingRepeat(p)}
-                onMarkPaid={() => setPayingRepeat(p)}
+                onMarkPaid={() => {
+                  // Clear any stale store error first so the dialog only
+                  // shows a refusal from this confirm attempt.
+                  store.clearError()
+                  setPayingRepeat(p)
+                }}
               />
             ))}
           </ul>
