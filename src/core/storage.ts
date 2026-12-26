@@ -1,5 +1,6 @@
 // Core localStorage persistence for the store.
 import type { Store } from './types'
+import type { Account, BalanceCorrection } from '../sections/accounts/types'
 import type { AdvanceTaxPayment, ManualGain, TaxSettings } from '../sections/tax/types'
 import type { ToolsState } from '../sections/tools/types'
 import {
@@ -76,6 +77,49 @@ const normalizeTools = (value: unknown): ToolsState => {
   }
 }
 
+// A persisted balance correction is trusted only if it has the shape this
+// version writes (delta consistent with old/new); a hand-edited or
+// truncated entry is dropped.
+const isWellFormedBalanceCorrection = (value: unknown): boolean => {
+  if (typeof value !== 'object' || value === null) return false
+  const c = value as Record<string, unknown>
+  return (
+    typeof c.id === 'string' &&
+    typeof c.date === 'string' &&
+    typeof c.oldBalance === 'number' &&
+    Number.isFinite(c.oldBalance) &&
+    typeof c.newBalance === 'number' &&
+    Number.isFinite(c.newBalance) &&
+    typeof c.delta === 'number' &&
+    Number.isFinite(c.delta) &&
+    c.delta === c.newBalance - c.oldBalance &&
+    (c.reason === undefined || typeof c.reason === 'string')
+  )
+}
+
+// Accounts pass through as before, except that entries that are not
+// non-null objects are dropped (a hand-edited store cannot crash the
+// derivation) and the optional corrections field is normalised to a
+// well-formed array so the balance derivation can read it
+// unconditionally; records saved before corrections existed stay valid
+// without the field.
+const normalizeAccounts = (value: unknown): Account[] => {
+  if (!Array.isArray(value)) return []
+  return value
+    .filter((a): a is Account => typeof a === 'object' && a !== null)
+    .map((acct) => {
+      if (acct.corrections === undefined) return acct
+      const corrections = Array.isArray(acct.corrections)
+        ? (
+            acct.corrections.filter(
+              isWellFormedBalanceCorrection,
+            ) as BalanceCorrection[]
+          )
+        : []
+      return { ...acct, corrections }
+    })
+}
+
 export const createEmptyStore = (): Store => ({
   accounts: [],
   actions: [],
@@ -95,7 +139,7 @@ export const loadStore = (): Store => {
     if (!raw) return createEmptyStore()
     const parsed = JSON.parse(raw) as Partial<Store>
     return {
-      accounts: Array.isArray(parsed.accounts) ? parsed.accounts : [],
+      accounts: normalizeAccounts(parsed.accounts),
       actions: Array.isArray(parsed.actions) ? parsed.actions : [],
       templates: Array.isArray(parsed.templates) ? parsed.templates : [],
       investments: Array.isArray(parsed.investments) ? parsed.investments : [],

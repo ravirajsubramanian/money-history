@@ -12,12 +12,15 @@ import type {
 import { createEmptyStore, loadStore, saveStore } from './storage'
 import { netWorth } from './netWorth'
 
-import type { AddAccountPayload } from '../sections/accounts/types'
+import type { AddAccountPayload, CorrectBalancePayload } from '../sections/accounts/types'
 import {
   addAccount,
+  correctBalance,
+  createBalanceCorrection,
   moveAccount,
   removeAccount,
   restoreAccount,
+  validateCorrectBalance,
 } from '../sections/accounts/logic'
 
 import type { AddActionPayload } from '../sections/cash-flow/types'
@@ -492,6 +495,30 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
   const moveAccountAction = useCallback(
     (id: string, direction: 'up' | 'down') => {
       const accounts = moveAccount(stateRef.current.store, id, direction)
+      commit(() => ({ accounts }))
+    },
+    [commit],
+  )
+
+  // A balance correction: validate against the CURRENT derived balance (the
+  // form's figure may be stale), record the correction entry on the account,
+  // and let the 10-second notice undo roll it back — like a debt edit, no
+  // dedicated undo record.
+  const correctBalanceAction = useCallback(
+    (id: string, payload: CorrectBalancePayload) => {
+      const s = stateRef.current.store
+      const account = s.accounts.find((a) => a.id === id)
+      if (!account) {
+        throw new ValidationError('That account no longer exists.')
+      }
+      validateCorrectBalance(account, s.actions, s.investments, payload)
+      const correction = createBalanceCorrection(
+        account,
+        s.actions,
+        s.investments,
+        payload,
+      )
+      const accounts = correctBalance(s, id, correction)
       commit(() => ({ accounts }))
     },
     [commit],
@@ -1763,6 +1790,7 @@ export const useStore = (_mountKey: number = 0): StoreApi => {
       removeAction: removeActionAction,
       updateAction: updateActionAction,
       moveAccount: moveAccountAction,
+      correctBalance: correctBalanceAction,
       undoDelete: undoDeleteAction,
       clearDeleted: clearDeletedAction,
       notify: notifyAction,

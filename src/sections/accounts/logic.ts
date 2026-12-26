@@ -1,11 +1,18 @@
 // Accounts section: pure logic for accounts and their balances.
 // Account balances net out money that moved into investments (funding,
 // deposits, purchases) — see investmentFlow in the investments section.
-import type { Account, AddAccountPayload } from './types'
+import type {
+  Account,
+  AddAccountPayload,
+  BalanceCorrection,
+  CorrectBalancePayload,
+} from './types'
 import type { Action } from '../cash-flow/types'
 import type { Investment } from '../investments/types'
 import type { Store } from '../../core/types'
 import { newId } from '../../shared/ids'
+import { todayISO } from '../../shared/format'
+import { ValidationError } from '../../shared/errors'
 import { investmentFlow } from '../investments/valuation'
 
 // Bank (savings) accounts — everything that is not a credit card. Credit
@@ -42,6 +49,10 @@ export const accountBalance = (
     if (a.accountIdTo === account.id) balance += a.amount
     if (a.accountIdFrom === account.id && isOutflow(a)) balance -= a.amount
   }
+  // Recorded balance corrections apply their delta on top.
+  for (const c of account.corrections ?? []) {
+    balance += c.delta
+  }
   return balance - investmentFlow(investments, account.id)
 }
 
@@ -60,6 +71,12 @@ export const accountBalanceAsOf = (
     if (a.date > cutoffIso) continue
     if (a.accountIdTo === account.id) balance += a.amount
     if (a.accountIdFrom === account.id && isOutflow(a)) balance -= a.amount
+  }
+  // Corrections dated on or before the cutoff apply their delta (the same
+  // inclusive convention as actions); a correction is dated the day it is
+  // made, so earlier views are unchanged by it.
+  for (const c of account.corrections ?? []) {
+    if (c.date <= cutoffIso) balance += c.delta
   }
   return balance - investmentFlow(investments, account.id, cutoffIso)
 }
@@ -85,6 +102,89 @@ export const addAccount = (_store: Store, payload: AddAccountPayload): Account =
   currency: payload.currency,
   openingBalance: payload.openingBalance,
 })
+
+// True when the Debts section (on the Investments & Debts page) has anything
+// to list: credit-card accounts or tracked debts. The Accounts page uses it
+// to show a link to that section. `debts` is typed structurally so this
+// module does not import the debts section's types.
+export const hasDebtAccounts = (
+  accounts: Account[],
+  debts: { id: string }[],
+): boolean => creditCardAccounts(accounts).length > 0 || debts.length > 0
+
+// The save-gate reasons for a correction, shared by the modal (which renders
+// them as its "Still needed" list) and the validator (which throws the
+// first), so the two can never drift. A sub-paise adjustment counts as zero:
+// it would display as "Adjustment: ±₹0.00" and add a confusing history row.
+export const correctBalanceReasons = (
+  current: number,
+  newBalance: number,
+): string[] => {
+  if (!Number.isFinite(newBalance)) {
+    return ['Enter a valid corrected balance.']
+  }
+  if (Math.abs(newBalance - current) < 0.005) {
+    return [
+      'The balance already matches — enter a different amount to record a correction.',
+    ]
+  }
+  return []
+}
+
+// Refusals for a balance correction, mirroring what the derivation and the
+// audit trail need: a finite number, an adjustment that is not zero (a
+// "correction" that changes nothing is noise in the history), and a delta
+// that stays finite so the load-time normalizer never drops the entry.
+export const validateCorrectBalance = (
+  account: Account,
+  actions: Action[],
+  investments: Investment[],
+  payload: CorrectBalancePayload,
+): void => {
+  const current = accountBalance(account, actions, investments)
+  const reasons = correctBalanceReasons(current, payload.newBalance)
+  if (reasons.length > 0) {
+    throw new ValidationError(reasons[0])
+  }
+  if (!Number.isFinite(payload.newBalance - current)) {
+    throw new ValidationError('Enter a valid corrected balance.')
+  }
+}
+
+// Build the correction entry. The old/new/delta come from the CURRENT derived
+// balance — recomputed here, never trusted from the form — so the recorded
+// delta is always against the balance as of the save.
+export const createBalanceCorrection = (
+  account: Account,
+  actions: Action[],
+  investments: Investment[],
+  payload: CorrectBalancePayload,
+): BalanceCorrection => {
+  const oldBalance = accountBalance(account, actions, investments)
+  const reason = payload.reason?.trim()
+  return {
+    id: newId(),
+    date: todayISO(),
+    oldBalance,
+    newBalance: payload.newBalance,
+    delta: payload.newBalance - oldBalance,
+    ...(reason ? { reason } : {}),
+  }
+}
+
+// Append a correction to the account (immutably). Callers must run
+// validateCorrectBalance and build the entry with createBalanceCorrection
+// first.
+export const correctBalance = (
+  store: Store,
+  id: string,
+  correction: BalanceCorrection,
+): Account[] =>
+  store.accounts.map((a) =>
+    a.id === id
+      ? { ...a, corrections: [...(a.corrections ?? []), correction] }
+      : a,
+  )
 
 // Remove an account from the list. Callers must check hasLinkedRecords first.
 export const removeAccount = (store: Store, id: string): Account[] => store.accounts.filter((a) => a.id !== id)

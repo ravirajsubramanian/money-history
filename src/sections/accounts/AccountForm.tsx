@@ -5,6 +5,7 @@ import { StoreApi } from '../../core/useStore'
 import { useReopen } from '../../core/reopen'
 import { useRoutePath } from '../../core/routePath'
 import { CURRENCY } from '../../config'
+import { accountFormCopy } from './formLabels'
 import type { AccountType } from './types'
 
 interface Props {
@@ -45,15 +46,17 @@ export const AccountForm = ({ store }: Props) => {
   }
 
   // The single source of truth for the save gate; the form only requires
-  // the name, so that is the only reason ever listed.
+  // the name, so that is the only reason ever listed. The reason text names
+  // the field as the selected category labels it.
+  const copy = accountFormCopy(accountType)
   const missing: string[] =
-    name.trim().length === 0 ? ['Account name is required.'] : []
+    name.trim().length === 0 ? [copy.nameRequired] : []
 
   const routePath = useRoutePath()
 
   const save = () => {
     if (missing.length > 0) {
-      setError('Account name is required.')
+      setError(copy.nameRequired)
       return
     }
     store.addAccount({
@@ -128,21 +131,21 @@ export const AccountForm = ({ store }: Props) => {
           )}
         </div>
         <div className="field">
-          <label htmlFor="acct-name">Account name *</label>
+          <label htmlFor="acct-name">{copy.nameLabel}</label>
           <input
             id="acct-name"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="e.g. HDFC Savings"
+            placeholder={copy.namePlaceholder}
           />
         </div>
         <div className="field">
-          <label htmlFor="acct-bank">Bank</label>
+          <label htmlFor="acct-bank">{copy.bankLabel}</label>
           <input
             id="acct-bank"
             value={bank}
             onChange={(e) => setBank(e.target.value)}
-            placeholder="e.g. HDFC Bank"
+            placeholder={copy.bankPlaceholder}
           />
         </div>
         <div className="field">
