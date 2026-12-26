@@ -10,6 +10,16 @@ export interface NewAccount {
   openingBalance: string
 }
 
+// The Add Account form's field labels vary with the account kind
+// (src/sections/accounts/formLabels.ts); the helper picks the copy per kind.
+const KIND_FIELD_LABELS: Record<
+  'Bank account' | 'Credit card',
+  { name: string; bank: string }
+> = {
+  'Bank account': { name: 'Account name *', bank: 'Bank' },
+  'Credit card': { name: 'Card name *', bank: 'Issuer' },
+}
+
 // Adds one account (bank or credit card) through the Accounts page's
 // "Add Account" modal and verifies it lands in the account list.
 export const addAccount = async (
@@ -26,6 +36,8 @@ export const addAccount = async (
     await expect(page.getByRole('dialog', { name: 'Add Account' })).toBeVisible()
   })
 
+  const labels = KIND_FIELD_LABELS[kind]
+
   await test.step(
     `fill in "${acct.name}" (kind: ${kind}, bank: ${acct.bank}, opening balance: ${acct.openingBalance})`,
     async () => {
@@ -33,8 +45,8 @@ export const addAccount = async (
         .getByRole('dialog', { name: 'Add Account' })
         .getByRole('button', { name: kind })
         .click()
-      await page.getByLabel('Account name *').fill(acct.name)
-      await page.getByLabel('Bank', { exact: true }).fill(acct.bank)
+      await page.getByLabel(labels.name).fill(acct.name)
+      await page.getByLabel(labels.bank, { exact: true }).fill(acct.bank)
       await page.getByLabel('Opening balance').fill(acct.openingBalance)
     },
   )

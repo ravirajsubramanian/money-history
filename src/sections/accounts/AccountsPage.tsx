@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { StoreApi } from '../../core/useStore'
-import { accountBalance, bankAccounts } from './logic'
+import { accountBalance, bankAccounts, hasDebtAccounts } from './logic'
 import { isForeignHolding } from '../investments/foreign/logic'
 import { AccountForm } from './AccountForm'
+import { CorrectBalanceModal } from './CorrectBalanceModal'
 import { Modal } from '../../ui/Modal'
 import { formatCurrency } from '../../shared/format'
 import { accountTypeLabel } from '../../shared/labels'
@@ -14,12 +15,25 @@ interface Props {
 }
 
 export const AccountsPage = ({ store }: Props) => {
-  const { accounts: allAccounts, actions, templates, investments } = store
+  const { accounts: allAccounts, actions, templates, investments, debts } = store
   const [confirmDelete, setConfirmDelete] = useState<Account | null>(null)
+  const [correcting, setCorrecting] = useState<Account | null>(null)
 
   // Credit cards live in the Debts section under Investments & Debts; this
   // page lists bank accounts only.
   const accounts = bankAccounts(allAccounts)
+
+  // The Debts section has something to list (credit cards and/or tracked
+  // debts) — point at it from the bank-accounts area.
+  const showDebtsLink = hasDebtAccounts(allAccounts, debts)
+
+  // If the account being corrected disappears (e.g. an undo rolled back its
+  // creation), close the modal instead of leaving stale state behind.
+  useEffect(() => {
+    if (correcting && !allAccounts.some((a) => a.id === correcting.id)) {
+      setCorrecting(null)
+    }
+  }, [correcting, allAccounts])
 
   const bal = useMemo(() => {
     const b: Record<string, number> = {}
@@ -80,6 +94,13 @@ export const AccountsPage = ({ store }: Props) => {
       <p className="muted small page-hint">
         Credit cards added from this page are not listed above — they are
         shown under Debts on the Investments &amp; Debts page.
+        {showDebtsLink && (
+          <>
+            {' '}
+            You have credit cards and/or debts listed there.{' '}
+            <Link to="/investments">View the Debts section</Link>
+          </>
+        )}
       </p>
 
       {accounts.length === 0 ? (
@@ -103,6 +124,12 @@ export const AccountsPage = ({ store }: Props) => {
                 <div className="muted small">
                   {linkedCount(a.id)} linked record{linkedCount(a.id) === 1 ? '' : 's'} ·{' '}
                   <Link to={`/cash-flow?account=${encodeURIComponent(a.id)}`}>View activity</Link>
+                  {(a.corrections?.length ?? 0) > 0 && (
+                    <>
+                      {' '}· {a.corrections!.length} balance correction
+                      {a.corrections!.length === 1 ? '' : 's'}
+                    </>
+                  )}
                 </div>
               </div>
               <div className="account-item-right">
@@ -132,6 +159,13 @@ export const AccountsPage = ({ store }: Props) => {
                   {formatCurrency(bal[a.id], a.currency)}
                 </div>
                 <div className="account-item-actions">
+                  <button
+                    className="text-link"
+                    onClick={() => setCorrecting(a)}
+                    aria-label={`Correct balance of ${a.name}`}
+                  >
+                    Correct balance
+                  </button>
                   {deleteBlocked(a.id) ? (
                     <span
                       className="muted small"
@@ -154,6 +188,20 @@ export const AccountsPage = ({ store }: Props) => {
           ))}
         </ul>
       )}
+
+      {correcting && (() => {
+        // Resolve the live record so the modal always corrects against the
+        // current derived balance, even if something changed since the click.
+        const live = allAccounts.find((a) => a.id === correcting.id)
+        if (!live) return null
+        return (
+          <CorrectBalanceModal
+            store={store}
+            account={live}
+            onClose={() => setCorrecting(null)}
+          />
+        )
+      })()}
 
       {confirmDelete && (
         <Modal

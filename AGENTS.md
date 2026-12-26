@@ -22,6 +22,29 @@ Money moves through a set of accounts. The flow is:
 - Pay house maintenance fee from **Bank Account 2**
 - Repay debts (mortgage loans, other loans) from **Bank Account 2**
 
+## Accounts
+
+- An account's balance is **derived** (opening balance + actions −
+  investments funded from it), never stored. It can be **corrected at any
+  time** from the Accounts page's "Correct balance" link: the modal shows
+  the current derived balance, takes the corrected figure (prefilled) and an
+  optional reason, and refuses a zero adjustment. Saving records a
+  **balance correction** entry on the account (old balance, new balance,
+  reason, dated the day it is made) — never a silent overwrite; the opening
+  balance is never rewritten. Corrections feed the derived balance (and
+  hence net worth and as-of views) by their delta, dated on or before a
+  cutoff for historical views; earlier views are unchanged by a correction.
+  The modal lists the account's correction history; a correction is undone
+  for 10 seconds through the notification toast like any other save (no
+  dedicated undo record). Records saved before corrections existed stay
+  valid (the field is optional and normalized at load).
+- The Add Account form's field labels and placeholders vary with the
+  account kind (savings / credit card / stock broker) via
+  `src/sections/accounts/formLabels.ts`; the savings copy is the original.
+- When the app has at least one credit-card account **or** one tracked debt,
+  the Accounts page's hint points at the Debts section with a "View the
+  Debts section" link (`hasDebtAccounts` in the accounts logic).
+
 ## Debts
 
 - Debts (mortgage loans, other loans and general "Others" debts) are tracked in

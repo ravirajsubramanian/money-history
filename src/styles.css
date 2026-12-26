@@ -544,6 +544,16 @@ body {
   gap: 8px;
 }
 
+/* Balance-correction history list inside the Correct balance modal */
+.correction-history {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
 /* Total row under the account list */
 .account-total {
   display: flex;

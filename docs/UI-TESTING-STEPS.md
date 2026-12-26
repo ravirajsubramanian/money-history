@@ -60,6 +60,39 @@ Amounts are INR unless stated otherwise.
 2. Delete an account that is referenced by an action.
    - **Expected**: the delete is blocked with an explanatory message.
 
+### 2.7 Correct a balance
+1. On an account's card, click **Correct balance**.
+   - **Expected**: the dialog shows the current derived balance, a
+     **Correct balance** field prefilled with it, and an optional reason.
+     With the figure unchanged the **Correct balance** button is disabled
+     and the hint says the balance already matches.
+2. Enter a different figure (e.g. `100500` for a `100000` account) and a
+   reason `Untracked interest credit`, then click **Correct balance**.
+   - **Expected**: the dialog closes, a "Balance corrected" toast appears,
+     the card shows the new balance and a "1 balance correction" line.
+3. Reload the page (the persistence check).
+   - **Expected**: the corrected balance survives the reload; the toast
+     does not — the undo window is session-only.
+4. Reopen **Correct balance**.
+   - **Expected**: the correction history lists the entry (date,
+     old → new, reason).
+5. Correct the balance again (a separate correction, e.g. `100600`), and
+   click **Undo** on its toast within 10 seconds — before any reload.
+   - **Expected**: the balance and the history line revert to the step 2
+     figures.
+
+### 2.8 Category-aware labels and the debts link
+1. Open **Add Account** and switch between the kinds.
+   - **Expected**: the name/bank labels and placeholders change with the
+     kind (savings: `Account name`/`Bank`; credit card: `Card name`/`Issuer`;
+     broker: `Broker name`/`Broker`); entered values survive the switch;
+     the "Still needed" hint names the field as the kind labels it.
+2. With a credit card or a tracked debt present, look at the hint under the
+   page head on `/accounts`.
+   - **Expected**: it ends with a **View the Debts section** link that
+     routes to `/investments`; with neither present the link is absent and
+     the original sentence is unchanged.
+
 ## 3. Cash Flow (`/cash-flow`)
 
 ### 3.1 Record salary income

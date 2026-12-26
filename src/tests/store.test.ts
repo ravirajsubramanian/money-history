@@ -54,6 +54,48 @@ describe('loadStore / saveStore', () => {
     const raw = localStorage.getItem('money-history.v1') ?? ''
     expect(raw).not.toContain('snapshots')
   })
+
+  it('normalises balance corrections and keeps legacy accounts valid', () => {
+    localStorage.setItem(
+      'money-history.v1',
+      JSON.stringify({
+        accounts: [
+          // A legacy record without the corrections field: untouched.
+          { id: 'a1', name: 'Legacy', bank: 'B', accountType: 'savings', currency: 'INR', openingBalance: 100 },
+          // A well-formed correction survives; malformed entries are dropped.
+          {
+            id: 'a2',
+            name: 'Corrected',
+            bank: 'B',
+            accountType: 'savings',
+            currency: 'INR',
+            openingBalance: 200,
+            corrections: [
+              { id: 'c1', date: '2024-03-01', oldBalance: 200, newBalance: 250, delta: 50, reason: 'fee' },
+              { id: 'c2', date: '2024-03-02', oldBalance: 250, newBalance: 300, delta: 999 },
+              { id: 'c3', date: '2024-03-03' },
+            ],
+          },
+          // A non-array corrections value normalises to an empty array.
+          { id: 'a3', name: 'Broken', bank: 'B', accountType: 'savings', currency: 'INR', openingBalance: 0, corrections: 'nope' },
+        ],
+        actions: [],
+        templates: [],
+        investments: [],
+        debts: [],
+      }),
+    )
+
+    const loaded = loadStore()
+    expect(loaded.accounts[0].corrections).toBeUndefined()
+    expect(loaded.accounts[1].corrections).toEqual([
+      { id: 'c1', date: '2024-03-01', oldBalance: 200, newBalance: 250, delta: 50, reason: 'fee' },
+    ])
+    expect(loaded.accounts[2].corrections).toEqual([])
+
+    // The surviving correction feeds the derived balance.
+    expect(accountBalance(loaded.accounts[1], [], [])).toBe(250)
+  })
 })
 
 describe('accountBalance', () => {
