@@ -49,11 +49,13 @@ export const accountBalance = (
     if (a.accountIdTo === account.id) balance += a.amount
     if (a.accountIdFrom === account.id && isOutflow(a)) balance -= a.amount
   }
-  // Recorded balance corrections apply their delta on top.
+  // Investments funded from the account are removed first; the recorded
+  // corrections apply their delta on top of what remains.
+  balance -= investmentFlow(investments, account.id)
   for (const c of account.corrections ?? []) {
     balance += c.delta
   }
-  return balance - investmentFlow(investments, account.id)
+  return balance
 }
 
 // Compute the balance of an account considering only actions dated on or
@@ -72,13 +74,15 @@ export const accountBalanceAsOf = (
     if (a.accountIdTo === account.id) balance += a.amount
     if (a.accountIdFrom === account.id && isOutflow(a)) balance -= a.amount
   }
-  // Corrections dated on or before the cutoff apply their delta (the same
-  // inclusive convention as actions); a correction is dated the day it is
-  // made, so earlier views are unchanged by it.
+  // Investments funded on or before the cutoff are removed first; the
+  // corrections dated on or before it (the same inclusive convention as
+  // actions) apply their delta on top of what remains. A correction is
+  // dated the day it is made, so earlier views are unchanged by it.
+  balance -= investmentFlow(investments, account.id, cutoffIso)
   for (const c of account.corrections ?? []) {
     if (c.date <= cutoffIso) balance += c.delta
   }
-  return balance - investmentFlow(investments, account.id, cutoffIso)
+  return balance
 }
 
 export const balances = (
@@ -116,11 +120,14 @@ export const hasDebtAccounts = (
 // them as its "Still needed" list) and the validator (which throws the
 // first), so the two can never drift. A sub-paise adjustment counts as zero:
 // it would display as "Adjustment: ±₹0.00" and add a confusing history row.
+// The adjustment must also stay finite: two finite balances of opposite
+// ~1e308 magnitudes would overflow the difference to Infinity, and the
+// load-time normalizer would silently drop such an entry on the next reload.
 export const correctBalanceReasons = (
   current: number,
   newBalance: number,
 ): string[] => {
-  if (!Number.isFinite(newBalance)) {
+  if (!Number.isFinite(newBalance) || !Number.isFinite(newBalance - current)) {
     return ['Enter a valid corrected balance.']
   }
   if (Math.abs(newBalance - current) < 0.005) {
@@ -132,9 +139,7 @@ export const correctBalanceReasons = (
 }
 
 // Refusals for a balance correction, mirroring what the derivation and the
-// audit trail need: a finite number, an adjustment that is not zero (a
-// "correction" that changes nothing is noise in the history), and a delta
-// that stays finite so the load-time normalizer never drops the entry.
+// audit trail need — the same reasons the modal's save gate renders.
 export const validateCorrectBalance = (
   account: Account,
   actions: Action[],
@@ -145,9 +150,6 @@ export const validateCorrectBalance = (
   const reasons = correctBalanceReasons(current, payload.newBalance)
   if (reasons.length > 0) {
     throw new ValidationError(reasons[0])
-  }
-  if (!Number.isFinite(payload.newBalance - current)) {
-    throw new ValidationError('Enter a valid corrected balance.')
   }
 }
 

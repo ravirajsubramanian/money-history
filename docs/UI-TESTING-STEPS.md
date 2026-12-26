@@ -70,11 +70,16 @@ Amounts are INR unless stated otherwise.
    reason `Untracked interest credit`, then click **Correct balance**.
    - **Expected**: the dialog closes, a "Balance corrected" toast appears,
      the card shows the new balance and a "1 balance correction" line.
-3. Reopen **Correct balance** and reload the page.
-   - **Expected**: the correction history lists the entry (date, old → new,
-     reason), and the corrected balance survives the reload.
-4. Click **Undo** on the toast within 10 seconds of saving.
-   - **Expected**: the balance and the history line revert.
+3. Reload the page (the persistence check).
+   - **Expected**: the corrected balance survives the reload; the toast
+     does not — the undo window is session-only.
+4. Reopen **Correct balance**.
+   - **Expected**: the correction history lists the entry (date,
+     old → new, reason).
+5. Correct the balance again (a separate correction, e.g. `100600`), and
+   click **Undo** on its toast within 10 seconds — before any reload.
+   - **Expected**: the balance and the history line revert to the step 2
+     figures.
 
 ### 2.8 Category-aware labels and the debts link
 1. Open **Add Account** and switch between the kinds.

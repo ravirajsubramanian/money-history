@@ -64,6 +64,18 @@ describe('validateCorrectBalance', () => {
     ).toThrow('The balance already matches')
   })
 
+  it('refuses an adjustment whose difference overflows to Infinity', () => {
+    // Two finite balances of opposite ~1e308 magnitudes: the difference is
+    // not finite, and the load-time normalizer would silently drop such an
+    // entry on the next reload — refuse it up front instead.
+    const huge = bank('huge', Number.MAX_VALUE)
+    expect(() =>
+      validateCorrectBalance(huge, [], [], {
+        newBalance: -Number.MAX_VALUE,
+      }),
+    ).toThrow('Enter a valid corrected balance.')
+  })
+
   it('accepts a positive and a negative adjustment, and a negative target', () => {
     expect(() =>
       validateCorrectBalance(account, [], [], { newBalance: 1500 }),
@@ -96,6 +108,12 @@ describe('correctBalanceReasons', () => {
     ])
     expect(correctBalanceReasons(1000, 1200)).toEqual([])
     expect(correctBalanceReasons(1000, 800)).toEqual([])
+  })
+
+  it('refuses an adjustment whose difference overflows to Infinity', () => {
+    expect(
+      correctBalanceReasons(Number.MAX_VALUE, -Number.MAX_VALUE),
+    ).toEqual(['Enter a valid corrected balance.'])
   })
 })
 

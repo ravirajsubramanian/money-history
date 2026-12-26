@@ -96,7 +96,8 @@ entry stays readable as later records move the balance on.
   reason).
 - Validation ("Still needed" gate, single source of truth, shared with the
   store validator via `correctBalanceReasons`):
-  - value is not a finite number → *"Enter a valid corrected balance."*
+  - value is not a finite number, or the adjustment overflows to Infinity →
+    *"Enter a valid corrected balance."*
   - adjustment is zero or sub-paise (< 0.005, which would display as
     "±₹0.00") → *"The balance already matches — enter a different amount
     to record a correction."* (a no-op correction is refused rather than
