@@ -9,6 +9,19 @@ if (!rootEl) {
   throw new Error('#root not found')
 }
 
+// PWA: register the service worker in production builds only, so the dev
+// server (and the e2e runs against it) never serves a stale cached shell.
+// The app's data lives in localStorage, so the worker only needs to keep
+// the app shell available offline.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {
+      // Offline support is best-effort; a failed registration must never
+      // break the app itself.
+    })
+  })
+}
+
 ReactDOM.createRoot(rootEl).render(
   <React.StrictMode>
     {/* HashRouter keeps subpage URLs (/#/investments) resolvable on static

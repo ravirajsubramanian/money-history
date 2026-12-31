@@ -1,5 +1,5 @@
-import { Link, NavLink, Outlet } from 'react-router-dom'
-import type { ReactNode } from 'react'
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
+import { useEffect, useRef, type ReactNode } from 'react'
 import type { StoreApi } from '../core/useStore'
 
 // Minimal line icons for the nav — one per section, shared stroke style so
@@ -77,60 +77,99 @@ const ICONS = {
   ),
 }
 
-const NAV_ITEMS: { to: string; label: string; icon: ReactNode }[] = [
+const NAV_ITEMS: {
+  to: string
+  label: string
+  short?: string
+  icon: ReactNode
+}[] = [
   { to: '/', label: 'Dashboard', icon: ICONS.dashboard },
   { to: '/cash-flow', label: 'Cash Flow', icon: ICONS.cashFlow },
   { to: '/accounts', label: 'Accounts', icon: ICONS.accounts },
-  { to: '/investments', label: 'Investments & Debts', icon: ICONS.investments },
+  {
+    to: '/investments',
+    label: 'Investments & Debts',
+    short: 'Investments',
+    icon: ICONS.investments,
+  },
   { to: '/reports', label: 'Reports', icon: ICONS.reports },
   { to: '/tax', label: 'Tax', icon: ICONS.tax },
   { to: '/tools', label: 'Tools', icon: ICONS.tools },
   { to: '/diary', label: 'Diary', icon: ICONS.diary },
 ]
 
-export const Layout = ({ store }: { store: StoreApi }) => (
-  <div className="app">
-    <header className="app-header">
-      <Link to="/" className="app-logo">
-        💰 Money History
-      </Link>
-      <nav className="app-nav">
-        {NAV_ITEMS.map((item) => (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            end={item.to === '/'}
-            className={({ isActive }) =>
-              isActive ? 'nav-link active' : 'nav-link'
-            }
-          >
-            {item.icon}
-            {item.label}
-          </NavLink>
-        ))}
-      </nav>
-    </header>
+export const Layout = ({ store }: { store: StoreApi }) => {
+  const location = useLocation()
+  const navRef = useRef<HTMLElement>(null)
+
+  // On narrow screens the nav becomes a scrollable bottom tab bar; keep the
+  // active tab scrolled into view so the current section is always visible.
+  useEffect(() => {
+    // (jsdom does not implement scrollIntoView; hence the optional call.)
+    navRef.current
+      ?.querySelector('.nav-link.active')
+      ?.scrollIntoView?.({ block: 'nearest', inline: 'center' })
+  }, [location.pathname])
+
+  return (
+    <div className="app">
+      <header className="app-header">
+        <Link to="/" className="app-logo">
+          💰 Money History
+        </Link>
+        <nav className="app-nav" aria-label="Sections" ref={navRef}>
+          {NAV_ITEMS.map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.to === '/'}
+              aria-label={item.label}
+              className={({ isActive }) =>
+                isActive ? 'nav-link active' : 'nav-link'
+              }
+            >
+              {item.icon}
+              {item.short ? (
+                <>
+                  {/* Wide screens show the full label, narrow screens the
+                      short one; aria-label keeps the accessible name the
+                      full label everywhere. */}
+                  <span className="nav-label nav-label-full">
+                    {item.label}
+                  </span>
+                  <span className="nav-label nav-label-short">
+                    {item.short}
+                  </span>
+                </>
+              ) : (
+                item.label
+              )}
+            </NavLink>
+          ))}
+        </nav>
+      </header>
     <main className="app-main">
-      {/* App-level error banner: a refused operation (e.g. deleting a
+        {/* App-level error banner: a refused operation (e.g. deleting a
           holding a SIP still invests in) sets store.error, which used to
           vanish silently on pages that never rendered it. It clears on the
           next successful operation or when dismissed here. */}
-      {store.error && (
-        <div className="error-banner app-error-banner" role="alert">
-          <span>{store.error}</span>
-          <button
-            className="icon-btn"
-            onClick={store.clearError}
-            aria-label="Dismiss error"
-          >
-            ✕
-          </button>
-        </div>
-      )}
-      <Outlet />
-    </main>
-    <footer className="app-footer">
-      Personal · data stored locally in your browser
-    </footer>
-  </div>
-)
+        {store.error && (
+          <div className="error-banner app-error-banner" role="alert">
+            <span>{store.error}</span>
+            <button
+              className="icon-btn"
+              onClick={store.clearError}
+              aria-label="Dismiss error"
+            >
+              ✕
+            </button>
+          </div>
+        )}
+        <Outlet />
+      </main>
+      <footer className="app-footer">
+        Personal · data stored locally in your browser
+      </footer>
+    </div>
+  )
+}

@@ -51,8 +51,24 @@ the road — see [`AGENTS.md`](./AGENTS.md).
 - **React 19** + **Vite**
 - **React Router v7** for page navigation
 - **TypeScript**
+- **PWA** — installable on iPhone and Android, works offline once loaded
 - Currency/date formatting via `Intl.NumberFormat` (INR, `en-IN`)
 - Testing: **Vitest** + **React Testing Library**
+
+## Installing as an app (PWA)
+
+The app is a progressive web app, so it can be installed on your phone and
+opened like a native app — the UI adapts automatically (bottom tab bar and
+bottom-sheet dialogs on narrow screens, full navigation on the web):
+
+- **iPhone (Safari):** open the app, tap **Share → Add to Home Screen**.
+- **Android (Chrome):** open the app, tap **menu → Install app** (or the
+  install prompt in the address bar).
+
+A service worker (`public/sw.js`, registered in production builds only)
+caches the app shell, so the installed app keeps opening **offline** — all
+your data already lives in `localStorage`. Icons are generated from source
+with `node scripts/generate-icons.mjs` (no image tools needed).
 
 ## Getting Started
 
