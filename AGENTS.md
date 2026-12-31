@@ -226,6 +226,25 @@ types, localStorage, net worth, `useStore`). Cross-section behaviour
 tests live in `src/tests/`. When changing a section, you should only
 need that section's folder plus `shared/` and `core/types.ts`.
 
+## PWA & Mobile
+
+The app is installable as a PWA (iPhone "Add to Home Screen" / Android
+"Install app") and its UI adapts to narrow screens from the same markup:
+
+- `public/manifest.webmanifest` + `public/icons/*.png` make the app
+  installable; the icons are generated from source by
+  `node scripts/generate-icons.mjs` (dependency-free — regenerate after any
+  design change, never hand-edit the PNGs).
+- `public/sw.js` caches only the app shell (all data is localStorage), so
+  the installed app opens offline. It is registered in `src/main.tsx`
+  **only in production builds** (`import.meta.env.PROD`) — e2e runs against
+  the dev server and must never see a service worker.
+- Narrow screens (≤720px) turn the header nav into a fixed bottom tab bar
+  with short labels (`nav-label-short`; every `NavLink` keeps an
+  `aria-label` with the full label so tests and screen readers are stable),
+  and ≤560px renders modals as bottom sheets. New page CSS should stay
+  inside these breakpoints so the desktop layout never changes.
+
 ## Git Hooks
 
 - A pre-commit hook (`githooks/pre-commit`) blocks commits unless typecheck,

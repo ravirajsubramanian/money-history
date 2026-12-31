@@ -60,6 +60,7 @@ body {
 
 #root {
   min-height: 100vh;
+  min-height: 100dvh;
 }
 
 .app {
@@ -1684,4 +1685,128 @@ body {
 .diary-notes {
   margin: 6px 0 0;
   white-space: pre-wrap;
+}
+
+/* ---- Mobile / PWA ----
+ *
+ * Narrow screens get a phone-style shell: the nav becomes a fixed bottom
+ * tab bar (icons over short labels), modals rise as bottom sheets, and
+ * controls grow to comfortable touch sizes. Everything stays driven by the
+ * same markup — only these rules change — so the app works the same on the
+ * web and when installed as a PWA. */
+
+/* The short nav label only exists for narrow screens. */
+.nav-label-short {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  .app-header {
+    /* Keep the logo clear of the notch / status bar in standalone mode. */
+    padding: 10px 16px;
+    padding-top: calc(10px + env(safe-area-inset-top));
+  }
+
+  .app-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 10;
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 2px;
+    overflow-x: auto;
+    background: var(--card);
+    border-top: 1px solid var(--border);
+    padding: 4px 8px;
+    padding-bottom: calc(4px + env(safe-area-inset-bottom));
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .app-nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  .nav-link {
+    flex: 0 0 auto;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 10.5px;
+    padding: 5px 10px;
+    min-width: 58px;
+    text-align: center;
+  }
+
+  .nav-link .nav-icon {
+    width: 19px;
+    height: 19px;
+    opacity: 0.8;
+  }
+
+  .nav-label-full {
+    display: none;
+  }
+
+  .nav-label-short {
+    display: inline;
+  }
+
+  /* Room for the fixed tab bar (plus its safe-area inset) below content. */
+  .app-main {
+    padding: 20px 16px calc(88px + env(safe-area-inset-bottom));
+  }
+
+  .app-footer {
+    padding-bottom: calc(20px + 64px + env(safe-area-inset-bottom));
+  }
+
+  /* Toasts sit above the tab bar, not under it. */
+  .undo-toasts {
+    bottom: calc(80px + env(safe-area-inset-bottom));
+  }
+
+  /* 16px stops iOS Safari from zooming the page when a field is focused. */
+  .field input,
+  .field textarea,
+  .field select,
+  .search-input,
+  .month-input,
+  .reports-fy-picker select {
+    font-size: 16px;
+  }
+
+  /* Comfortable tap targets. */
+  .btn {
+    min-height: 38px;
+  }
+
+  .text-link {
+    padding: 8px 10px;
+  }
+
+  .page-head h1 {
+    font-size: 22px;
+  }
+}
+
+@media (max-width: 560px) {
+  /* Two-column form grids stack on phones. */
+  .two-col {
+    grid-template-columns: 1fr;
+  }
+
+  /* Modals rise from the bottom like native sheets. */
+  .modal-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .modal {
+    max-width: none;
+    border-radius: 16px 16px 0 0;
+    max-height: 92dvh;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
 }
