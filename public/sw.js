@@ -7,8 +7,9 @@
 //  - navigation requests: network-first, falling back to the cached shell
 //    when offline (the app is a hash-router SPA, so "/" always serves it);
 //  - same-origin static assets: stale-while-revalidate, cached on first use.
-// The cache name carries the app version; bumping it (or shipping a new
-// build's hashed asset names) retires the old cache on activate.
+// CACHE names the shell cache; bump it (e.g. "money-history-v2") after a
+// change to the SHELL list — activate then deletes every cache with a
+// different name, retiring the old one.
 
 const CACHE = 'money-history-v1'
 
@@ -53,20 +54,27 @@ self.addEventListener('fetch', (event) => {
 
   if (request.mode === 'navigate') {
     // Network-first: a fresh deploy is picked up immediately; offline the
-    // cached shell keeps the app usable.
+    // cached shell keeps the app usable. Only a successful response is
+    // cached, so a host error page can never replace the shell; the
+    // waitUntil keeps the cache write alive past the response.
     event.respondWith(
       fetch(request)
         .then((response) => {
-          const copy = response.clone()
-          caches
-            .open(CACHE)
-            .then((cache) => cache.put('./index.html', copy))
+          if (response.ok) {
+            const copy = response.clone()
+            event.waitUntil(
+              caches
+                .open(CACHE)
+                .then((cache) => cache.put('./index.html', copy)),
+            )
+          }
           return response
         })
         .catch(() =>
-          caches
-            .match('./index.html')
-            .then((cached) => cached || caches.match('./')),
+          caches.match('./index.html').then((cached) => {
+            // Offline with no cached shell: an explicit error, not undefined.
+            return cached || Response.error()
+          }),
         ),
     )
     return
@@ -79,11 +87,13 @@ self.addEventListener('fetch', (event) => {
         .then((response) => {
           if (response.ok) {
             const copy = response.clone()
-            caches.open(CACHE).then((cache) => cache.put(request, copy))
+            event.waitUntil(
+              caches.open(CACHE).then((cache) => cache.put(request, copy)),
+            )
           }
           return response
         })
-        .catch(() => cached)
+        .catch(() => cached ?? Response.error())
       return cached || fetched
     }),
   )

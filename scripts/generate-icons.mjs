@@ -156,7 +156,9 @@ const targets = [
   ['icon-192.png', 192, { maskable: false }],
   ['icon-512.png', 512, { maskable: false }],
   ['icon-maskable-512.png', 512, { maskable: true }],
-  ['apple-touch-icon.png', 180, { maskable: false }],
+  // The iOS touch icon is full-bleed: iOS composites any alpha onto black,
+  // so the transparent-corner variant would show dark corners.
+  ['apple-touch-icon.png', 180, { maskable: true }],
 ]
 for (const [name, size, opts] of targets) {
   writeFileSync(join(OUT_DIR, name), encodePng(size, render(size, opts)))
