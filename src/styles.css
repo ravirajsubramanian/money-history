@@ -1769,9 +1769,11 @@ body {
 
   /* 16px stops iOS Safari from zooming the page when a field is focused. */
   .field input,
+  .field textarea,
   .field select,
   .search-input,
-  .month-input {
+  .month-input,
+  .reports-fy-picker select {
     font-size: 16px;
   }
 

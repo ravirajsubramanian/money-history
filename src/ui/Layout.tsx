@@ -105,10 +105,20 @@ export const Layout = ({ store }: { store: StoreApi }) => {
   // On narrow screens the nav becomes a scrollable bottom tab bar; keep the
   // active tab scrolled into view so the current section is always visible.
   useEffect(() => {
-    // (jsdom does not implement scrollIntoView; hence the optional call.)
-    navRef.current
-      ?.querySelector('.nav-link.active')
-      ?.scrollIntoView?.({ block: 'nearest', inline: 'center' })
+    const recentre = () => {
+      // (jsdom does not implement scrollIntoView; hence the optional call.)
+      navRef.current
+        ?.querySelector('.nav-link.active')
+        ?.scrollIntoView?.({ block: 'nearest', inline: 'center' })
+    }
+    recentre()
+    // Crossing the mobile breakpoint can push the active tab out of view
+    // without a route change, so re-run when the breakpoint flips.
+    // (jsdom has no matchMedia; hence the guard.)
+    if (typeof window.matchMedia !== 'function') return
+    const query = window.matchMedia('(max-width: 720px)')
+    query.addEventListener('change', recentre)
+    return () => query.removeEventListener('change', recentre)
   }, [location.pathname])
 
   return (

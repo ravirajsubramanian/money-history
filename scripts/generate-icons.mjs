@@ -115,7 +115,8 @@ const render = (size, { maskable }) => {
         for (let sx = 0; sx < SUPER; sx++) {
           const px = (x + (sx + 0.5) / SUPER) / size
           const py = (y + (sy + 0.5) / SUPER) / size
-          // Background: rounded square (full-bleed when maskable).
+          // Background: rounded square (full-bleed and fully opaque when
+          // maskable — iOS composites any alpha onto black).
           const bgSd = maskable
             ? Math.max(Math.abs(px - 0.5), Math.abs(py - 0.5)) - 0.5
             : sdRoundRect(px, py, 0.5, 0.5, 0.5, 0.5, 0.115)
@@ -123,7 +124,7 @@ const render = (size, { maskable }) => {
           let cr = mix(top[0], bottom[0], t)
           let cg = mix(top[1], bottom[1], t)
           let cb = mix(top[2], bottom[2], t)
-          let ca = coverage(bgSd * size)
+          const ca = maskable ? 1 : coverage(bgSd * size)
           // Glyph: white trend line + arrowhead on top.
           let glyph = sdSegment(px, py, ax, ay, bx, by) - stroke / 2
           glyph = Math.min(glyph, sdSegment(px, py, bx, by, cx2, cy2) - stroke / 2)
